@@ -179,6 +179,16 @@ class StorageTests(OfflineCase):
             self.repository.connection.execute("UPDATE item_revisions SET original_text='bad'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.repository.connection.execute("UPDATE import_records SET ordinal=-1")
+        with patch.object(self.repository, "_after_stage", side_effect=RuntimeError("stopped")):
+            with self.assertRaises(RuntimeError):
+                self.repository.commit_export(self.load(record(2)))
+        run = self.repository.connection.execute("SELECT id FROM import_runs WHERE status='staged'").fetchone()[0]
+        # Exercise the original ordinal CHECK without a completed/capture guard
+        # masking it; immutable captures are tested separately.
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK constraint failed"):
+            self.repository.connection.execute(
+                "INSERT INTO import_records (id,owner_id,run_id,ordinal,raw_json,outcome,issues_json) "
+                "VALUES ('negative-ordinal','local',?,-1,'{}','quarantined','[]')", (run,))
         self.assertEqual(self.repository.connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(self.repository.connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
@@ -191,10 +201,11 @@ class StorageTests(OfflineCase):
             self.repository.migrate()
 
     def test_unknown_future_schema_is_not_reset(self):
+        before = self.count("schema_migrations")
         self.repository.connection.execute("INSERT INTO schema_migrations VALUES ('9999_future','unknown','now')")
         with self.assertRaisesRegex(SafeError, "unknown_schema_version"):
             self.repository.migrate()
-        self.assertEqual(self.count("schema_migrations"), 2)
+        self.assertEqual(self.count("schema_migrations"), before + 1)
 
     def test_failed_migration_rolls_back_all_new_schema(self):
         other = self.root / "new.sqlite3"
@@ -205,11 +216,12 @@ class StorageTests(OfflineCase):
 
     def test_failed_upgrade_preserves_existing_data_and_ledger(self):
         self.repository.commit_export(self.load(record()))
+        ledger = self.repository.connection.execute("SELECT * FROM schema_migrations ORDER BY version").fetchall()
         migrations = migration_files()+[("0002_test", "CREATE TABLE synthetic_new(id TEXT); INVALID SQL;")]
         with self.assertRaises(SafeError):
             self.repository.migrate(migrations)
         self.assertEqual(self.count("items"), 1)
-        self.assertEqual(self.count("schema_migrations"), 1)
+        self.assertEqual(self.repository.connection.execute("SELECT * FROM schema_migrations ORDER BY version").fetchall(), ledger)
         self.assertFalse(self.repository.connection.execute("SELECT name FROM sqlite_master WHERE name='synthetic_new'").fetchone())
 
     def test_readonly_rejects_writes_and_migrations(self):
@@ -235,13 +247,13 @@ class StorageTests(OfflineCase):
 
     def test_cleanup_only_expired_unfinished_owner_runs_and_default_is_preview(self):
         source = self.load(record())
-        self.repository.commit_export(source)
+        old = (datetime.now(timezone.utc)-timedelta(days=2)).isoformat().replace("+00:00", "Z")
+        with patch("chitragupta.storage.now", return_value=old):
+            self.repository.commit_export(source)
         for owner in ("local", "other"):
-            with patch.object(self.repository, "_after_stage", side_effect=RuntimeError("stopped")):
+            with patch("chitragupta.storage.now", return_value=old), patch.object(self.repository, "_after_stage", side_effect=RuntimeError("stopped")):
                 with self.assertRaises(RuntimeError):
                     self.repository.commit_export(self.load(record(2)), owner_id=owner)
-        old = (datetime.now(timezone.utc)-timedelta(days=2)).isoformat().replace("+00:00", "Z")
-        self.repository.connection.execute("UPDATE import_runs SET created_at=?", (old,))
         self.assertEqual(self.repository.cleanup_staging()["expired_staged_runs"], 1)
         self.assertEqual(self.count("import_runs"), 3)
         self.assertEqual(self.repository.cleanup_staging(commit=True)["expired_staged_runs"], 1)
@@ -259,9 +271,12 @@ class StorageTests(OfflineCase):
     def test_record_cannot_reference_a_revision_without_its_item(self):
         self.repository.commit_export(self.load(record()), owner_id="owner-a")
         self.repository.commit_export(self.load(record(2)), owner_id="owner-b")
-        run = self.repository.connection.execute("SELECT id FROM import_runs WHERE owner_id='owner-a'").fetchone()[0]
+        with patch.object(self.repository, "_after_stage", side_effect=RuntimeError("stopped")):
+            with self.assertRaises(RuntimeError):
+                self.repository.commit_export(self.load(record(3)), owner_id="owner-a")
+        run = self.repository.connection.execute("SELECT id FROM import_runs WHERE owner_id='owner-a' AND status='staged'").fetchone()[0]
         revision = self.repository.connection.execute("SELECT id FROM item_revisions WHERE owner_id='owner-b'").fetchone()[0]
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK constraint failed"):
             self.repository.connection.execute(
                 "INSERT INTO import_records (id,owner_id,run_id,ordinal,item_id,revision_id,raw_json,normalized_json,outcome,issues_json) "
                 "VALUES ('synthetic-invalid','owner-a',?,99,NULL,?,'{}',NULL,'quarantined','[]')", (run, revision))

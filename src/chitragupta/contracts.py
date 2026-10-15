@@ -7,7 +7,8 @@ import math
 
 ADAPTER = "xutil_json"
 ADAPTER_VERSION = "1"
-NORMALIZER_VERSION = "1"
+NORMALIZER_VERSION = "2"
+SCHEMA_VERSION = "1"
 
 
 class SafeError(Exception):
@@ -64,7 +65,7 @@ class NormalizedItemV1:
     content: dict
     metrics: dict
     quality: dict
-    schema_version: str = NORMALIZER_VERSION
+    schema_version: str = SCHEMA_VERSION
 
     @property
     def content_digest(self) -> str:
@@ -85,6 +86,14 @@ class SourceRecord:
     raw: dict
     item: NormalizedItemV1 | None
     issues: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CurrentObservation:
+    record_id: str
+    run_id: str
+    ordinal: int
+    item: NormalizedItemV1
 
 
 @dataclass(frozen=True)

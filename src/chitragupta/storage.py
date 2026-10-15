@@ -11,9 +11,9 @@ import stat
 from urllib.parse import quote
 from uuid import uuid4
 
-from .contracts import ImportEnvelope, ImportSummary, NormalizedItemV1, SafeError, SourceRecord, canonical
+from .contracts import CurrentObservation, ImportEnvelope, ImportSummary, NormalizedItemV1, SafeError, SourceRecord, canonical
 from .ingestion import local_path
-from .planning import plan
+from .planning import plan, prefer_observation
 
 
 def now() -> str:
@@ -126,6 +126,8 @@ class Repository:
                             self.connection.execute(statement)
                         self.connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)",
                                                 (name, expected[name], now()))
+                        if name == "0001a_observation_integrity":
+                            self._backfill_current_observations()
                 if self.connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise SafeError("foreign_key_violation")
         except sqlite3.Error:
@@ -142,12 +144,59 @@ class Repository:
                     (owner_id, source.item.namespace, source.item.external_id)).fetchone()
                 if row:
                     result[(source.item.namespace, row["external_id"])] = json.loads(row["content_json"])
+        for identity, observation in self.current_observations(envelope, owner_id).items():
+            result[identity] = observation.item.content
         return result
+
+    def current_observations(self, envelope: ImportEnvelope, owner_id: str):
+        """Current quality/provenance comes from an immutable selected observation.
+
+        item_revisions contains historical evidence snapshots, not mutable quality.
+        This private API is owner-scoped and is not part of CLI aggregate output.
+        """
+        context_value(owner_id)
+        result = {}
+        identities = {(r.item.namespace, r.item.external_id) for r in envelope.records if r.item is not None}
+        for namespace, external_id in identities:
+            row = self.connection.execute(
+                "SELECT o.id, o.run_id, o.ordinal, o.normalized_json FROM items i "
+                "JOIN current_item_observations s ON s.owner_id=i.owner_id AND s.item_id=i.id "
+                "AND s.revision_id=i.current_revision_id "
+                "JOIN import_records o ON o.owner_id=s.owner_id AND o.id=s.import_record_id "
+                "JOIN import_runs r ON r.owner_id=o.owner_id AND r.id=o.run_id "
+                "WHERE i.owner_id=? AND i.namespace=? AND i.external_id=? AND r.status='completed'",
+                (owner_id, namespace, external_id)).fetchone()
+            if row:
+                result[(namespace, external_id)] = CurrentObservation(
+                    row["id"], row["run_id"], row["ordinal"],
+                    NormalizedItemV1.from_dict(json.loads(row["normalized_json"])))
+        return result
+
+    def _backfill_current_observations(self):
+        """Select existing compatible snapshots; never rewrite legacy provenance."""
+        selected = {}
+        rows = self.connection.execute(
+            "SELECT o.*, i.current_revision_id FROM items i "
+            "JOIN import_records o ON o.owner_id=i.owner_id AND o.item_id=i.id "
+            "AND o.revision_id=i.current_revision_id "
+            "JOIN import_runs r ON r.owner_id=o.owner_id AND r.id=o.run_id "
+            "WHERE r.status='completed' AND o.normalized_json IS NOT NULL "
+            "ORDER BY r.completed_at, r.rowid, o.ordinal")
+        for row in rows:
+            key = (row["owner_id"], row["item_id"])
+            item = NormalizedItemV1.from_dict(json.loads(row["normalized_json"]))
+            previous = selected.get(key)
+            if prefer_observation(previous[1] if previous else None, item):
+                selected[key] = (row, item)
+        for (owner_id, item_id), (row, _item) in selected.items():
+            self.connection.execute("INSERT INTO current_item_observations VALUES (?,?,?,?)",
+                                    (owner_id, item_id, row["current_revision_id"], row["id"]))
 
     def preview(self, envelope, *, owner_id="local"):
         context_value(owner_id)
         self.verify()
-        return plan(envelope, self.current(envelope, owner_id))[0]
+        observations = {key: value.item for key, value in self.current_observations(envelope, owner_id).items()}
+        return plan(envelope, self.current(envelope, owner_id), observations)[0]
 
     def _after_stage(self):
         """Failure-injection boundary: staged input is durable, no items are visible."""
@@ -210,8 +259,10 @@ class Repository:
             records = tuple(SourceRecord(r["ordinal"], json.loads(r["raw_json"], parse_float=Decimal),
                 NormalizedItemV1.from_dict(json.loads(r["normalized_json"])) if r["normalized_json"] else None,
                 tuple(json.loads(r["issues_json"]))) for r in rows)
-            staged = ImportEnvelope(json.loads(run["envelope_json"], parse_float=Decimal), records, run["file_digest"], envelope.exported_at)
-            summary, plans = plan(staged, self.current(staged, owner_id))
+            staged = ImportEnvelope(json.loads(run["envelope_json"], parse_float=Decimal), records, run["file_digest"],
+                                    envelope.exported_at, run["adapter"], run["adapter_version"], run["normalizer_version"])
+            observations = {key: value.item for key, value in self.current_observations(staged, owner_id).items()}
+            summary, plans = plan(staged, self.current(staged, owner_id), observations)
             self.connection.execute("UPDATE import_runs SET status='committing' WHERE owner_id=? AND id=?", (owner_id, run_id))
             for action in plans:
                 self._write_record(owner_id, collection_id, run_id, action)
@@ -250,6 +301,14 @@ class Repository:
                                 "WHERE owner_id=? AND run_id=? AND ordinal=?",
             (item_id, revision_id, action.outcome, action.effect, canonical(action.issues),
              owner_id, run_id, action.source.ordinal))
+        if action.select_observation:
+            record_id = self.connection.execute(
+                "SELECT id FROM import_records WHERE owner_id=? AND run_id=? AND ordinal=?",
+                (owner_id, run_id, action.source.ordinal)).fetchone()[0]
+            self.connection.execute(
+                "INSERT INTO current_item_observations VALUES (?,?,?,?) "
+                "ON CONFLICT(owner_id,item_id) DO UPDATE SET revision_id=excluded.revision_id, "
+                "import_record_id=excluded.import_record_id", (owner_id, item_id, revision_id, record_id))
 
     def cleanup_staging(self, *, owner_id="local", commit=False):
         context_value(owner_id)

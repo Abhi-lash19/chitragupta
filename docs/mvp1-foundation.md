@@ -155,7 +155,7 @@ Every phase starts with a bounded implementation approval and ends with evidence
 
 ### Phase 1A — Offline ingestion foundation
 
-Minimal Python packaging/lock/test setup, strict contracts, one XUtil adapter, local SQLite repository boundary, migration `0001`, and a CLI defaulting to dry-run with explicit commit. Use invented fixtures first, followed by the approved private acceptance import into a new ignored local database. No frontend, FastAPI routes, AI SDK, live database client calls, unused adapters, or deployment files.
+Minimal Python packaging/lock/test setup, strict contracts, one XUtil adapter, local SQLite repository boundary, migration `0001` plus additive integrity repair `0001a`, and a CLI defaulting to dry-run with explicit commit. Use invented fixtures first, followed by the approved private acceptance import into a new ignored local database. No frontend, FastAPI routes, AI SDK, live database client calls, unused adapters, or deployment files.
 
 | ID | Acceptance evidence required |
 | --- | --- |
@@ -168,7 +168,7 @@ Minimal Python packaging/lock/test setup, strict contracts, one XUtil adapter, l
 | P1-07 | Outbound sentinel proves import/dry-run cannot call Turso, X, AI, or links; logs/errors contain no fixture secrets/source content; no private data in diff |
 | P1-08 | Exact tested setup/test/import/cleanup commands and results are recorded, along with the review outcome and remaining compatibility uncertainty |
 
-Checkpoint A: independent review of code, tests, provenance, and privacy. Phase 1A ends at a reliable offline importer. No live permission is implied. Diagnose real-format mismatch without weakening validation to force a pass.
+Checkpoint A: independent review of code, tests, provenance, and privacy. The reported independent findings have focused fixes and regression evidence; independent re-review must include current-observation selection, capture immutability/REPLACE guards, populated upgrade rollback and versioned recovery; see [the repair evidence](phase1a.md#independent-findings-focused-repair). Phase 1A ends at a reliable offline importer. No live permission is implied. Diagnose real-format mismatch without weakening validation to force a pass.
 
 ### Phase 1B — Early `chitragupta-dev` compatibility gate
 
@@ -178,7 +178,7 @@ Immediately after Phase 1A tests and review pass, before substantial UI or batch
 | --- | --- |
 | D1-01 | Verify target identity/configuration and least-privilege scope; synthetic wrong-target/personal/missing-config tests refuse before any network call; never discover personal by probing |
 | D1-02 | Same repository contract passes local SQLite and dev target for transactions/rollback, composite ownership constraints, bind types, Unicode, large string IDs, uniqueness, and safe retry semantics |
-| D1-03 | Exercise migration `0001` only in approved scratch scope plus a small disposable FTS5 create/query/update/delete/rebuild probe; no premature Phase 2 feature implementation |
+| D1-03 | Exercise both Phase 1A migrations (`0001`, `0001a`), populated upgrade/backfill, deferred FKs and capture guards only in approved scratch scope plus a small disposable FTS5 create/query/update/delete/rebuild probe; no premature Phase 2 feature implementation |
 | D1-04 | Establish transaction/request limits, TLS verification, driver behavior on timeout and unknown commit outcome, and available backup/recovery options; record tested bounds |
 | D1-05 | Cleanup only test resources created by this run, with explicit approved cleanup scope; preserve pre-existing dev data, verify no test residue, and record aggregate results |
 | D1-06 | Independent compatibility review decides pass, change design, or blocked; unsupported FTS/transactions/constraints block the intended Turso architecture and do not silently trigger a new service |

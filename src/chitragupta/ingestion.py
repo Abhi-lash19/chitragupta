@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from .contracts import ImportEnvelope, Limits, NormalizedItemV1, SafeError, SourceRecord, canonical
+from .contracts import ImportEnvelope, Limits, NORMALIZER_VERSION, NormalizedItemV1, SafeError, SourceRecord, canonical
 
 STRING_FIELDS = frozenset(("id", "url", "author", "authorName", "authorAvatar", "createdAt", "text",
     "source", "authorId", "lang", "conversationId", "inReplyToId", "inReplyToUser", "quotedUrl", "retweetedUrl"))
@@ -203,10 +203,13 @@ def normalize(row: dict, ordinal: int, limits: Limits = Limits()) -> SourceRecor
         if relationships[key] is not None and not safe_url(relationships[key]):
             relationships[key] = None
             issues.add("unsafe_url")
-    if row.get("isReply") and not relationships["inReplyToId"]:
+    # A target identifier/URL supplies a pointer, never its body or thread context.
+    if row.get("isReply") or row.get("inReplyToId") or row.get("inReplyToUser"):
         issues.add("missing_relationship_context")
-    if row.get("isQuote") and not relationships["quotedUrl"]:
+        issues.add("missing_reply_context")
+    if row.get("isQuote") or row.get("quotedUrl"):
         issues.add("missing_relationship_context")
+        issues.add("missing_quote_context")
     links, seen = [], set()
     candidates = [(u, "structured") for u in row.get("links") or []]
     for candidate in INLINE_URL.findall(body):
@@ -243,7 +246,7 @@ def normalize(row: dict, ordinal: int, limits: Limits = Limits()) -> SourceRecor
                "enriched_reported": row.get("enriched"),
                "possible_truncation": body.rstrip().endswith(("…", "...")),
                "field_states": {key: _field_state(row, key) for key in sorted(KNOWN_FIELDS)},
-               "issues": sorted(issues), "normalizer_version": "1"}
+               "issues": sorted(issues), "normalizer_version": NORMALIZER_VERSION}
     content = {"canonical_url": source_url, "original_text": body, "author": author,
                "published_at": published, "language": row.get("lang"), "relationships": relationships,
                "links": links, "media": media,
