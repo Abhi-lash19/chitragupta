@@ -1,6 +1,6 @@
 # MVP1 foundation and phased implementation plan
 
-Status: Phase 1A approved, implemented, and locally validated; independent reviewer sign-off pending. No later phase or live access approved. Date: 2026-10-15. The current request authorizes reviewed Phase 1A commit/push. [Runbook and results](phase1a.md) record actual evidence. [README](../README.md) is the overview; [AGENTS](../AGENTS.md) governs boundaries; [decisions and progress](decisions-and-progress.md) records approval status.
+Status: Phase 1A staged-capture repair locally validated; same-workspace adversarial review PASS, fully independent external sign-off pending. The user explicitly authorized commit/push after review; no later phase or live access is approved. Updated: 2026-10-16 (Asia/Calcutta). [Runbook and results](phase1a.md) record evidence. [README](../README.md) is the overview; [AGENTS](../AGENTS.md) governs boundaries; [decisions and progress](decisions-and-progress.md) records approval status.
 
 ## Product outcome and focused scope
 
@@ -155,7 +155,7 @@ Every phase starts with a bounded implementation approval and ends with evidence
 
 ### Phase 1A — Offline ingestion foundation
 
-Minimal Python packaging/lock/test setup, strict contracts, one XUtil adapter, local SQLite repository boundary, migration `0001` plus additive integrity repair `0001a`, and a CLI defaulting to dry-run with explicit commit. Use invented fixtures first, followed by the approved private acceptance import into a new ignored local database. No frontend, FastAPI routes, AI SDK, live database client calls, unused adapters, or deployment files.
+Minimal Python packaging/lock/test setup, strict contracts, one XUtil adapter, local SQLite repository boundary, migration `0001` plus additive integrity/sealing repairs `0001a`/`0001b`, and a CLI defaulting to dry-run with explicit commit. Use invented fixtures first, followed by the approved private acceptance import into a new ignored local database. No frontend, FastAPI routes, AI SDK, live database client calls, unused adapters, or deployment files.
 
 | ID | Acceptance evidence required |
 | --- | --- |
@@ -178,7 +178,7 @@ Immediately after Phase 1A tests and review pass, before substantial UI or batch
 | --- | --- |
 | D1-01 | Verify target identity/configuration and least-privilege scope; synthetic wrong-target/personal/missing-config tests refuse before any network call; never discover personal by probing |
 | D1-02 | Same repository contract passes local SQLite and dev target for transactions/rollback, composite ownership constraints, bind types, Unicode, large string IDs, uniqueness, and safe retry semantics |
-| D1-03 | Exercise both Phase 1A migrations (`0001`, `0001a`), populated upgrade/backfill, deferred FKs and capture guards only in approved scratch scope plus a small disposable FTS5 create/query/update/delete/rebuild probe; no premature Phase 2 feature implementation |
+| D1-03 | Exercise all three Phase 1A migrations (`0001`, `0001a`, `0001b`), populated upgrade/backfill, deferred FKs, sealing/mutation guards and capture recovery validation only in approved scratch scope plus a small disposable FTS5 create/query/update/delete/rebuild probe; no premature Phase 2 feature implementation |
 | D1-04 | Establish transaction/request limits, TLS verification, driver behavior on timeout and unknown commit outcome, and available backup/recovery options; record tested bounds |
 | D1-05 | Cleanup only test resources created by this run, with explicit approved cleanup scope; preserve pre-existing dev data, verify no test residue, and record aggregate results |
 | D1-06 | Independent compatibility review decides pass, change design, or blocked; unsupported FTS/transactions/constraints block the intended Turso architecture and do not silently trigger a new service |
@@ -209,6 +209,6 @@ Unit-test requirements/edge cases, integrate against real temporary databases, a
 
 ## Phase 1 approval checkpoint
 
-**Phase 1A has been approved and implemented**, with 62 synthetic tests and the private local acceptance run passing. See [actual evidence and review findings](phase1a.md). Independent reviewer sign-off remains pending; no Phase 1B or later work is approved. The current request authorizes Phase 1A commit/push after review, not automatic publication of later work.
+**Phase 1A has been approved and implemented**, with 92 current offline tests passing and historical private local acceptance covering 620 records. See [actual evidence and review findings](phase1a.md). Independent reviewer sign-off remains pending; no Phase 1B or later work is approved. The current request authorizes Phase 1A commit/push after review, not automatic publication of later work.
 
 **Next checkpoint: independent review, then explicit Phase 1B dev-only access approval.** Review the exact `chitragupta-dev` target/engine, secure credential scope, synthetic scratch plan, permitted migration/FTS operations, bounded runtime/cost, recovery and cleanup before any connection. D1-01 through D1-06 remain unrun. Personal access, paid AI/X calls, later UI/batch features, source fetching, merge, deployment, and scheduling remain excluded.

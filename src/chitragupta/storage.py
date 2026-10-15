@@ -128,6 +128,9 @@ class Repository:
                                                 (name, expected[name], now()))
                         if name == "0001a_observation_integrity":
                             self._backfill_current_observations()
+                        if name == "0001b_capture_sealing":
+                            for run in self.connection.execute("SELECT owner_id,id FROM import_runs").fetchall():
+                                self._seal_capture(run["owner_id"], run["id"])
                 if self.connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise SafeError("foreign_key_violation")
         except sqlite3.Error:
@@ -199,10 +202,56 @@ class Repository:
         return plan(envelope, self.current(envelope, owner_id), observations)[0]
 
     def _after_stage(self):
-        """Failure-injection boundary: staged input is durable, no items are visible."""
+        """Failure-injection boundary: sealed input is durable, no items are visible."""
 
     def _after_record(self):
         """Failure-injection boundary inside the all-or-nothing finalize transaction."""
+
+    def _capture(self, owner_id, run_id, envelope=None, *, require_seal=True):
+        """Refuse incomplete/inconsistent captures; never repair or re-normalize them.
+
+        Recovery also compares source observations with the supplied same-version
+        input. Legacy migration can validate structure, not historical authenticity.
+        Call only under the migration/staging/finalization write transaction.
+        """
+        run = self.connection.execute("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id)).fetchone()
+        if run is None:
+            raise SafeError("staged_capture_missing")
+        rows = self.connection.execute("SELECT * FROM import_records WHERE owner_id=? AND run_id=? ORDER BY ordinal",
+                                       (owner_id, run_id)).fetchall()
+        try:
+            metadata = json.loads(run["envelope_json"], parse_float=Decimal)
+            count = metadata.get("count")
+            if type(count) is not int or count < 0 or count != len(rows):
+                raise SafeError("staged_capture_mismatch")
+            if any(row["ordinal"] != i for i, row in enumerate(rows)):
+                raise SafeError("staged_capture_mismatch")
+            if require_seal:
+                seal = self.connection.execute("SELECT record_count FROM import_capture_seals WHERE owner_id=? AND run_id=?",
+                                               (owner_id, run_id)).fetchone()
+                if seal is None or seal["record_count"] != count:
+                    raise SafeError("staged_capture_mismatch")
+            if envelope is not None:
+                if (count != len(envelope.records) or canonical(metadata) != canonical(envelope.metadata)
+                        or (run["adapter"], run["adapter_version"], run["normalizer_version"], run["file_digest"])
+                        != (envelope.adapter, envelope.adapter_version, envelope.normalizer_version, envelope.file_digest)):
+                    raise SafeError("staged_capture_mismatch")
+                for i, (row, source) in enumerate(zip(rows, envelope.records)):
+                    normalized = source.item.to_dict() if source.item else None
+                    if (type(source.ordinal) is not int or source.ordinal != i
+                            or canonical(json.loads(row["raw_json"], parse_float=Decimal)) != canonical(source.raw)
+                            or (row["normalized_json"] is None) != (source.item is None)
+                            or canonical(json.loads(row["normalized_json"], parse_float=Decimal) if row["normalized_json"] is not None else None)
+                            != canonical(normalized)
+                            or canonical(json.loads(row["issues_json"])) != canonical(source.issues)):
+                        raise SafeError("staged_capture_mismatch")
+        except (ValueError, TypeError, AttributeError, RecursionError, OverflowError):
+            raise SafeError("staged_capture_mismatch") from None
+        return run, rows
+
+    def _seal_capture(self, owner_id, run_id, envelope=None):
+        _run, rows = self._capture(owner_id, run_id, envelope, require_seal=False)
+        self.connection.execute("INSERT INTO import_capture_seals VALUES (?,?,?)", (owner_id, run_id, len(rows)))
 
     def commit_export(self, envelope, *, owner_id="local", collection="x-bookmarks", allow_partial=False):
         owner_id, collection = context_value(owner_id), context_value(collection)
@@ -247,15 +296,17 @@ class Repository:
                          canonical(record.item.to_dict()) if record.item else None,
                          "quarantined" if record.item is None else "partial" if record.issues else "accepted",
                          canonical(record.issues)))
+                self._seal_capture(owner_id, run_id, envelope)
         self._after_stage()
         with self.transaction():
             run = self.connection.execute("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id)).fetchone()
+            if run is None:
+                raise SafeError("staged_capture_missing")
             if run["status"] == "completed":
                 result = ImportSummary(**json.loads(run["summary_json"]))
                 result.status = "replayed"
                 return result
-            rows = self.connection.execute("SELECT * FROM import_records WHERE owner_id=? AND run_id=? ORDER BY ordinal",
-                                           (owner_id, run_id)).fetchall()
+            run, rows = self._capture(owner_id, run_id, envelope)
             records = tuple(SourceRecord(r["ordinal"], json.loads(r["raw_json"], parse_float=Decimal),
                 NormalizedItemV1.from_dict(json.loads(r["normalized_json"])) if r["normalized_json"] else None,
                 tuple(json.loads(r["issues_json"]))) for r in rows)

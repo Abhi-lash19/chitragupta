@@ -58,7 +58,7 @@ Read the proposal in this order:
 3. [Ingestion, Turso data model, and migrations](docs/data-and-ingestion.md): contracts, identity, provenance, failure handling, and persistence design.
 4. [Decisions, progress, and open questions](docs/decisions-and-progress.md): proposed decisions, evidence, status, and outstanding approvals.
 
-**Phase 1A only is approved and implemented.** Its 87 synthetic tests and private local acceptance pass; independent re-review of the focused fixes remains pending before Phase 1B. Immediately after its tests and independent review pass, Phase 1B separately approves compatibility validation against `chitragupta-dev` using synthetic data only, before substantial UI or batch work. No live database access is authorized now. Never access `chitragupta-personal` without separate explicit authorization. The current request authorizes reviewed Phase 1A commit/push to the existing GitHub branch; it does not authorize later features, paid APIs, merge, deployment, or schedules.
+**Phase 1A only is approved and implemented.** Its current 92 offline tests pass; historical private local acceptance covered 620 records; independent re-review of the focused fixes remains pending before Phase 1B. Immediately after its tests and independent review pass, Phase 1B separately approves compatibility validation against `chitragupta-dev` using synthetic data only, before substantial UI or batch work. No live database access is authorized now. Never access `chitragupta-personal` without separate explicit authorization. After the same-workspace review passed, the user explicitly authorized commit/push of these Phase 1A changes to `main`. Merge, PR creation, deployment, Turso access and Phase 1B remain excluded.
 
 Official X API ingestion is a later, independently gated adapter. Before any live request, verify OAuth user authorization, current permissions, pricing, an explicit cost limit, pagination, refresh-token handling, rate limits, and actual usage costs. File import does not demonstrate official API feasibility and does not authorize session-cookie scraping or authenticated automation.
 
@@ -112,7 +112,7 @@ This is the selected planning architecture, not a working integration or permiss
 | Phase | Outcome | Status |
 | --- | --- | --- |
 | 0 — Review and design | Full private export audit and architecture/batch/UI/dev-gate plan | Baseline documented |
-| 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | Implemented; 87 tests and private acceptance pass; independent re-review pending |
+| 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | Staged-capture repair reviewed; 92 tests pass; independent re-review pending |
 | 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | After passing 1A tests and review; separate access approval required |
 | 2 — Private mobile library | FastAPI API, Next.js/TypeScript/Tailwind UI, search and manual triage | Not approved; follows reviewed dev gate |
 | 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
@@ -132,7 +132,7 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
-**Phase 1A implemented and locally validated.** Editable and isolated-wheel suites each passed 87 synthetic tests. Private acceptance retained 620 items/observations, with 618 text-bearing and two metadata-only records, zero quarantine, unchanged replay counts, preserved source/envelope data, and no outbound calls. The three reported independent-review defects are fixed with regressions; the additive migration preserves history and selects current observation quality/provenance. Independent re-review remains required; see the runbook. No Turso, paid API, later-phase feature, merge, deployment, or scheduling has occurred. Phase 1B needs independent review and a separate dev-only access approval.
+**Phase 1A staged-capture repair is locally validated and reviewed.** Editable and isolated-wheel suites each pass 92 offline tests. Capture sealing now prevents staged record additions, deletions, and premature result changes; finalization/recovery checks counts, ordinal continuity, envelope metadata and source observations. Both previously applied migrations remain unchanged. The earlier private 620-record acceptance is historical evidence, not a rerun of this repair. Independent re-review is required before Phase 1B and any separately approved live access. The same-workspace adversarial review passed; it is not fully independent external sign-off. Commit/push is explicitly authorized; Turso access, paid calls, later features, merge and deployment are not.
 
 ## Working with Codex
 

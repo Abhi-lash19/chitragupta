@@ -29,6 +29,15 @@ class StorageTests(OfflineCase):
         return self.repository.connection.execute(
             "SELECT r.original_text FROM items i JOIN item_revisions r ON i.current_revision_id=r.id").fetchone()[0]
 
+    def unsealed_constraint_run(self, owner="local"):
+        # Exercise original schema CHECKs in the capture window, before a seal
+        # could reject the INSERT for a different reason.
+        self.repository.connection.execute(
+            "INSERT INTO import_runs SELECT 'constraint-probe',owner_id,collection_id,adapter,adapter_version,"
+            "normalizer_version,'constraint-probe',envelope_json,'staged',NULL,created_at,NULL "
+            "FROM import_runs WHERE owner_id=? LIMIT 1", (owner,))
+        return "constraint-probe"
+
     def test_raw_envelope_and_record_provenance_round_trip(self):
         payload = record(extra={"raw": [None, False, 0, ""], "large": 10**30})
         source = self.load(payload, other={"retain": "private synthetic metadata"})
@@ -179,10 +188,7 @@ class StorageTests(OfflineCase):
             self.repository.connection.execute("UPDATE item_revisions SET original_text='bad'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.repository.connection.execute("UPDATE import_records SET ordinal=-1")
-        with patch.object(self.repository, "_after_stage", side_effect=RuntimeError("stopped")):
-            with self.assertRaises(RuntimeError):
-                self.repository.commit_export(self.load(record(2)))
-        run = self.repository.connection.execute("SELECT id FROM import_runs WHERE status='staged'").fetchone()[0]
+        run = self.unsealed_constraint_run()
         # Exercise the original ordinal CHECK without a completed/capture guard
         # masking it; immutable captures are tested separately.
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK constraint failed"):
@@ -271,10 +277,7 @@ class StorageTests(OfflineCase):
     def test_record_cannot_reference_a_revision_without_its_item(self):
         self.repository.commit_export(self.load(record()), owner_id="owner-a")
         self.repository.commit_export(self.load(record(2)), owner_id="owner-b")
-        with patch.object(self.repository, "_after_stage", side_effect=RuntimeError("stopped")):
-            with self.assertRaises(RuntimeError):
-                self.repository.commit_export(self.load(record(3)), owner_id="owner-a")
-        run = self.repository.connection.execute("SELECT id FROM import_runs WHERE owner_id='owner-a' AND status='staged'").fetchone()[0]
+        run = self.unsealed_constraint_run("owner-a")
         revision = self.repository.connection.execute("SELECT id FROM item_revisions WHERE owner_id='owner-b'").fetchone()[0]
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK constraint failed"):
             self.repository.connection.execute(
@@ -343,9 +346,9 @@ class StorageTests(OfflineCase):
 
     def test_source_namespace_participates_in_identity_and_planning(self):
         from dataclasses import replace
-        source = self.load(record())
+        source = self.load(record(), record())
         first = source.records[0]
-        second = replace(first, ordinal=1, item=replace(first.item, namespace='synthetic-other'))
+        second = replace(source.records[1], item=replace(first.item, namespace='synthetic-other'))
         source = replace(source, records=(first, second))
         result = self.repository.commit_export(source)
         self.assertEqual(result.effects['inserted'], 2)

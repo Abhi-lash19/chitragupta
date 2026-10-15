@@ -5,11 +5,11 @@ Build Chitragupta as a private, mobile-first, evidence-driven personal learning 
 
 ## Development Rules
 1. Inspect the repository before making changes. Never assume files, services, credentials, or infrastructure exist.
-2. For significant changes, propose a focused plan with acceptance criteria, risks, and tests before implementation.
+2. Before coding significant changes, define critical invariants, realistic failure scenarios, acceptance criteria, and a focused implementation/test plan.
 3. Implement only approved phases. Prefer simple, maintainable solutions over unnecessary abstractions.
-4. Derive tests from requirements, edge cases, and failure conditions—not merely from implementation.
+4. Tests must validate functional behavior, critical invariants, and realistic failure conditions, not merely implementation details. Reproduce confirmed defects before fixing them; avoid redundant or unnecessary tests. Test quality matters more than test count.
 5. Run relevant tests, report failures honestly, and independently review changes where possible.
-6. Keep architecture decisions, progress, and unresolved issues documented concisely.
+6. Update project progress and decisions after each meaningful milestone, recording verified results, unresolved risks, and review status concisely.
 
 ## MVP1 Scope
 Controlled XUtil JSON import → validation → normalization → Turso storage → automatic, budget-limited categorization and short evidence-aware knowledge cards → user-initiated deeper learning/research.
@@ -29,9 +29,9 @@ Preserve source provenance, handle duplicates and malformed records, and disting
 ## Approval Boundaries
 Do not implement unapproved phases, modify live databases, deploy, enable schedules, or execute destructive operations.
 
-Do not run `git add`, `git commit`, or `git push` without explicit authorization.
+Never run `git add`, `git commit`, `git push`, or `git merge`, or create pull requests, without explicit user authorization covering that action. By default, leave changes uncommitted and unstaged in the existing Codex Cloud working checkout. Prior publication approval does not authorize publication of a new task when the current request restricts it.
 
-The current user request explicitly approves Phase 1A offline ingestion, local SQLite migrations, synthetic tests, and private local acceptance with the supplied export. It also authorizes commit/push of reviewed Phase 1A changes to the existing GitHub branch. It does not approve Phase 1B/later features, live databases, paid calls, merge, deployment, or scheduling. Future work requires authorization covering that scope.
+The user first required working-tree-only Phase 1A staged-capture repairs and read-only review, then explicitly authorized committing and pushing all reviewed changes. This authorizes staging, commit and push of this repair to the existing `main` branch only. It does not authorize merge, PR creation, deployment, Turso access, paid calls, or Phase 1B/later work. The permanent default above remains in force for future tasks.
 
 ## Planning and phase checkpoints
 
