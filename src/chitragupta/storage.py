@@ -1,0 +1,264 @@
+"""Local SQLite only. Explicit staging and atomic finalize preserve source observations."""
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import stat
+from urllib.parse import quote
+from uuid import uuid4
+
+from .contracts import ImportEnvelope, ImportSummary, NormalizedItemV1, SafeError, SourceRecord, canonical
+from .ingestion import local_path
+from .planning import plan
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def migration_files() -> list[tuple[str, str]]:
+    return [(p.stem, p.read_text()) for p in sorted(Path(__file__).with_name("migrations").glob("*.sql"))]
+
+
+def statements(script: str):
+    pending = ""
+    for char in script:
+        pending += char
+        if char == ";" and sqlite3.complete_statement(pending):
+            yield pending
+            pending = ""
+    if pending.strip():
+        raise SafeError("incomplete_migration")
+
+
+def context_value(value: str) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > 128 or any(ord(c) < 32 for c in value):
+        raise SafeError("invalid_context")
+    return value
+
+
+class Repository:
+    def __init__(self, path: str | Path, *, readonly: bool = False):
+        self.path = local_path(path)
+        self.readonly = readonly
+        try:
+            if self.path.is_symlink():
+                raise SafeError("unsafe_database_path")
+            if not readonly:
+                self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                try:
+                    fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+                    os.close(fd)
+                except FileExistsError:
+                    pass
+            mode = self.path.stat().st_mode
+            if not stat.S_ISREG(mode) or stat.S_IMODE(mode) & 0o077:
+                raise SafeError("database_not_private")
+            uri = "file:" + quote(str(self.path.resolve()), safe="/") + ("?mode=ro" if readonly else "?mode=rw")
+            self.connection = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=5)
+            self.connection.row_factory = sqlite3.Row
+            self.connection.execute("PRAGMA foreign_keys = ON")
+            if self.connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+                self.close()
+                raise SafeError("foreign_keys_unavailable")
+        except (OSError, sqlite3.Error):
+            connection = getattr(self, "connection", None)
+            if connection is not None:
+                connection.close()
+            raise SafeError("database_unavailable") from None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        self.close()
+
+    def close(self):
+        self.connection.close()
+
+    @contextmanager
+    def transaction(self):
+        if self.readonly:
+            raise SafeError("database_readonly")
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            self.connection.execute("COMMIT")
+        except BaseException:
+            if self.connection.in_transaction:
+                self.connection.execute("ROLLBACK")
+            raise
+
+    def _verify(self, migrations):
+        expected = {name: hashlib.sha256(sql.encode()).hexdigest() for name, sql in migrations}
+        applied = dict(self.connection.execute("SELECT version, checksum FROM schema_migrations"))
+        names = [name for name, _ in migrations]
+        if set(applied) - expected.keys():
+            raise SafeError("unknown_schema_version")
+        if sorted(applied) != names[:len(applied)]:
+            raise SafeError("migration_history_gap")
+        if any(applied[name] != expected[name] for name in applied):
+            raise SafeError("migration_checksum_mismatch")
+        return expected, applied
+
+    def verify(self):
+        try:
+            expected, applied = self._verify(migration_files())
+            if expected.keys() != applied.keys():
+                raise SafeError("migration_required")
+        except sqlite3.Error:
+            raise SafeError("invalid_database_schema") from None
+
+    def migrate(self, migrations=None):
+        migrations = migration_files() if migrations is None else migrations
+        try:
+            with self.transaction():
+                self.connection.execute("CREATE TABLE IF NOT EXISTS schema_migrations "
+                    "(version TEXT NOT NULL PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)")
+                expected, applied = self._verify(migrations)
+                for name, sql in migrations:
+                    if name not in applied:
+                        for statement in statements(sql):
+                            self.connection.execute(statement)
+                        self.connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)",
+                                                (name, expected[name], now()))
+                if self.connection.execute("PRAGMA foreign_key_check").fetchone():
+                    raise SafeError("foreign_key_violation")
+        except sqlite3.Error:
+            raise SafeError("migration_failed") from None
+
+    def current(self, envelope: ImportEnvelope, owner_id: str):
+        result = {}
+        for source in envelope.records:
+            if source.item is not None and (source.item.namespace, source.item.external_id) not in result:
+                row = self.connection.execute(
+                    "SELECT i.external_id, r.content_json FROM items i JOIN item_revisions r "
+                    "ON r.owner_id=i.owner_id AND r.item_id=i.id AND r.id=i.current_revision_id "
+                    "WHERE i.owner_id=? AND i.namespace=? AND i.external_id=?",
+                    (owner_id, source.item.namespace, source.item.external_id)).fetchone()
+                if row:
+                    result[(source.item.namespace, row["external_id"])] = json.loads(row["content_json"])
+        return result
+
+    def preview(self, envelope, *, owner_id="local"):
+        context_value(owner_id)
+        self.verify()
+        return plan(envelope, self.current(envelope, owner_id))[0]
+
+    def _after_stage(self):
+        """Failure-injection boundary: staged input is durable, no items are visible."""
+
+    def _after_record(self):
+        """Failure-injection boundary inside the all-or-nothing finalize transaction."""
+
+    def commit_export(self, envelope, *, owner_id="local", collection="x-bookmarks", allow_partial=False):
+        owner_id, collection = context_value(owner_id), context_value(collection)
+        self.verify()
+        if any(r.item is None for r in envelope.records) and not allow_partial:
+            summary = self.preview(envelope, owner_id=owner_id)
+            summary.status = "refused"
+            return summary
+        with self.transaction():
+            collection_row = self.connection.execute(
+                "SELECT id FROM collections WHERE owner_id=? AND namespace='x' AND collection_key=?",
+                (owner_id, collection)).fetchone()
+            if collection_row:
+                collection_id = collection_row[0]
+            else:
+                collection_id = uuid4().hex
+                self.connection.execute("INSERT INTO collections VALUES (?, ?, 'x', ?, NULL, ?, ?)",
+                                        (collection_id, owner_id, collection, collection, now()))
+            replay_key = (owner_id, collection_id, envelope.adapter, envelope.adapter_version,
+                          envelope.normalizer_version, envelope.file_digest)
+            run = self.connection.execute(
+                "SELECT * FROM import_runs WHERE owner_id=? AND collection_id=? AND adapter=? "
+                "AND adapter_version=? AND normalizer_version=? AND file_digest=?", replay_key).fetchone()
+            if run and run["status"] == "completed":
+                result = ImportSummary(**json.loads(run["summary_json"]))
+                result.status = "replayed"
+                return result
+            if run:
+                run_id = run["id"]
+            else:
+                run_id = uuid4().hex
+                self.connection.execute(
+                    "INSERT INTO import_runs (id,owner_id,collection_id,adapter,adapter_version,"
+                    "normalizer_version,file_digest,envelope_json,status,created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,'staged',?)",
+                    (run_id, *replay_key, canonical(envelope.metadata), now()))
+                for record in envelope.records:
+                    self.connection.execute(
+                        "INSERT INTO import_records (id,owner_id,run_id,ordinal,raw_json,normalized_json,outcome,issues_json) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (uuid4().hex, owner_id, run_id, record.ordinal, canonical(record.raw),
+                         canonical(record.item.to_dict()) if record.item else None,
+                         "quarantined" if record.item is None else "partial" if record.issues else "accepted",
+                         canonical(record.issues)))
+        self._after_stage()
+        with self.transaction():
+            run = self.connection.execute("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id)).fetchone()
+            if run["status"] == "completed":
+                result = ImportSummary(**json.loads(run["summary_json"]))
+                result.status = "replayed"
+                return result
+            rows = self.connection.execute("SELECT * FROM import_records WHERE owner_id=? AND run_id=? ORDER BY ordinal",
+                                           (owner_id, run_id)).fetchall()
+            records = tuple(SourceRecord(r["ordinal"], json.loads(r["raw_json"], parse_float=Decimal),
+                NormalizedItemV1.from_dict(json.loads(r["normalized_json"])) if r["normalized_json"] else None,
+                tuple(json.loads(r["issues_json"]))) for r in rows)
+            staged = ImportEnvelope(json.loads(run["envelope_json"], parse_float=Decimal), records, run["file_digest"], envelope.exported_at)
+            summary, plans = plan(staged, self.current(staged, owner_id))
+            self.connection.execute("UPDATE import_runs SET status='committing' WHERE owner_id=? AND id=?", (owner_id, run_id))
+            for action in plans:
+                self._write_record(owner_id, collection_id, run_id, action)
+                self._after_record()
+            summary.status = "completed"
+            self.connection.execute("UPDATE import_runs SET status='completed', summary_json=?, completed_at=? WHERE owner_id=? AND id=?",
+                                    (canonical(summary.to_dict()), now(), owner_id, run_id))
+            return summary
+
+    def _write_record(self, owner_id, collection_id, run_id, action):
+        item_id = revision_id = None
+        item = action.source.item
+        if item is not None:
+            row = self.connection.execute("SELECT id FROM items WHERE owner_id=? AND namespace=? AND external_id=?",
+                                          (owner_id, item.namespace, item.external_id)).fetchone()
+            item_id = row[0] if row else uuid4().hex
+            if row is None:
+                self.connection.execute("INSERT INTO items VALUES (?,?,?,?,NULL,?)",
+                    (item_id, owner_id, item.namespace, item.external_id, now()))
+            row = self.connection.execute("SELECT id FROM item_revisions WHERE owner_id=? AND item_id=? AND schema_version=? AND content_digest=?",
+                (owner_id, item_id, item.schema_version, item.content_digest)).fetchone()
+            revision_id = row[0] if row else uuid4().hex
+            if row is None:
+                self.connection.execute("INSERT INTO item_revisions VALUES (?,?,?,?,?,?,?,?,?)",
+                    (revision_id, owner_id, item_id, item.schema_version, item.content_digest, item.original_text,
+                     canonical(item.content), canonical(item.quality), now()))
+            if action.select_revision:
+                self.connection.execute("UPDATE items SET current_revision_id=? WHERE owner_id=? AND id=?",
+                                        (revision_id, owner_id, item_id))
+            stamp = now()
+            self.connection.execute(
+                "INSERT INTO collection_items VALUES (?,?,?,?,?,NULL) "
+                "ON CONFLICT(owner_id,collection_id,item_id) DO UPDATE SET last_seen_at=excluded.last_seen_at",
+                (owner_id, collection_id, item_id, stamp, stamp))
+        self.connection.execute("UPDATE import_records SET item_id=?,revision_id=?,outcome=?,effect=?,issues_json=? "
+                                "WHERE owner_id=? AND run_id=? AND ordinal=?",
+            (item_id, revision_id, action.outcome, action.effect, canonical(action.issues),
+             owner_id, run_id, action.source.ordinal))
+
+    def cleanup_staging(self, *, owner_id="local", commit=False):
+        context_value(owner_id)
+        self.verify()
+        cutoff = (datetime.now(timezone.utc)-timedelta(hours=24)).isoformat(timespec="microseconds").replace("+00:00", "Z")
+        query = "FROM import_runs WHERE owner_id=? AND status IN ('staged','failed') AND created_at<?"
+        if not commit:
+            count = self.connection.execute("SELECT count(*) "+query, (owner_id, cutoff)).fetchone()[0]
+            return {"status": "dry_run", "expired_staged_runs": count}
+        with self.transaction():
+            cursor = self.connection.execute("DELETE "+query, (owner_id, cutoff))
+            return {"status": "completed", "expired_staged_runs": cursor.rowcount}

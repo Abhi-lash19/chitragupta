@@ -49,7 +49,7 @@ Routine categorization and short cards are **automatic within an approved finite
 
 ## MVP1 foundation proposal and approval boundary
 
-The repository currently contains documentation only. The supplied export has been analyzed locally across all **620 records**; no bookmark content is included in project documentation. The proposed first engineering milestone is deterministic file ingestion into a local, Turso-oriented data model, using synthetic tests before a private local acceptance run.
+Phase 1A now provides an offline XUtil importer, strict validation/normalization, local SQLite migration, source provenance, replay/recovery, and aggregate-only CLI. All **620 supplied records** passed private local acceptance; no bookmark content appears in project documentation. See the [Phase 1A runbook and evidence](docs/phase1a.md) for tested setup/import commands, review findings, and limitations.
 
 Read the proposal in this order:
 
@@ -58,7 +58,7 @@ Read the proposal in this order:
 3. [Ingestion, Turso data model, and migrations](docs/data-and-ingestion.md): contracts, identity, provenance, failure handling, and persistence design.
 4. [Decisions, progress, and open questions](docs/decisions-and-progress.md): proposed decisions, evidence, status, and outstanding approvals.
 
-**No implementation phase is approved.** Phase 1A is the offline ingestion foundation. Immediately after its tests and independent review pass, Phase 1B separately approves compatibility validation against `chitragupta-dev` using synthetic data only, before substantial UI or batch work. No live database access is authorized now. Never access `chitragupta-personal` without separate explicit authorization. The current request authorizes documentation commit/push to the existing GitHub branch only; it does not authorize application code, paid APIs, merge, deployment, or schedules.
+**Phase 1A only is approved and implemented.** Its 62 synthetic tests and private local acceptance pass; independent reviewer sign-off remains pending before Phase 1B. Immediately after its tests and independent review pass, Phase 1B separately approves compatibility validation against `chitragupta-dev` using synthetic data only, before substantial UI or batch work. No live database access is authorized now. Never access `chitragupta-personal` without separate explicit authorization. The current request authorizes reviewed Phase 1A commit/push to the existing GitHub branch; it does not authorize later features, paid APIs, merge, deployment, or schedules.
 
 Official X API ingestion is a later, independently gated adapter. Before any live request, verify OAuth user authorization, current permissions, pricing, an explicit cost limit, pagination, refresh-token handling, rate limits, and actual usage costs. File import does not demonstrate official API feasibility and does not authorize session-cookie scraping or authenticated automation.
 
@@ -111,8 +111,8 @@ This is the selected planning architecture, not a working integration or permiss
 
 | Phase | Outcome | Status |
 | --- | --- | --- |
-| 0 — Review and design | Full private export audit and revised architecture/batch/UI/dev-gate plan | Documentation reviewed; no implementation approval |
-| 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | Awaiting explicit approval |
+| 0 — Review and design | Full private export audit and architecture/batch/UI/dev-gate plan | Baseline documented |
+| 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | Implemented; 62 tests and private acceptance pass; independent review pending |
 | 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | After passing 1A tests and review; separate access approval required |
 | 2 — Private mobile library | FastAPI API, Next.js/TypeScript/Tailwind UI, search and manual triage | Not approved; follows reviewed dev gate |
 | 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
@@ -132,7 +132,7 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
-**MVP1 planning; no application implementation.** All 620 export records were audited locally. The revised baseline selects automatic bounded learning, Next.js/TypeScript/Tailwind over a single FastAPI domain API, and an early independently gated dev-only Turso check. No application import, live database access, AI call, deployment, or integration validation has occurred. Documentation commit/push is authorized; implementation is not. Official X OAuth/access/pricing/sync remain unvalidated; no production credentials are assumed.
+**Phase 1A implemented and locally validated.** Editable and isolated-wheel suites each passed 62 synthetic tests. Private acceptance retained 620 items/observations, with 618 text-bearing and two metadata-only records, zero quarantine, unchanged replay counts, preserved source/envelope data, and no outbound calls. Review fixes and remaining independent sign-off are recorded in the runbook. No Turso, paid API, later-phase feature, merge, deployment, or scheduling has occurred. Phase 1B needs independent review and a separate dev-only access approval.
 
 ## Working with Codex
 

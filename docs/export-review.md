@@ -6,7 +6,7 @@ Only aggregate counts, field names, types, and structural cases appear here. No 
 
 ## Method and limits
 
-The local Python audit parsed the entire UTF-8 document with duplicate-object-key and non-finite-number detection, traversed every record and nested array, counted field-presence and type variants, checked identifiers and timestamp parsing, and inspected URL syntax without dereferencing it. Cross-checks independently confirmed the 620 unique IDs, enrichment-field split, and two empty-text records. Temporary audit code and aggregate output are outside the checkout; no application code or fixture was created.
+The local Python audit parsed the entire UTF-8 document with duplicate-object-key and non-finite-number detection, traversed every record and nested array, counted field-presence and type variants, checked identifiers and timestamp parsing, and inspected URL syntax without dereferencing it. Cross-checks independently confirmed the 620 unique IDs, enrichment-field split, and two empty-text records. Temporary audit code and aggregate output are outside the checkout; that original audit created no application code or fixture.
 
 All 620 records were processed; no sample was substituted for the full file. URL syntax and matching post IDs do not establish that a URL is safe, reachable, owned by an author, or accurate. The exporter has no explicit schema version. One file cannot establish all future XUtil formats or whether the export includes every bookmark in the account. A generation timestamp is not a per-record retrieval or bookmark-save timestamp.
 
@@ -103,9 +103,9 @@ Dates parse, but the audit cannot establish original capture accuracy, deletion 
 
 The automatic-learning decision does not change these observed counts or make missing content recoverable. Every valid imported item remains in the eventual batch target, including the two empty-text placeholders. A metadata-only AI result may abstain and explain the lack of captured evidence; report it separately from substantive cards. Pending deterministic placeholders are not AI-completed. The 400 base-only records are not automatically unusable: normalize their available bodies and carry missingness/possible-truncation context into the bounded learning job. No audit claim here establishes model quality or live database compatibility.
 
-## Representative synthetic cases for future tests
+## Representative synthetic acceptance cases
 
-These describe shapes only; future fixtures must be newly invented and must not copy real records, their ordering, or private substrings.
+These describe shapes only; automated fixtures are invented and do not copy real records, their ordering, or private substrings.
 
 | Case | Required behavior |
 | --- | --- |
@@ -124,4 +124,4 @@ These describe shapes only; future fixtures must be newly invented and must not 
 | Malformed envelope, duplicate JSON keys, non-finite number | Reject safely before persistence; no raw payload in error output |
 | Different content for an existing ID / poorer later import | Preserve revisions; never erase good fields merely because a later file omits them |
 
-See [data and ingestion](data-and-ingestion.md) for policy and [the implementation plan](mvp1-foundation.md) for phase acceptance gates. Future fixture tests are planned; none were run against application code because no implementation exists.
+See [data and ingestion](data-and-ingestion.md) for policy and [the implementation plan](mvp1-foundation.md) for phase acceptance gates. Phase 1A now covers these structures with invented fixtures; see [actual test and private acceptance evidence](phase1a.md). No automated fixture loads the private export.

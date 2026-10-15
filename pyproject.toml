@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chitragupta"
+version = "0.1.0"
+description = "Private offline bookmark ingestion foundation"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.scripts]
+chitragupta = "chitragupta.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+chitragupta = ["migrations/*.sql"]

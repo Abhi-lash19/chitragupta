@@ -1,6 +1,6 @@
 # MVP1 foundation and phased implementation plan
 
-Status: revised planning baseline; no implementation phase or live access approved. Date: 2026-10-15. The current request authorizes documentation review, commit, and push only. [README](../README.md) is the overview; [AGENTS](../AGENTS.md) governs boundaries; [decisions and progress](decisions-and-progress.md) records approval status.
+Status: Phase 1A approved, implemented, and locally validated; independent reviewer sign-off pending. No later phase or live access approved. Date: 2026-10-15. The current request authorizes reviewed Phase 1A commit/push. [Runbook and results](phase1a.md) record actual evidence. [README](../README.md) is the overview; [AGENTS](../AGENTS.md) governs boundaries; [decisions and progress](decisions-and-progress.md) records approval status.
 
 ## Product outcome and focused scope
 
@@ -145,7 +145,7 @@ Structural reference checks do not prove semantic entailment; use synthetic grou
 | Upload/SQL/search attacks | Bounded parsing, safe diagnostics, parameterized SQL, bounded literal FTS grammar, resource-limit/failure tests |
 | Lost data or migration failure | Checksummed forward migrations, synthetic populated upgrade tests, approved target-specific backup/restore, no normal-startup live migration |
 
-No database is accessed in this task. `chitragupta-dev` is the sole candidate for a later compatibility gate; the name is not proof of endpoint identity or permission. `chitragupta-personal` is denied unless separately and explicitly authorized; dev approval, an environment token, or a coding approval never grants personal access. Do not enumerate/probe personal resources to test this rule; use synthetic negative tests.
+Only Phase 1A local SQLite is accessed; no live database is accessed in this task. `chitragupta-dev` is the sole candidate for a later compatibility gate; the name is not proof of endpoint identity or permission. `chitragupta-personal` is denied unless separately and explicitly authorized; dev approval, an environment token, or a coding approval never grants personal access. Do not enumerate/probe personal resources to test this rule; use synthetic negative tests.
 
 Use loopback-only frontend/backend development until a maintained auth solution and private runtime are approved. FastAPI owns server sessions; local routing still needs Host/Origin checks, no permissive CORS, CSRF on mutations, and safe cookies. Before non-loopback use require HTTPS, authenticated access, owner authorization, secure HttpOnly SameSite cookies, secret isolation, and private cache behavior. Turso is not user authentication. Retain provenance while items exist, remove request copies promptly and abandoned staging after 24 hours, and define backup expiry/erasure before durable real-data operations. Jobs, raw observations, derived results, and indexes are all within erasure scope.
 
@@ -209,4 +209,6 @@ Unit-test requirements/edge cases, integrate against real temporary databases, a
 
 ## Phase 1 approval checkpoint
 
-**Proposed approval checkpoint: approve Phase 1A only**—offline contracts/importer, minimal Python test/lock setup, local migration `0001`, synthetic tests, and the private local export acceptance run. Phase 1B is the next reviewed checkpoint, requiring passing Phase 1A evidence and a separate `chitragupta-dev` access approval. Preserve additive import, provenance, metadata-only items, conservative revisions, and explicit commit. Neither approval grants paid AI/X calls, personal access, later UI/batch work, source fetching, deployment, scheduling, or automatic Git publication. The present commit/push authorization covers documentation only. No application phase is approved yet.
+**Phase 1A has been approved and implemented**, with 62 synthetic tests and the private local acceptance run passing. See [actual evidence and review findings](phase1a.md). Independent reviewer sign-off remains pending; no Phase 1B or later work is approved. The current request authorizes Phase 1A commit/push after review, not automatic publication of later work.
+
+**Next checkpoint: independent review, then explicit Phase 1B dev-only access approval.** Review the exact `chitragupta-dev` target/engine, secure credential scope, synthetic scratch plan, permitted migration/FTS operations, bounded runtime/cost, recovery and cleanup before any connection. D1-01 through D1-06 remain unrun. Personal access, paid AI/X calls, later UI/batch features, source fetching, merge, deployment, and scheduling remain excluded.
