@@ -1,0 +1,169 @@
+# MVP1 ingestion and persistence design
+
+Status: approved data-model principles preserved; implementation details remain a design, with no phase approved or implemented. Turso is the durable target. This document specifies contracts, tables, migrations, and the early dev-only capability gate; it is not executable SQL or evidence of a working integration. No live database access is authorized now; `chitragupta-personal` requires separate explicit authorization.
+
+## Source-independent boundaries
+
+Keep the platform identity, capture mechanism, and application owner separate:
+
+| Concept | Example using synthetic identifiers | Meaning |
+| --- | --- | --- |
+| Application owner | An internal opaque ID | Derived from local configuration or authenticated session, never an imported handle |
+| Source namespace | `x` | Stable platform identity, shared by file and future official API adapters |
+| External item ID | A decimal **string** | The platform's stable post identity |
+| Adapter | `xutil_json`, version `1` | How a record was obtained; not part of the canonical item identity |
+| Collection | An internal X-bookmarks collection | Which private library owns membership, independently of ingestion |
+| Import run / record | Internal IDs and an ordinal | Observation provenance and diagnostics |
+
+The same X post imported through two adapters resolves to one owner-scoped item. Identical text or a shared linked article does not imply identical posts. Future generic URL import would use a separate `web` namespace and a conservative normalized-URL digest; no cross-source merging without an explicit mapping. Future source adapters are interfaces in this plan, not permission to implement them in Phase 1A.
+
+The flow is: validate envelope → emit source records → normalize independently → show a nonpersistent dry-run summary → explicitly stage/finalize accepted observations transactionally → maintain search → enqueue automatic learning work when Phase 3 exists. A controlled runner processes the durable backlog only within an approved provider/budget policy. Import never waits for a provider call; dry-run never enqueues work. Adapters contain source-specific parsing; domain and storage layers must not depend on XUtil field names.
+
+### Versioned contracts
+
+| Contract | Required information | Rules |
+| --- | --- | --- |
+| `ImportEnvelope` | Adapter/version, normalized-schema version, collection, file digest, export timestamp if supplied, actual/declared count | Owner comes from trusted application context. Envelope metadata is private and never authentication. |
+| `SourceRecord` | Import ID, ordinal, untouched record, adapter metadata | Private raw data; never included in logs or public API errors. |
+| `NormalizedItemV1` | Namespace, external ID string, canonical source URL, original body, source metadata, references, quality findings | Typed and versioned; no generated summary or category mixed into source fields. |
+| `RecordOutcome` | Ordinal, accepted/partial/quarantined/duplicate/conflict category, fixed issue codes, allowed field paths | Public summary is aggregate-only. Detailed review remains within an authenticated private session. |
+| `ImportSummary` | Totals, insert/update/unchanged/conflict counts, placeholder and quarantine counts, status | Every input position accounted for; outcome buckets are exclusive, issue counters may overlap. |
+
+`NormalizedItemV1` contains:
+
+- `identity`: namespace, external ID, canonical URL. Keep raw URL separately. For X status URLs, accept only the exact allowed host family and matching status ID; do not use substring host checks.
+- `content`: original body string, optional title, and nullable source language. Preserve Unicode, line breaks, and original wording. Display/search normalization is a derived representation, not a replacement for source text.
+- `author`: optional platform ID string, handle, display name, and avatar URL. Preserve changed observations; never merge authors by display name.
+- `times`: nullable source-publication time as UTC, export time, and actual local import time as separate facts. Unknown saved/retrieved times remain unknown.
+- `relationships`: nullable reply/quote/retweet flags and references; no implied target body. An absent boolean remains null with missingness metadata.
+- `metrics`: nullable nonnegative integers captured as observations, not truth or ranking authority.
+- `links`: ordered source URL candidates with origin (`structured`, `text_extracted`, `relationship`) and an independently derived comparison key. Keep original spelling, query, and fragment privately. Never rewrite a stored HTTP URL as HTTPS without evidence.
+- `media`: ordered URL references with nullable kind; no download, binary storage, OCR, or transcription.
+- `quality`: `body_state` (`text_present` or `metadata_only`), extended-metadata coverage, possible-truncation heuristic, issues, explicit field-presence/null information, normalizer version. `text_present` never means verified or complete.
+
+Unknown fields remain in the private raw observation; adding a new key is not silently equivalent to understanding it. Raw exporter `enriched` and `source` are retained as provenance, not promoted to verification or application ownership.
+
+## JSON validation and normalization policy
+
+### Envelope and resource limits
+
+Proposed initial limits are 10 MiB input, 20,000 records, maximum nesting depth 32, 1,000 elements per record array, and 256 KiB UTF-8 per body. They exceed this file's observed maxima and must be bounded during parsing, not only after an unbounded traversal. Use a bounded reader and parser/worker resource limit; catch recursion/parser failures safely. Tests cover exact limits and one-over-limit cases. Raise limits only as an explicit product decision, not by truncating data.
+
+Require a root object and an array of record objects. XUtil v1 requires integer, nonnegative `count` matching array length; reject booleans as integers. If `generatedAt` is present it must be timezone-aware; missing export time is recorded as unknown, never invented. Owner/folder metadata may be absent or null; unexpected known-field types are envelope errors. This format has no schema version: detect its envelope explicitly and do not guess an adapter for an unrelated JSON file.
+
+Reject malformed JSON, duplicate object keys, non-finite numbers, unsafe parser resource use, invalid envelope types, and count mismatch before item writes. Support a UTF-8 byte-order mark deliberately and test it, although this file has none. Report stable error codes with positions/counts, never decoder excerpts or arbitrary untrusted keys. A bad envelope does not create a successful import run.
+
+### Per-record rules
+
+| Condition | Policy |
+| --- | --- |
+| Missing/blank/non-string X `id` or non-decimal ID | Quarantine; do not coerce a JSON number, which may already be rounded |
+| Missing/invalid post URL with a valid X ID | Derive a known-host status URL from the string ID, mark it derived, preserve the issue and raw input |
+| Supplied status URL with a different ID | Quarantine identity conflict; do not silently choose a value |
+| Missing/null/empty body | Retain as metadata-only if identity is valid; distinguish raw states; include in learning coverage with AI abstention and a limited-context card, never a fabricated body |
+| Wrong known field type | Quarantine that record; do not silently stringify objects, numbers, or arrays |
+| Optional fields missing/null | Accept as partial; preserve missingness; absence never becomes an asserted false/zero |
+| Invalid/missing publication time | Retain item as partial with null normalized time and an issue; preserve original value privately |
+| Metrics null / zero / negative | Preserve null / preserve zero / null normalized value with a validation issue; never count an invalid metric as zero |
+| Optional collection with wrong element types | Quarantine incompatible structure; validate each element, not only the first |
+| Invalid link/media URL string | Keep raw observation; omit unsafe active link, attach issue; never fetch or execute it |
+| Unknown optional key | Accept with a fixed unknown-field issue; do not log the arbitrary key or its value |
+| Quote/reply URL without context | Preserve reference and mark missing context; never invent or fetch target content |
+| Trailing ellipsis or poor metadata coverage | Record quality findings; no automatic repair or completeness guarantee |
+
+Strict typing means `bool` is not accepted as an integer. Optional arrays have a separate coverage bit; absent, null, and empty remain distinct even when the normalized iterable is empty for callers. Raw data is the final record of exact input distinctions.
+
+Only allow HTTP(S) URL candidates without userinfo, whitespace, or invalid authority. Source-status URL identity has stricter host/path rules. Display HTTP references with an appropriate transport indication. Derived inline URLs are candidates, not evidence of successful resolution: strip only unambiguous surrounding punctuation, preserve raw text, and flag ambiguity. Deduplicate displayed links by a conservative comparison key while retaining all raw occurrences. Do not remove or reorder media because two entries share a type. A media-type length mismatch preserves URLs with unknown kinds and an issue; do not zip arrays and lose entries.
+
+### Identity, revisions, and repeatability
+
+1. Canonical identity is unique on `(owner_id, source_namespace, external_id)`, independent of adapter or collection. Imports into different owners are isolated.
+2. Exact file replay within the same owner/collection/adapter and normalizer version returns the prior completed summary and makes no new item, membership, or revision. Failed/incomplete runs have an explicit safe resume/retry path.
+3. Different files may observe the same item. Each observation records its origin and metrics; a canonical, versioned content fingerprint excludes import timestamps, engagement metrics, and key ordering. Evidence-bearing changes can create a new revision; metrics-only changes do not invalidate cards.
+4. Preserve every accepted source observation. The current revision may advance automatically only for a first observation, an identical revision, or a strictly additive revision that fills missing evidence fields without contradicting any existing nonempty values. Sparse later input never erases richer source data.
+5. Changed nonempty body, conflicting source fields, or an ambiguous revision stays available as a separate revision with a review flag; the existing current revision stays selected. Length or `enriched=true` alone is not sufficient to choose truth. A person can resolve conflicts in Phase 2.
+6. Import is additive. Absence from a later file never means unbookmark, deletion, or revoked membership. Explicit user removal is separate and testable.
+7. An imported quote does not become a new saved item automatically. A reference may resolve to an already imported item, but record that relationship without claiming broader context.
+
+Repeated IDs within one file are not observed in this export, but must be tested. Identical repeated rows count as duplicates; conflicting repeated rows preserve observations and require revision review. Input positions still reconcile exactly with the import summary.
+
+## Turso-oriented logical model
+
+Use a small relational model with private JSON for source-specific details. Store opaque internal IDs and external IDs as `TEXT`; UTC timestamps have one documented textual representation. Avoid SQL depending on Python-only functions, extensions not available on the selected Turso engine, or SQLite row IDs as durable API identifiers. JSON is serialized/deserialized in application code unless engine support is explicitly verified.
+
+| Table | Principal fields | Invariants / lifecycle |
+| --- | --- | --- |
+| `schema_migrations` | version, migration checksum, applied-at | Immutable applied version/checksum; no private payload |
+| `collections` | id, owner_id, namespace, source_account_key, private label, created-at | Unique owner-scoped collection identity; source account key optional, distinct from authentication |
+| `import_runs` | id, owner_id, collection_id, adapter/version, normalizer version, file digest, private envelope JSON, status, counts, timestamps | Replay key unique per owner/collection/adapter versions/file; explicit staged/committing/completed/failed states |
+| `items` | id, owner_id, namespace, external_id, current_revision_id, first-seen-at | Unique owner/namespace/external ID; current revision must belong to this item and owner |
+| `item_revisions` | id, owner_id, item_id, versioned content digest, original_text, content JSON, quality JSON, created-at | Immutable; unique owner/item/content-digest; content JSON includes links/media/relationships |
+| `import_records` | id, owner_id, run_id, ordinal, item_id?, revision_id?, raw JSON, normalized JSON, outcome, issue codes | Unique owner/run/ordinal; retained observation, including quarantined data; nullable identity for rejected rows |
+| `collection_items` | owner_id, collection_id, item_id, first/last-seen-at, user-removed-at? | Unique collection/item, owner-scoped; user removal cannot be undone by replay without an explicit rule/action |
+| `item_annotations` | owner_id, item_id, user title, primary intent?, topics JSON, explicit override fields, workflow state, private note, updated-at | User data separate from suggestions; an explicit cleared intent/empty topics suppresses automatic labels, distinct from no override |
+| `learning_batches` | id, owner_id, collection_id, policy/config hash, target scope/expiry, state, batch budget reference, timestamps | Approved finite scope and durable pause/resume/backfill; does not itself authorize provider use; deleted items leave coverage with a recorded reason |
+| `learning_budgets` | id, owner_id, scope kind/key, period, currency, approved limit, spent/reserved integer units, request/token caps | Distinct batch and owner/day limits checked atomically; approved ceilings never silently increase; uncertain holds survive restart/rollover |
+| `analysis_runs` | id, owner_id, batch_id, item_id, input_revision_id, task, provider/model, prompt/schema/policy versions, input/config hash, generation, status, bounded attempt ledger, lease/fencing data, usage/cost/failure metadata | Durable per-item job, unique work key; combined category/card output; reservation and attempt history never contain prompts or raw content |
+| `classification_suggestions` | id, owner_id, run_id, item_id, input_revision_id, intent?, topics JSON, needs-review, reviewed-at | Generated, validated suggestion; does not replace user annotations; unknown is permitted |
+| `knowledge_cards` | id, owner_id, item_id, input_revision_id, run_id, title, typed summary/explanation blocks JSON, limitations, state, created-at | Versioned derived artifact; blocks refer to claim IDs; never overwrites source; marked stale when selected source/context changes |
+| `card_claims` | id, owner_id, card_id, ordinal, claim type/text, evidence state | User-visible assertions tracked separately; source-only/insufficient/unsupported states never imply verification |
+| `claim_citations` | id, owner_id, claim_id, ordinal, source_revision_id, start/end offsets, cited-span digest, relationship | Citation resolves to same-owner stored text; bounds, digest, and relation validated before saving |
+| `items_fts` (virtual index) | Internal search document ID; unindexed owner/item/revision IDs; current revision body, author label, user title and effective topics | Derived from authorized current items only; manual tags override valid AI suggestions with provenance retained; reconstructable and updated transactionally |
+
+These are logical fields, not approval to create every table immediately. Migrations are introduced by their owning phase below. The two small learning-control tables support budgets and resumability without a separate queue platform. Keep links/media in versioned content JSON; add relation tables only when a demonstrated query/capture feature needs them. No vector index, graph store, generalized event bus, separate TypeScript ORM, or crawler. Python alone owns this schema; Next.js uses typed FastAPI contracts, never direct database access.
+
+### Learning jobs, budgets, and derived-output invariants
+
+- One automatic job is unique on owner/item/revision/task/policy-config hash with generation zero; the hash includes provider/model/prompt/output-schema/context configuration. A manual regeneration explicitly increments generation under an approved budget, never as a side effect of file replay. Model upgrades do not silently enqueue a paid full-library backfill.
+- Phase 3 atomically creates jobs for newly committed items and provides idempotent reconciliation for all earlier imports and interrupted enqueue. Any source commit without a job remains discoverable as backlog. No job becomes runnable without an active, scoped, unexpired provider/data-sharing/budget policy. Queue writes are local deterministic operations; provider dispatch is a separately gated action.
+- `analysis_runs` is the durable queue; no separate broker/jobs service is needed. States include queued, approval-paused, budget-paused, leased, retry-wait, uncertain, completed, completed-limited, failed/needs-attention, cancelled, and superseded. Persist attempt identity, dispatch marker, provider request/idempotency ID if supported, costs/reservations, timing, fixed error code, and the active lease/fencing token. Keep the per-job attempt ledger bounded by policy; never store prompts or unrestricted responses in it.
+- Claim/reserve/update actions are transactional compare-and-set operations. A lease is renewable and expires after interruption; only its current fencing token can persist output. A potentially dispatched call cannot be reissued merely because the lease expired. It becomes uncertain pending safe provider reconciliation or operator resolution. Exactly-once provider billing is not assumed.
+- Each attempt reserves a conservative maximum cost against both its finite batch budget and owner/day budget before dispatch, with approved token/request caps and known price version. Store currency and monetary integers, not floats. Incremental confirmed spend replaces reservation after the response; invalid paid output is still spend. If the safe bound is unknown, pause. Keep unresolved obligations charged to the original ledgers and included in applicable aggregate caps across day rollover; a new batch/period cannot hide them. Reconcile counters against the persisted attempt ledger.
+- Both outputs and job completion commit together after schema, owner, citation, and evidence-label validation. A metadata-only input may yield unset intent and a short limited-context card with no claims; count it as completed-limited, not substantive learning. Deterministic waiting placeholders, processing errors, and retry exhaustion never count as AI completion. All valid bookmarks remain in coverage; none are permanently skipped for lacking body text.
+- Automatic labels remain distinguishable from manual annotations. Compute effective labels as a user override if present, otherwise a valid current automatic suggestion; never overwrite notes/user choices. Explicit override-field presence distinguishes deliberately cleared intent/empty topics from no user decision, so reruns cannot restore unwanted labels. Publish or withdraw automatic labels with the corresponding FTS update in the same transaction. Results from an old source revision stay immutable/stale and cannot silently replace current labels.
+- Source revision change, cancellation, and item/account erasure revoke affected work; late responses cannot recreate deleted data or reselect stale revisions. Retain only approved non-sensitive aggregate cost bookkeeping where legally/operationally required; purge source-bearing job/output data with the item. Define provider-side erasure/retention before live processing.
+
+See [controlled learning](mvp1-foundation.md#controlled-automatic-learning) for the full lifecycle, UI outcomes, and cost limits. The combined operation is `learn_bookmark`; deep research is neither an automatic job type nor a migration requirement for MVP1.
+
+### Constraints and query behavior
+
+- Every private relation carries `owner_id`. Parent tables expose unique `(owner_id, id)` keys; composite foreign keys prevent cross-owner records, selected revisions, citations, and memberships. Current revision additionally references the matching item. A consistent creation sequence inserts an item with a null selection, adds the revision, then selects it in the same transaction.
+- Check invariants for enumerations, integer counts, nonnegative ordinals, budget/reservation units, and lease/job state. Enforce unique replay, record-position, item identity, revision-content, membership, citation-position, and learning-work keys. Owner-scoped composite references also cover batches, budgets, jobs, and derived outputs. Application validation covers JSON shape and citation bounds; database constraints enforce relational identity.
+- Every query uses trusted owner context and bound parameters. Test item detail, mutation, import status, search, card access, and deletion with a second synthetic owner. A single-user UI does not justify unscoped queries.
+- Index owner/item identity, run/ordinal, collection membership, recent publication/import time, and per-item revisions/analysis. Use keyset pagination with a stable timestamp plus ID; unknown publication dates have an explicit last-seen ordering.
+- FTS uses parameterized queries with a bounded, deliberately escaped literal-search grammar; malformed operators are handled safely. Join candidates back to authorized current items and memberships. Do not expose raw FTS markup as trusted HTML. SQL `LIKE` is not silently represented as equivalent full-text search.
+- Enable and verify foreign-key enforcement on local connections. Use transactions and local WAL only where supported; do not send filesystem-oriented PRAGMAs or assume row-level security on Turso.
+
+### Transaction and failure semantics
+
+Dry-run parses and normalizes without persistent writes or network activity. A commit first stages all record outcomes in a private run. Staging may be batched, but no item/search membership becomes visible until a bounded finalize transaction commits accepted observations and marks the run completed. Quarantined rows are accounted for, not silently discarded. Committing a partial batch requires an explicit option and clear summary; the default refuses writes if any record is quarantined. Metadata-only and partial-but-valid items are not quarantined.
+
+Transaction-size and request limits must be verified for the selected driver before remote use. If a file exceeds the tested atomic bound, refuse commit and require an explicit chunk/resume design; do not silently turn atomic import into partial writes. On a remote timeout, query the run's replay key/state before retrying. A crash before finalize leaves only a recoverable staged run. A finalize failure rolls back visible item changes. Test each failure boundary locally with injected failures.
+
+Raw observations and normalized payloads stay private. Proposed default: retain provenance while its imported items remain; delete abandoned staged/failed uploads after 24 hours once diagnostics are no longer needed. Remove request-only copies in a `finally` path. Account/library erasure revokes work and removes raw observations, item data, source-bearing job history, derived cards, labels, and FTS entries; restore archives have a separately disclosed expiry. Do not retain a whole file merely to preserve its digest. Erasure that affects a multi-record observation must delete/redact that raw row and remove unnecessary private envelope metadata. No late job may repopulate erased data.
+
+## Migration sequence and validation
+
+| Migration | Owning phase | Content and proof required |
+| --- | --- | --- |
+| `0001_import_foundation` | Phase 1A, checked in dev only after Phase 1B access approval | Migration ledger; collections, import runs/records, items/revisions, memberships; identity, provenance, and owner constraints. Fresh/repeat/failure tests and replay locally first; synthetic isolated dev validation second. |
+| `0002_library_search` | Phase 2 | Annotations and derived FTS index with tested synchronization/backfill; conflict resolution support. Empty DB and populated `0001` upgrade preserve provenance and notes. |
+| `0003_derived_knowledge` | Phase 3 | Learning batches/budgets and analysis jobs, suggestions, cards, claims, citations; idempotent backfill, budget reservations/attempts/leases, revision-bound reuse/staleness. Pre-AI source data remains unchanged. |
+
+Use one ordered, checksummed, forward-only Python-owned migration ledger rather than competing Python/TypeScript histories. Phase 1A can use straightforward SQL migrations through a small runner; these are specifications, not files to generate now. Apply each migration transactionally where supported. Fail on checksum change or unknown future version. Never auto-migrate a live database during HTTP or worker startup. A Phase 1B FTS capability probe is disposable test SQL, not early implementation of migration `0002`.
+
+Validate upgrades with synthetic populated snapshots, not production dumps. Serialize migration execution; no concurrent import/migration writers. Before an approved remote migration, verify the exact target/engine and inspect scope. Changes that could affect existing data require an independently restorable backup first; new disposable dev scratch resources require verified isolation and explicitly approved cleanup instead. Prefer additive migration and explicit backfill; destructive changes need their own review. Recovery of existing data is restoration from a verified backup, not an untested automatic down migration. Test backup restoration with local synthetic data first.
+
+### Turso driver and dev-only capability gate
+
+Sequence: Phase 1A local ingestion tests and independent review → explicit Phase 1B dev-access checkpoint → bounded synthetic compatibility validation of `chitragupta-dev` → independent compatibility review → Phase 2 UI/library. Do not defer first compatibility evidence to operational hardening. No database is accessed by this documentation task.
+
+In Phase 1B, choose/pin a maintained Python Turso client after consulting current official documentation; the exact client/version/engine is intentionally unresolved. Keep SDK result shapes behind the `Repository`/transaction interface. Use any supported local harness first; SQLite success or a mock cannot establish remote compatibility.
+
+Before any live connection, obtain explicit dev-only access approval defining endpoint, permitted operations, scratch scope, bounded runtime/cost, and cleanup. Inspect credential names/presence only; keep the exact endpoint and scoped token in server-side settings, never browser code, `NEXT_PUBLIC_*`, repository files, or logs. Verify the endpoint-to-`chitragupta-dev` mapping from trusted configuration, not an imported label or guessed hostname. Require an exact approved endpoint allowlist and fail closed on missing/mismatched configuration. `chitragupta-personal` is denied without separate explicit authorization; no fallback, enumeration, probe, or test connection to personal is permitted. Negative target tests use fakes/offline configuration only.
+
+Use synthetic data exclusively and preserve pre-existing dev state. Prefer an approved isolated test schema/namespace if supported, otherwise an explicitly approved, unique run-specific table/index prefix. If the engine cannot safely isolate migration names/metadata, stop and approve a disposable dev target/workspace rather than repurposing existing tables. Do not create extra cloud resources or apply application migrations globally without that approval. Recovery/backup requirements are proportional: a new disposable scratch scope must have verified isolation and cleanup; modifying any existing dev schema additionally requires a restorable backup first.
+
+Test transaction/rollback, composite foreign keys, uniqueness/upserts, binds, Unicode, string IDs, introspection, migration `0001`, and a small FTS5 create/query/update/delete/rebuild probe. Check TLS, client error behavior, transaction/request bounds, unknown-commit recovery, and available backup options. A read-only token leaves write/rollback/index tests unrun; say so. Clean up only resources created by the test, using an approved plan; preserve existing data. Never use real bookmark content remotely under this gate.
+
+Record target identity, engine/client versions, scope, actual aggregate outcomes, cleanup evidence, and independent review; do not publish endpoints/tokens/data. An unsupported required capability blocks this design until reviewed; do not silently replace FTS with unrelated search infrastructure or claim full compatibility. Later schema/client/engine changes rerun affected checks on the dev target with appropriate permission. Real remote library data placement, later migrations, personal access, and deployment each remain separate decisions.

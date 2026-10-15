@@ -36,7 +36,7 @@ The X **Following** timeline is not assumed to be identical to the personalized 
 
 ## Smallest useful MVP
 
-The first usable release should support:
+The long-term goals are listed below. The focused **MVP1 plan** starts with an owner-supplied XUtil JSON export, then adds a private mobile library and automatic AI categorization with short contextual knowledge cards for every valid imported bookmark. A controlled, budget-limited, resumable batch handles learning; deeper research stays user-initiated. These architectural decisions do not approve implementation or paid processing.
 
 1. **Bookmark ingestion:** Securely import my own X bookmarks, including available text, IDs, URLs, author references, linked resources, and retrieval metadata. Deduplicate by stable post ID and support repeatable incremental sync.
 2. **Knowledge triage:** Categorize posts by topic and intent, such as Learn, Research, Try, Opportunity, and Reference. Preserve original content separately from generated interpretations.
@@ -45,65 +45,47 @@ The first usable release should support:
 5. **Research This:** Examine a selected claim or tool using accessible primary sources; show citations, limitations, and unverified claims.
 6. **Ask My Knowledge:** Answer questions spanning multiple saved items, with links back to the relevant evidence.
 
-AI enrichment and external research should be **on demand** initially, rather than running expensive operations on every imported post.
+Routine categorization and short cards are **automatic within an approved finite budget policy**, with durable pause/resume and honest limited-context outcomes. No paid processing is approved yet. Deeper explanations/research require an explicit user action and their own scope/cost gate; importing never starts a crawler or research agent.
 
-## First milestone: prove ingestion before building the app
+## MVP1 foundation proposal and approval boundary
 
-**Do not implement the full MVP until official X API feasibility is tested.**
+The repository currently contains documentation only. The supplied export has been analyzed locally across all **620 records**; no bookmark content is included in project documentation. The proposed first engineering milestone is deterministic file ingestion into a local, Turso-oriented data model, using synthetic tests before a private local acceptance run.
 
-The initial experiment should:
+Read the proposal in this order:
 
-1. Verify X developer app permissions, OAuth 2.0 user authorization, bookmark-read access, and current endpoint pricing.
-2. Implement an isolated, read-only bookmark ingestion proof of concept with mocked tests first.
-3. Make a small real request only after explicit approval and a known cost limit.
-4. Verify returned fields, pagination, deduplication, and incremental sync with newly bookmarked posts.
-5. Verify rate-limit handling, token expiry/refresh behavior, and actual API usage costs.
-6. Record findings and a go/no-go decision before expanding the implementation.
+1. [MVP1 foundation and phased implementation plan](docs/mvp1-foundation.md): scope, architecture, UI, AI, security, acceptance criteria, and Phase 1 checkpoint.
+2. [Export review](docs/export-review.md): aggregate schema and quality findings from the entire supplied file, plus synthetic edge-case designs.
+3. [Ingestion, Turso data model, and migrations](docs/data-and-ingestion.md): contracts, identity, provenance, failure handling, and persistence design.
+4. [Decisions, progress, and open questions](docs/decisions-and-progress.md): proposed decisions, evidence, status, and outstanding approvals.
 
-If official access is unavailable or unaffordable, retain the same normalized ingestion interface and validate manual URL or file import instead. Do not silently switch to session-cookie scraping or unofficial authenticated automation.
+**No implementation phase is approved.** Phase 1A is the offline ingestion foundation. Immediately after its tests and independent review pass, Phase 1B separately approves compatibility validation against `chitragupta-dev` using synthetic data only, before substantial UI or batch work. No live database access is authorized now. Never access `chitragupta-personal` without separate explicit authorization. The current request authorizes documentation commit/push to the existing GitHub branch only; it does not authorize application code, paid APIs, merge, deployment, or schedules.
 
-## Proposed architecture (not yet finalized)
+Official X API ingestion is a later, independently gated adapter. Before any live request, verify OAuth user authorization, current permissions, pricing, an explicit cost limit, pagination, refresh-token handling, rate limits, and actual usage costs. File import does not demonstrate official API feasibility and does not authorize session-cookie scraping or authenticated automation.
+
+## Selected MVP1 architecture
 
 ```text
-X bookmarks / future feeds / manual links
-                  |
-                  v
-         Source-specific adapters
-       OAuth, fetch, pagination, retry
-                  |
-                  v
-       Normalize and deduplicate
-                  |
-                  v
-       Persistent knowledge storage
-                  |
-         +--------+---------+
-         |                  |
-         v                  v
-   Search & retrieval   Source enrichment
-         |                  |
-         +--------+---------+
-                  |
-                  v
-         On-demand AI workflows
-       Teach / Research / Connect
-                  |
-                  v
-           Web interface
+Private JSON → Python validation/normalization → owner-scoped storage
+                                  |                    |
+                                  v                    v
+                     durable learning backlog    FastAPI API
+                                  |                    |
+                      budget-limited Python      same-origin private UI
+                           batch runner          Next.js + TypeScript
+                                  |                   + Tailwind
+                      validated categories
+                       and short source-bound cards
 ```
 
-### Technology preferences
+- **Backend:** Python 3.12 for source-independent ingestion, FastAPI APIs, storage, migrations, and one resumable batch runner. No broker or distributed worker platform.
+- **Frontend:** Next.js App Router + strict TypeScript + Tailwind. The [UI comparison](docs/mvp1-foundation.md#server-rendered-python-versus-nextjs) weighs the extra toolchain against reusable interactive import/learning controls and chooses this stack. FastAPI remains the only domain/auth/persistence authority; no duplicated backend in Next.js.
+- **Storage:** Turso target, local SQLite development. Validate the exact `chitragupta-dev` engine/client early in Phase 1B; local SQLite alone does not establish compatibility. `chitragupta-personal` stays denied without separate authorization.
+- **Search:** FTS keyword search, tested against the intended engine; no vector database initially.
+- **Learning:** Every valid item enters a durable backlog; bounded approved batches generate categories and short evidence-aware cards. Missing text permits abstention and an explicit limited-context card, never invented source content. User edits override generated labels.
+- **Evidence/security:** Immutable source revisions, separately stored generated output, source-bound citations, owner isolation, read-only model input, deterministic validated writes, and private/no-store frontend data.
+- **Development:** Existing isolated Codex checkout, reproducible Python/Node toolchains added only in their owning phases, synthetic tests, explicit independent review checkpoints. Deeper research, official API collection, scheduling, and deployment remain separately scoped.
 
-- **Language:** Python for ingestion, backend logic, and research workflows.
-- **Backend:** FastAPI when an HTTP service becomes necessary.
-- **Search:** Start with SQLite FTS5 for prototypes; evaluate other retrieval approaches only if needed.
-- **Persistent cloud storage:** Decide after validating ingestion and deployment requirements. GitHub Actions runners do not provide persistent application storage.
-- **Frontend:** A minimal, mobile-friendly web interface when the ingestion and intelligence flows work.
-- **AI:** Provider-agnostic interface; do not commit to a provider or incur API charges without approval.
-- **Development:** Private GitHub repository and Codex Cloud, with browser-based workflows; no local clone required.
-- **Automation:** GitHub Actions for tests and potentially scheduled collection, once credentials and durable storage are designed.
-
-These are preferences, **not permission to scaffold every component immediately**.
+This is the selected planning architecture, not a working integration or permission to scaffold every component.
 
 ## Data and evidence principles
 
@@ -129,27 +111,28 @@ These are preferences, **not permission to scaffold every component immediately*
 
 | Phase | Outcome | Status |
 | --- | --- | --- |
-| 0 — Foundation | Private repo, project documentation, Codex connection | Planned |
-| 1 — Ingestion feasibility | Verified OAuth, access, actual cost, and small real sync | Not started |
-| 2 — Reliable collection | Normalization, deduplication, incremental sync, persistent storage | Not started |
-| 3 — Knowledge discovery | Classification, searchable library, linked-resource references | Not started |
-| 4 — Learning and research | Teach Me, Research This, and cross-bookmark questions | Not started |
-| 5 — Personal dashboard | Simple hosted UI and usable daily workflow | Not started |
-| Later | Following feed, opportunities, resurfacing, smarter retrieval | Not committed |
+| 0 — Review and design | Full private export audit and revised architecture/batch/UI/dev-gate plan | Documentation reviewed; no implementation approval |
+| 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | Awaiting explicit approval |
+| 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | After passing 1A tests and review; separate access approval required |
+| 2 — Private mobile library | FastAPI API, Next.js/TypeScript/Tailwind UI, search and manual triage | Not approved; follows reviewed dev gate |
+| 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
+| 4 — Operational readiness | Authenticated routing, backup/restore, erasure, safe startup | Not approved; personal access and deployment separately gated |
+| Later | Official X API, feeds, user-initiated deep research, cross-library answers, digests | Outside MVP1 |
 
 ## What success looks like
 
-- At least 100 real bookmarks can be imported and searched when access permits.
-- Repeated syncs do not duplicate existing records.
+- The supplied 620-item workload is fully accounted for: 618 text-bearing items and two retained metadata-only placeholders, with searchable local provenance.
+- Repeated imports do not duplicate existing records or completed learning jobs.
 - I can quickly find a saved tool or idea without scrolling through X.
 - I can learn a concept or research a claim in a short session.
-- Research results link to evidence and disclose uncertainty.
+- Every valid imported bookmark has visible learning progress toward categories and a short card under the approved budget; limited-context, failed, paused, and completed outcomes remain distinct.
+- Cards cite available source claims and disclose uncertainty; deeper research stays user-initiated.
 - The system helps me apply knowledge rather than simply accumulate content.
 - Costs and access limitations are visible and controllable.
 
 ## Current status
 
-**Planning / repository initialization.** X developer-console access has been established, but OAuth bookmark-read authorization, real API access, pricing applicability, and syncing have **not** been validated. No production credentials or paid integrations should be assumed to exist.
+**MVP1 planning; no application implementation.** All 620 export records were audited locally. The revised baseline selects automatic bounded learning, Next.js/TypeScript/Tailwind over a single FastAPI domain API, and an early independently gated dev-only Turso check. No application import, live database access, AI call, deployment, or integration validation has occurred. Documentation commit/push is authorized; implementation is not. Official X OAuth/access/pricing/sync remain unvalidated; no production credentials are assumed.
 
 ## Working with Codex
 
