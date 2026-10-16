@@ -15,6 +15,9 @@ from .contracts import CurrentObservation, ImportEnvelope, ImportSummary, Normal
 from .ingestion import local_path
 from .planning import plan, prefer_observation
 
+if os.name == "nt":
+    from .windows_security import create_private_directory, create_private_file, private_path_permissions
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
@@ -46,17 +49,30 @@ class Repository:
         self.path = local_path(path)
         self.readonly = readonly
         try:
-            if self.path.is_symlink():
+            target_info = self.path.lstat() if self.path.exists() or self.path.is_symlink() else None
+            if (self.path.is_symlink()
+                    or (os.name == "nt" and target_info is not None
+                        and target_info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)):
                 raise SafeError("unsafe_database_path")
             if not readonly:
-                self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                try:
-                    fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-                    os.close(fd)
-                except FileExistsError:
-                    pass
+                if os.name == "nt":
+                    if not self.path.parent.exists():
+                        self.path.parent.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                        create_private_directory(self.path.parent)
+                    if not private_path_permissions(self.path.parent):
+                        raise SafeError("database_not_private")
+                    create_private_file(self.path)
+                else:
+                    self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    try:
+                        fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+                        os.close(fd)
+                    except FileExistsError:
+                        pass
             mode = self.path.stat().st_mode
-            if not stat.S_ISREG(mode) or stat.S_IMODE(mode) & 0o077:
+            if (not stat.S_ISREG(mode)
+                    or (os.name == "nt" and not private_path_permissions(self.path))
+                    or (os.name != "nt" and stat.S_IMODE(mode) & 0o077)):
                 raise SafeError("database_not_private")
             uri = "file:" + quote(str(self.path.resolve()), safe="/") + ("?mode=ro" if readonly else "?mode=rw")
             self.connection = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=5)

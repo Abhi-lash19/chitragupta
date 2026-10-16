@@ -1,8 +1,11 @@
 import copy
+import ctypes
 import json
 import os
 import sqlite3
+import stat
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from chitragupta.contracts import SafeError
@@ -238,18 +241,82 @@ class StorageTests(OfflineCase):
             with self.assertRaises(sqlite3.OperationalError):
                 repository.connection.execute("DELETE FROM collections")
 
-    def test_local_database_rejects_uris_symlinks_and_public_permissions(self):
+    def test_local_database_rejects_uris_and_public_permissions(self):
         for path in ("libsql://example.invalid", "https://example.invalid", "file:/tmp/private"):
             with self.subTest(path=path), self.assertRaises(SafeError):
                 Repository(path)
+        if os.name == "posix":
+            self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+            os.chmod(self.path, 0o644)
+            with self.assertRaisesRegex(SafeError, "database_not_private"):
+                Repository(self.path)
+        elif os.name == "nt":
+            from chitragupta.windows_security import private_path_permissions
+            self.assertTrue(private_path_permissions(self.path))
+            self.assertTrue(private_path_permissions(self.root))
+            with self.repository.transaction():
+                self.repository.connection.execute("CREATE TABLE acl_probe (id INTEGER)")
+                journal = self.path.parent / (self.path.name + "-journal")
+                self.assertTrue(journal.exists())
+                self.assertTrue(private_path_permissions(journal, require_protected=False))
+            public = self.root / "public.sqlite3"
+            public.touch()
+            with self.assertRaisesRegex(SafeError, "database_not_private"):
+                Repository(public)
+            from chitragupta import windows_security as security
+            broad = self.root / "protected-but-broad.sqlite3"
+            broad.touch()
+            sid = security.current_user_sid()
+            descriptor = ctypes.c_void_p()
+            sddl = f"O:{sid}G:{sid}D:P(A;;FA;;;{sid})(A;;FA;;;WD)"
+            if not security._advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl, security.SDDL_REVISION_1, ctypes.byref(descriptor), None):
+                raise ctypes.WinError(ctypes.get_last_error())
+            try:
+                requested = security.DACL_SECURITY_INFORMATION | security.PROTECTED_DACL_SECURITY_INFORMATION
+                if not security._advapi32.SetFileSecurityW(str(broad), requested, descriptor):
+                    raise ctypes.WinError(ctypes.get_last_error())
+            finally:
+                security._kernel32.LocalFree(descriptor)
+            self.assertFalse(private_path_permissions(broad))
+            with self.assertRaisesRegex(SafeError, "database_not_private"):
+                Repository(broad)
+            nested = self.root / "new-private-directory" / "fresh.sqlite3"
+            with Repository(nested) as repository:
+                repository.migrate()
+            self.assertTrue(private_path_permissions(nested.parent))
+            self.assertTrue(private_path_permissions(nested))
+
+    def test_database_symlink_is_rejected_or_explicitly_unexercised(self):
         link = self.root / "link.sqlite3"
-        link.symlink_to(self.path)
-        with self.assertRaises(SafeError):
+        try:
+            link.symlink_to(self.path)
+        except OSError as error:
+            self.skipTest(f"symlink fixture unavailable: {getattr(error, 'winerror', None) or error.errno}")
+        with self.assertRaisesRegex(SafeError, "unsafe_database_path"):
             Repository(link)
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
-        os.chmod(self.path, 0o644)
-        with self.assertRaisesRegex(SafeError, "database_not_private"):
-            Repository(self.path)
+
+    def test_windows_reparse_attribute_is_rejected_before_open(self):
+        if os.name != "nt":
+            self.skipTest("Windows reparse attributes are platform-specific")
+        target = self.root / "synthetic-reparse.sqlite3"
+        reparse = SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with patch("pathlib.Path.exists", return_value=True), \
+                patch("pathlib.Path.is_symlink", return_value=False), \
+                patch("pathlib.Path.lstat", return_value=reparse):
+            with self.assertRaisesRegex(SafeError, "unsafe_database_path"):
+                Repository(target)
+
+    def test_windows_non_appcontainer_descriptor_keeps_private_trustees(self):
+        if os.name != "nt":
+            self.skipTest("Windows security descriptors are platform-specific")
+        from chitragupta import windows_security as security
+        with patch.object(security, "app_container_sid", return_value=None):
+            sid, sddl = security._private_sddl()
+        self.assertEqual(
+            sddl,
+            f"O:{sid}G:{sid}D:P(A;;FA;;;{sid})(A;;FA;;;SY)(A;;FA;;;BA)",
+        )
 
     def test_cleanup_only_expired_unfinished_owner_runs_and_default_is_preview(self):
         source = self.load(record())
