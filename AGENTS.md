@@ -10,6 +10,8 @@ Build Chitragupta as a private, mobile-first, evidence-driven personal learning 
 4. Tests must validate functional behavior, critical invariants, and realistic failure conditions, not merely implementation details. Reproduce confirmed defects before fixing them; avoid redundant or unnecessary tests. Test quality matters more than test count.
 5. Run relevant tests, report failures honestly, and independently review changes where possible.
 6. Update project progress and decisions after each meaningful milestone, recording verified results, unresolved risks, and review status concisely.
+7. Before new approved development, inspect Git status. Create a descriptive branch from the current local `main` only when the checkout is clean and doing so is safe. If any uncommitted change exists, do not create or switch branches unless the user explicitly decides how that work must be preserved. Never branch from a remote ref implicitly. For an existing repair, preserve its current branch and working tree unless the user explicitly directs otherwise.
+8. For phase acceptance, regression review, or evidence-gate closure, use the repository-local [`chitragupta-review`](.agents/skills/chitragupta-review/SKILL.md) skill. The skill structures evidence; it does not expand implementation, publication, live-access, or cleanup authority.
 
 ## MVP1 Scope
 Controlled XUtil JSON import → validation → normalization → Turso storage → automatic, budget-limited categorization and short evidence-aware knowledge cards → user-initiated deeper learning/research.
@@ -29,9 +31,7 @@ Preserve source provenance, handle duplicates and malformed records, and disting
 ## Approval Boundaries
 Do not implement unapproved phases, modify live databases, deploy, enable schedules, or execute destructive operations.
 
-Never run `git add`, `git commit`, `git push`, or `git merge`, or create pull requests, without explicit user authorization covering that action. By default, leave changes uncommitted and unstaged in the existing Codex Cloud working checkout. Prior publication approval does not authorize publication of a new task when the current request restricts it.
-
-The user first required working-tree-only Phase 1A staged-capture repairs and read-only review, then explicitly authorized committing and pushing all reviewed changes. This authorizes staging, commit and push of this repair to the existing `main` branch only. It does not authorize merge, PR creation, deployment, Turso access, paid calls, or Phase 1B/later work. The permanent default above remains in force for future tasks.
+Never run `git add`, `git commit`, `git push`, `git merge`, `git reset`, or `git stash`; never discard working-tree changes or create pull requests without explicit user authorization covering that exact action. Branch creation is not publication authorization. The user handles staging, commits, pushes, merges, pull requests, and deployment manually unless a future instruction explicitly delegates a named operation. By default, leave changes uncommitted and unstaged. Historical publication approval never authorizes a later task or overrides a current working-tree-only restriction.
 
 ## Planning and phase checkpoints
 

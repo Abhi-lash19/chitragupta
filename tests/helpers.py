@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,6 +40,9 @@ class OfflineCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+        if os.name == "nt":
+            from chitragupta.windows_security import protect_private_path
+            protect_private_path(self.root)
         for target in ("socket.socket", "socket.create_connection", "socket.getaddrinfo"):
             patched = patch(target, side_effect=AssertionError("Outbound access forbidden"))
             patched.start()
@@ -46,5 +50,5 @@ class OfflineCase(unittest.TestCase):
 
     def export(self, payload, name="synthetic.json"):
         path = self.root / name
-        path.write_text(json.dumps(payload, ensure_ascii=False))
+        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return path

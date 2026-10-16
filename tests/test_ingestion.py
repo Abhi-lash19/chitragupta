@@ -123,7 +123,7 @@ class ValidationTests(OfflineCase):
                         '{"count":0,"tweets":[],"extra":NaN}',
                         '{"count":0,"tweets":[],"owner":"\\ud800"}']:
             path = self.root / "bad.json"
-            path.write_text(content)
+            path.write_text(content, encoding="utf-8")
             with self.subTest(length=len(content)), self.assertRaises(SafeError):
                 read_export(path)
 
@@ -218,7 +218,7 @@ class AdditionalBoundaryTests(OfflineCase):
 
     def test_infinite_exponent_rejected_without_raw_value(self):
         path = self.root / "nonfinite.json"
-        path.write_text('{"count":0,"tweets":[],"unknown":1e9999}')
+        path.write_text('{"count":0,"tweets":[],"unknown":1e9999}', encoding="utf-8")
         with self.assertRaises(SafeError):
             read_export(path)
 
@@ -247,7 +247,12 @@ class AdditionalBoundaryTests(OfflineCase):
     def test_special_input_file_is_rejected_before_opening(self):
         import os
         path = self.root/'synthetic-pipe'
-        os.mkfifo(path)
+        if hasattr(os, 'mkfifo'):
+            os.mkfifo(path)
+        else:
+            # Windows cannot construct a FIFO through the standard library;
+            # a directory still proves nonregular input is rejected before open.
+            path.mkdir()
         with patch('pathlib.Path.open', side_effect=AssertionError('must not open a pipe')):
             with self.assertRaisesRegex(SafeError, 'input_not_regular'):
                 read_export(path)
