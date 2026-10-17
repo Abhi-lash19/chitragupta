@@ -22,6 +22,8 @@ env/
 .env.*
 !.env.example
 *.pem
+# Throwaway loopback TLS fixtures for tests only (trusted nowhere else).
+!/tests/fixtures/tls/*.pem
 *.key
 *.p12
 *.pfx
@@ -65,3 +67,8 @@ coverage/
 
 # Local development settings
 .python-version
+
+# Claude Code local-only workflow files (never commit)
+/CLAUDE.md
+/CLAUDE.local.md
+/.claude/

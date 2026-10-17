@@ -9,6 +9,9 @@ description = "Private offline bookmark ingestion foundation"
 requires-python = ">=3.12,<3.13"
 dependencies = []
 
+[project.optional-dependencies]
+phase1b = ["libsql==0.1.11"]
+
 [project.scripts]
 chitragupta = "chitragupta.cli:main"
 

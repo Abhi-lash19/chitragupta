@@ -1,6 +1,6 @@
 # MVP1 decisions, progress, and questions
 
-Updated: 2026-10-16 (Asia/Calcutta). This records planning decisions and execution approvals separately. [Foundation plan](mvp1-foundation.md) defines scope/acceptance; [data design](data-and-ingestion.md) defines contracts/migrations. Following same-workspace review PASS, the user explicitly authorized committing and pushing all reviewed Phase 1A staged-capture changes to `main`. No merge, PR, deployment, Phase 1B/later work or live access is approved.
+Updated: 2026-10-17 (Asia/Calcutta). This records planning decisions and execution approvals separately. [Foundation plan](mvp1-foundation.md) defines scope/acceptance; [data design](data-and-ingestion.md) defines contracts/migrations. Earlier Phase 1A publication permission is historical. Current authority (2026-10-18, latest) covers repairing exactly the three defects confirmed by the 2026-10-18 independent review (P1-06 sealing, P1-07 owner SID, Hrana `Connection: close`), with regressions and documentation, stopping before independent re-review. Earlier same-day approvals (surrogate fix, one-time P1-08 run, fixture check, AGENTS.md update, configuration report) are complete. No downloads, installs, environment creation, credential or Turso access, real data, staging, publication, deployment or Phase 2 implementation is approved.
 
 ## Decision register
 
@@ -10,7 +10,7 @@ Updated: 2026-10-16 (Asia/Calcutta). This records planning decisions and executi
 | --- | --- | --- | --- |
 | D-01 | Agreed | Start with controlled owner-supplied XUtil JSON; X bookmarks remain the first source. | Official X access/cost feasibility is separate; file import does not validate it. |
 | D-02 | Agreed principle | Separate application owner, platform/string external ID, collection, and adapter/version. | Future adapters converge by identity without text-based deduplication or premature implementation. |
-| D-03 | Agreed sequencing | Target Turso; local SQLite tests/review in Phase 1A precede a separately authorized, synthetic-only `chitragupta-dev` compatibility gate in Phase 1B, before UI/batch work. | Exact engine/client/token scope remains open; local success is not remote proof. No personal fallback. |
+| D-03 | Agreed sequencing | Target Turso; local SQLite tests/review in Phase 1A precede a separately authorized, synthetic-only `chitragupta-dev` compatibility gate in Phase 1B, before UI/batch work. | Engine/client are now selected in D-20; exact endpoint/token scope remains open. Local success is not remote proof. No personal fallback. |
 | D-04 | Agreed principle | Private raw observations and immutable normalized source revisions stay separate from user edits and generated output. | Preserve provenance, owner constraints, loss-aware normalization, and erasure coverage; no real data in Git/logs. |
 | D-05 | Agreed principle; refined coverage | Preserve valid metadata-only items and unknown fields/states. Include every valid item in learning coverage, allowing unset category and an honest limited-context card. | The two empty-text items are never silently dropped, fabricated, or counted as substantive learning. |
 | D-06 | Agreed principle | Additive imports, replay keys, conservative revision selection, visible conflicts. | Sparse later imports do not erase richer source data; absence does not imply deletion. |
@@ -27,10 +27,232 @@ Updated: 2026-10-16 (Asia/Calcutta). This records planning decisions and executi
 | D-17 | Test defect fixed; final review still gated | Preserve POSIX `O_NOFOLLOW`/`0600`; on Windows atomically create a protected DACL for the database/private parent and refuse broad or inherited database ACLs and reparse points. Use explicit UTF-8 fixtures and a platform-available nonregular input. | Symlink setup failure is now an explicit skip; deterministic reparse, protected-broad-DACL and non-AppContainer regressions pass. Current unelevated creation probes fail with Windows errors 1314 (symlink) and 5 (junction); no setting/elevation change is justified. Actual reparse and POSIX execution, Windows wheel evidence and external sign-off remain open. |
 | D-18 | Review workflow approved | Add the lightweight repository-local [`chitragupta-review`](../.agents/skills/chitragupta-review/SKILL.md) skill and a finite [Phase 1A closure checklist](phase1a-closure.md). | Reviews classify confirmed defects, missing verification and explicitly accepted risks; status is PASS/FAIL/BLOCKED. This narrow skill supersedes D-13 only for the expressly requested review workflow and grants no phase, live-access, cleanup, or publication authority. |
 | D-19 | P1-07 local-closure risk accepted | The owner explicitly accepts the missing real-Windows-reparse execution and fresh-POSIX-runtime verification for local Phase 1A closure only. Existing deterministic/native Windows checks, static POSIX preservation evidence and historical POSIX evidence remain accurately scoped. | The two checks remain unrun/skipped, not passed. No security check may be weakened; deployment, live access and Phase 1B require their own approval/evidence. P1-08 and external reviewer closure remain separate gates. |
+| D-20 | Phase 1B offline classic-libSQL implementation approved | Trusted dashboard metadata confirms `chitragupta-dev` uses classic libSQL (`libsql://`); select exactly `libsql==0.1.11`. Implement only the local adapter, fail-closed configuration and invented offline tests. | No client installation, Turso connection, credential access, remote migration, Phase 2 or publication. D1-02–D1-06 and real-client behavior remain gated. |
+| D-21 | Four confirmed Phase 1B adapter repairs approved locally | Reproduce/fix post-unknown-commit writes, rollback budget exhaustion, cursor diagnostic leaks and unverified runtime/response bounds. Preserve all existing uncommitted work and migrations. | Terminal uncertainty cannot be reset; SQL budgets reserve termination; client failures use fixed diagnostics. Because real transport capabilities are unverified, construction is disabled even with the exact pin. Five focused regressions pass; independent re-review and package/live gates remain open. |
+| D-22 | Project-venv review and permanent interpreter rule approved | Every Codex Python command, test, package inspection and separately approved installation must use `C:\task\chitragupta\.venv\Scripts\python.exe`; no global fallback or automatic install. This environment has Python 3.12.0, setuptools 80.9.0 and libsql 0.1.11. | Four repaired offline safety paths pass, but the installed native cursor is non-iterable and breaks the migration contract. Overall Phase 1B readiness FAIL; real transport stays disabled. This review changes documentation only and does not establish separate-reviewer identity. |
+| D-23 | Native cursor repair approved and implemented locally | `CompatResult.__iter__` fetches rows with `fetchone()` inside the existing redacted/deadline boundary instead of assuming cursor iteration. One native in-memory regression covers migrate/repeat/verify/commit/replay and exact ledger checksums. | No network, credentials, installation, Phase 2 or publication. Real-client construction stays disabled; remote bounds and D1 gates are unchanged. Independent re-review pending. |
+| D-24 | Offline transport investigation complete; decision open | Loopback-only probes of the real `libsql==0.1.11` client prove it has no transport deadline or cancellation, no response cap, undercounted HTTP requests (2–3 per SQL dispatch), and follows a server `base_url` to another host with the token. TLS verification is on; HTTP 307 is refused. Keep the real-client gate shut. | No adapter defect reproduced; comments only. Live D1 work needs an owner transport decision (see next checkpoint). Evidence: [transport investigation](phase1b-readiness.md#transport-capability-investigation-2026-10-17). |
+| D-25 | Stdlib Hrana transport implemented offline (revises D-20's remote client) | The remote path is an in-repo Hrana 3 JSON-pipeline client: one stream per session, exact host on 443 with verified TLS 1.2+, no redirects or retries, total deadline on every I/O step, exact HTTP budget, 1 MiB request and 4 MiB response caps, and fail-closed batons, cross-origin `base_url` and uncertain commits. The native `libsql` client is never used remotely. | Loopback-verified against `sqlite3`-backed TLS servers and a native local comparison. Open: a cross-host `base_url` stops the session (live compatibility unknown); the 4 MiB ceiling needs owner agreement; independent review and live approval are pending. Evidence: [Hrana transport](phase1b-readiness.md#hrana-transport-implementation-2026-10-18). |
+| D-26 | P1-08 verified; transport defect fixed; AGENTS.md aligned | The owner authorized one P1-08 run with disposable environments, the hash-verified cached setuptools wheel and no downloads. The local command guard was relaxed for that one directory only and restored byte-for-byte. The surrogate-decoding defect is fixed with a regression test. AGENTS.md now records the D-20–D-25 offline authority and that Phase 1A/1B are not closed. | P1-08 PASS (implementer evidence). Phase 1A final independent closure and Phase 1B independent review and live gates remain open. Evidence: [P1-08](phase1a-closure.md#p1-08--windows-wheel-and-reproducible-commands), [repair](phase1b-readiness.md#surrogate-decoding-repair-and-fixture-check-2026-10-18). |
+| D-27 | Three independent-review defects repaired; re-review pending | P1-06: additive migration `0001c_run_status_transitions`, a transition whitelist that is stronger than the review's proposal because hand-set results without linked revisions cannot complete a run. P1-07: exact owner-SID token match. Hrana: the deadline socket wrapper no longer closes the TLS socket when `http.client` handles `Connection: close` framing. Earlier migrations are unchanged. | Each defect failed a new regression first and now passes. The reviewer's original probes pass. Full suite 121 run / 120 pass / 1 skip. The source changed, so P1-08 must be rerun, which needs fresh approval. Evidence: [Phase 1A repairs](phase1a-closure.md#repairs-after-independent-review-2026-10-18), [Phase 1B repair](phase1b-readiness.md#connection-close-repair-2026-10-18). |
+| D-28 | P1-06 residual repaired; non-implementer re-review pending | Additive migration `0001d_run_completion_evidence`: completion also requires each normalized record to link to its own item identity and to a revision with its schema version and the same content apart from link `origin` (what the digest covers). `0001`–`0001c` are unchanged. | The re-review's probe was turned into a failing regression, now passing; a second regression protects legitimate origin-only revision reuse. Full suite 123 run / 122 pass / 1 skip. Implemented by the re-review session, so a different reviewer must re-review it. A direct `items.current_revision_id` repoint by another connection stays possible: a pre-existing open risk that needs an owner decision. Evidence: [P1-06 residual repair](phase1a-closure.md#p1-06-residual-repair-2026-10-18). |
 
 ## Progress and evidence
 
-Current milestone: the published Linux evidence records the earlier focused 64-test set and editable/isolated-wheel 92-test suites passing. The initial native-Windows Python 3.12 audit discovered all 92 tests but produced 14 passes, 76 errors and 2 failures. The portability repair addressed unconditional `O_NOFOLLOW`, invalid POSIX mode enforcement, locale-default fixture writes and unconditional FIFO construction. The confirmed reparse-test false pass was reproduced and fixed: fresh Windows 11/Python 3.12.0/SQLite 3.42.0 results are **67 run / 66 passed / 1 explicit symlink-fixture skip** focused and **95 run / 94 passed / 1 explicit symlink-fixture skip** full. Deterministic reparse refusal, protected-broad-DACL refusal, non-AppContainer descriptor construction and journal privacy pass. A final unelevated disposable probe confirmed that Developer Mode is not configured/readable, the token has no listed symlink privilege, both symlink variants fail with error 1314, and a junction fails with error 5; cleanup succeeded. The final evidence review found no confirmed application defect. Current aggregate-only private dry-run/commit/replay/provenance evidence closes P1-01 and P1-02; P1-03 through P1-06 also PASS. The owner now accepts the still-unrun real-reparse and fresh-POSIX checks for local Phase 1A closure only, so P1-07 passes under that recorded risk without claiming those checks ran. P1-08 remains BLOCKED specifically because no offline artifact supplies pinned setuptools 80.9.0; pip 25.0.1 can serve as the build frontend, and no wrong-version build was attempted. `master_handover.md` is not a repository prerequisite. The exact remaining work is finite in the [closure checklist](phase1a-closure.md). Phase 1B remains a plan only, with no client installation or live access; see [Phase 1B readiness](phase1b-readiness.md).
+Phase 1A evidence (historical unless noted): the published Linux evidence records the earlier focused 64-test set and editable/isolated-wheel 92-test suites passing. The initial native-Windows Python 3.12 audit discovered all 92 tests but produced 14 passes, 76 errors and 2 failures. The portability repair addressed unconditional `O_NOFOLLOW`, invalid POSIX mode enforcement, locale-default fixture writes and unconditional FIFO construction. The confirmed reparse-test false pass was reproduced and fixed: Windows 11/Python 3.12.0/SQLite 3.42.0 results were **67 run / 66 passed / 1 explicit symlink-fixture skip** focused and **95 run / 94 passed / 1 explicit symlink-fixture skip** full. Deterministic reparse refusal, protected-broad-DACL refusal, non-AppContainer descriptor construction and journal privacy passed. A final unelevated disposable probe confirmed that Developer Mode is not configured/readable, the token has no listed symlink privilege, both symlink variants fail with error 1314, and a junction fails with error 5; cleanup succeeded. That Phase 1A review found no confirmed application defect. Aggregate-only private dry-run/commit/replay/provenance evidence closes P1-01 and P1-02; P1-03 through P1-06 also PASS. The owner accepts the still-unrun real-reparse and fresh-POSIX checks for local Phase 1A closure only, so P1-07 passes under that recorded risk without claiming those checks ran. P1-08 remains BLOCKED: the earlier offline build attempt lacked pinned setuptools 80.9.0; the current project `.venv` now contains that version, but an isolated Windows application wheel build/test and build-lock artifact verification were not performed in this focused review. `master_handover.md` is not a repository prerequisite. Remaining Phase 1A work is in the [closure checklist](phase1a-closure.md); the Phase 1B offline implementation/review is described below. No live access occurred.
+
+Phase 1B remains on `phase1b/libsql-compatibility` with all work unstaged and
+uncommitted. The read-only review reproduced four defects despite the original
+103-pass suite: unknown commits allowed more writes; exhausted budgets blocked
+rollback; cursor exceptions leaked diagnostics; and elapsed-time checks did not
+enforce remote runtime/response bounds. Before repair, four new regression
+methods produced 17 failing assertions/subtests. These were confirmed code
+defects, not environment failures.
+
+The authorized repair now makes uncertain commit/rollback/deadline states
+terminal, reserves one SQL dispatch for transaction completion, redacts the
+full client/result lifecycle, and refuses late fake results. No automatic
+reconciliation or flag reset was added: future resumption requires separately
+approved read-only reconciliation of the exact run. The real-client factory
+fails closed with `libsql_bounds_unverified` even when the pin matches, because
+enforceable connect/execute/fetch/close deadlines, response-byte limits and
+actual transport request accounting are not verified. The `.invalid`-only
+injection path is trusted offline test code, not a remote capability bypass.
+
+Windows 11 / Python 3.12.0 / SQLite 3.42.0: **14 focused tests passed; full suite
+109 run, 108 passed, one explicit real-symlink skip (error 1314)**. Five focused
+regression methods protect the four findings and client-lifecycle failures.
+All three migration blobs match local `main`; Phase 1A code/tests are untouched.
+The repair-time non-venv interpreter lacked `libsql==0.1.11`; that inventory
+does not describe the project `.venv` verified below. No download/install was
+attempted. Local repair regression evidence was PASS, with package-backed
+readiness and independent repair review then BLOCKED.
+Detailed commands, failure evidence and remaining gates are in
+[Phase 1B readiness](phase1b-readiness.md#four-defect-repair-evidence-2026-10-17).
+
+Current focused project-venv review: exact `sys.executable`/prefix verified,
+Python **3.12.0**, setuptools **80.9.0**, libsql **0.1.11**, pip **26.2.1**;
+no requested package is missing. Using only that interpreter, **14 focused
+tests pass; 109 full-suite tests run / 108 pass / one error-1314 symlink skip**.
+The four repaired offline safety paths pass, and the default factory refuses
+with `libsql_bounds_unverified` before native connect even with the installed
+version. All three migration blobs match local `main`.
+
+**Confirmed medium defect:** the installed native `libsql.Cursor` does not
+support iteration, while `CompatResult.__iter__` assumes it. The existing
+migration/commit/replay test, with only its injected factory replaced in-process
+by literal `libsql.connect(':memory:', isolation_level=None)`, produces **one
+error**, `remote_result_failed`, during migration ledger verification. A
+separate probe confirms rollback leaves no transaction and zero schema objects.
+This is an adapter/client contract failure, not an environment failure or live
+result. No application/test file was changed; a narrow fetch-based iteration
+repair needs implementation approval.
+
+The installed extension exposes `timeout`, but a 1-ms setting maps to local
+`busy_timeout`; a finite query completes in approximately 0.125 s, not within a
+1-ms deadline. No public cancellation, response-byte cap, redirect policy or
+HTTP request accounting control was exposed in the inspected API. Native
+remote semantics remain unverified; do not infer them from this local probe.
+The four repaired safety scenarios are **PASS**, installed-client migration
+compatibility **FAIL**, and enforceable remote bounds/live gates **BLOCKED**.
+Overall Phase 1B readiness is **FAIL**. The skill distinguishes this defect
+from missing verification and retains the real-transport fail-closed gate.
+This same-conversation review is not separate-reviewer sign-off. See
+[the reproducible findings](phase1b-readiness.md#project-venv-focused-review-2026-10-17).
+
+**Native cursor repair (2026-10-17, D-23):** the new native in-memory
+regression reproduced the defect first (one error, `remote_result_failed` in
+`Repository._verify`). After the one-method fix, using only the project `.venv`:
+**15 focused tests pass; 110 full-suite tests run / 109 pass / one error-1314
+symlink skip**. All three migrations match local `main`; Phase 1A code is
+unchanged. Installed-client local contract is now **PASS** (implementer
+evidence); overall Phase 1B remains **BLOCKED** on independent re-review,
+enforceable transport bounds and live approval. Details:
+[cursor repair](phase1b-readiness.md#native-cursor-repair-2026-10-17).
+
+**Transport capability investigation (2026-10-17, D-24):** cursor and adapter
+regressions re-verified (**15/15 focused; 110 run / 109 pass / 1 symlink
+skip**). The real native client was driven against loopback-only fake Hrana
+servers with invented data. It blocked past a 45 s kill despite `timeout=0.5`,
+ignored a Python interrupt, accepted a 256 MiB reply (about 1 GiB peak), and
+sent 6 HTTP requests for BEGIN/INSERT/COMMIT. It also followed a server
+`base_url` to another loopback host with the bearer token. TLS refused an
+untrusted leaf, and a 307 was not followed. D1-04 is now proven unattainable with this
+client in-process; no adapter defect was found, so only comments changed.
+P1-08's pinned setuptools wheel was found in the local pip HTTP cache with the
+locked digest; the closure checklist's wheel digest was corrected (it named the
+sdist hash). P1-08 is now blocked only on approval to create disposable
+environments and install offline. Details:
+[transport investigation](phase1b-readiness.md#transport-capability-investigation-2026-10-17).
+
+**Hrana transport (2026-10-18, D-25):** the bounded stdlib transport replaces
+the native remote path. Nine loopback tests pass against a TLS Hrana server
+backed by real `sqlite3`:
+
+- a four-session repository flow (46/65/65/56 HTTP requests) matches a native
+  local run row for row;
+- TLS, exact-host, `base_url`, baton, deadline, size, budget and
+  uncertain-commit handling all fail closed.
+
+Mutation checks show each safeguard is detected by its test. Full suite:
+**118 run, 117 pass, 1 symlink skip**. The Phase 2 implementation plan is
+drafted in [phase2-plan.md](phase2-plan.md) (not approved). Details:
+[Hrana transport](phase1b-readiness.md#hrana-transport-implementation-2026-10-18).
+
+**P1-08 and review follow-up (2026-10-18, D-26):**
+
+- **Surrogate defect:** reproduced (red), then fixed. Focused suite 23/23 pass;
+  full suite 118 run, 117 pass, 1 symlink skip.
+- **Wheel build:** source manifest `d77beb04…`, built offline in disposable
+  environments with hash-verified setuptools 80.9.0. The wheel is
+  `31831bb9…`; its inventory is clean and byte-identical to the tree.
+- **Installed-wheel suite:** 118 run, 116 pass, 2 skips (symlink 1314, and
+  the optional `libsql` extra, which is intentionally not installed).
+- **CLI:** help, preview, commit, replay and cleanup preview all pass from
+  outside the tree.
+- **Environments:** removed after verification; the guard hook was restored
+  (hash verified).
+- **Fixtures:** the only private key in the tree is the synthetic `.invalid`
+  test key; no real credentials were found.
+
+**Independent review (2026-10-18):** Claude Code (`claude-opus-5-5`), in a
+separate session that authored none of the reviewed changes. It is the same
+AI tool as the implementer, so the owner decides whether this meets the
+reviewer-separation gate.
+
+The review used only the project `.venv` and made documentation-only changes:
+no installation, Turso access, credentials or real data.
+
+- **Full suite:** **118 run, 117 pass, 1 symlink skip**.
+- **Focused suites:** Phase 1B **23/23**; Phase 1A **95 run, 94 pass, 1 skip**.
+- **P1-08 artifact, re-verified:** the manifest reproduces `d77beb04…`. The
+  wheel is `31831bb9…`, its inventory is clean and every module is
+  byte-identical to the tree. The extracted wheel passes 118 run / 117 pass /
+  1 skip.
+
+Three defects are confirmed and reproduced. None was fixed, because
+implementation is not approved.
+
+- **High, Phase 1A (P1-06):** another connection can mark a sealed staged
+  run `completed` without finalization. Later commits then report a forged
+  `replayed` result with no items, and cleanup cannot remove the run.
+- **Low, Phase 1A (P1-07):** the Windows owner check matches a SID by prefix.
+- **Medium, Phase 1B:** every valid reply framed with `Connection: close` is
+  lost as `remote_transport_failed`. The loopback server never sends that
+  framing.
+
+Verdicts: Phase 1A closure **FAIL**; Phase 1B offline readiness **FAIL**;
+Git publication of the current tree **FAIL**. Details are in the
+[closure review](phase1a-closure.md#independent-closure-review-2026-10-18)
+and the [Phase 1B review](phase1b-readiness.md#independent-review-2026-10-18).
+
+**Repairs of the three review defects (2026-10-18, D-27; implementer evidence):**
+
+- **Before:** each defect reproduced as a failing regression first. All
+  three forgery paths were allowed, the `…-10011` owner was accepted, and both
+  close framings failed.
+- **After:** all pass. The reviewer's original probes pass, run unchanged:
+  `probe_close.py` succeeds in 8/8 cases, `owner_prefix.py` refuses both
+  owners, and `forged_completion.py` is refused at the `committing`→`staged`
+  flip.
+- **Populated upgrade:** `0001b`→`0001c` replays with no FK violations.
+- **Results:** focused Phase 1A **97 run, 96 pass, 1 skip**; Phase 1B
+  **24/24**; full suite **121 run, 120 pass, 1 skip**.
+- **Still open:** P1-08 must be rerun on the changed tree, and a
+  non-implementer must re-review.
+
+**Independent re-review of D-27 (2026-10-18):** the same separate Claude
+Code (`claude-opus-5-5`) review session, which authored none of the repairs.
+It made no code change and used no download, credential, Turso access or
+real data. Using the project `.venv`, the focused and full suites each give
+**121 run, 120 pass, 1 skip**.
+
+Repairs verified:
+
+- **P1-07:** the exact owner-SID match is correct.
+- **Hrana `Connection: close`:** both framings are delivered, and the
+  deadline and response cap still hold.
+- **Shared paths:** legitimate finalization, populated `0001b`→`0001c`
+  upgrade with recovery of a pre-upgrade staged run, and replay all pass.
+  FK violations are 0 and integrity is `ok`.
+- **Publication safety scan:** clean. The only hosts are invented, and the
+  only private key is the synthetic TLS fixture, which has a narrow
+  `.gitignore` exception.
+
+Remaining:
+
+- **Confirmed, high (P1-06 residual):** a second connection can still
+  complete a staged run by linking its records to *existing, stale*
+  revisions. `0001c` checks only that a revision exists. The newer evidence
+  is then never stored, and later commits report `replayed`.
+- **P1-08 rerun BLOCKED:** the local guard hook refused `-m venv`, and it
+  must not be bypassed.
+
+Verdicts:
+
+- Phase 1A **FAIL**.
+- Phase 1B offline **BLOCKED** on the Phase 1A contract defect; the transport
+  and adapter criteria pass.
+- Phase 1B live **BLOCKED**.
+- Git publication **FAIL**.
+
+**P1-06 residual repair (2026-10-18, D-28; implementer evidence):**
+
+- **Fix:** additive `0001d`, which rejects completion when any normalized
+  record links to a foreign item or a revision whose version or content
+  (ignoring link origin) differs.
+- **Before:** the re-review probe, as a regression, failed in both subtests.
+- **After:** both are refused, the legitimate origin-only reuse regression
+  passes, and the original probes still behave correctly.
+- **Upgrades:** `0001b`→`0001d` and `0001c`→`0001d` recover, replay and
+  commit cleanly.
+- **Results:** focused **95 run, 94 pass, 1 skip**; full suite **123 run,
+  122 pass, 1 skip**.
+- **Still open:** non-implementer re-review, the P1-08 rerun (guard), and an
+  owner decision on direct current-revision repointing.
+
+Details: [re-review](phase1a-closure.md#independent-re-review-of-the-repairs-2026-10-18),
+[Phase 1B re-review](phase1b-readiness.md#independent-re-review-2026-10-18).
 
 | Work | Status | Evidence / next gate |
 | --- | --- | --- |
@@ -38,20 +260,21 @@ Current milestone: the published Linux evidence records the earlier focused 64-t
 | Upstream instruction reconciliation | Completed | Fetched the existing GitHub branch, preserved its newer AGENTS rules, and rebased the local branch onto that revision; no merge commit or source changes |
 | Automatic-learning refinement | Documented, not implemented | All-valid-item coverage, limited-context outcomes, backlog/backfill, leases, budgets, attempts, uncertainty, and erasure now specified |
 | UI architecture review | Completed planning decision | Next.js/TypeScript/Tailwind selected with explicit tradeoffs and one FastAPI ownership/security boundary |
-| Early dev gate | Locally prepared, not executed | Exact config, client decision, invariants, synthetic scope and cleanup are in [Phase 1B readiness](phase1b-readiness.md); engine/target/credentials and separate access approval required |
+| Early dev gate | Locally prepared, not executed | Dashboard-reported classic `libsql://` engine and client pin are recorded in [Phase 1B readiness](phase1b-readiness.md); exact endpoint, credential scope and separate access approval remain required |
 | Phase 1A | **Implemented; current Windows source-tree validation passes with one explicit skip** | Published Linux P1-01–P1-08 evidence remains in [runbook](phase1a.md); native-Windows run is 94 passed of 95, with actual symlink construction explicitly skipped; independent re-review remains pending |
 | Staged-capture repair | Same-workspace review PASS; external sign-off pending | Complete-set sealing; strict counts/ordinals/envelope/source checks; safe cleanup race/retry; unchanged old migrations and source data; 92 tests pass in both installations |
 | Independent findings repair | Locally validated; re-review pending | Verified `HEAD`/remote `main` at implementation `cc6d1dd`, reproduced all three defects before fixing; 87 tests plus repeated private acceptance pass; additive upgrade tested against actual baseline code |
-| Phase 1B | Local plan prepared; live work not approved | Conditional current client pins and D1-01–D1-06 procedure documented; no client installed and no live database accessed |
+| Phase 1B | **Offline BLOCKED (transport/adapter re-review PASS; Phase 1A contract FAIL); live BLOCKED** | The 2026-10-18 independent review failed offline readiness on lost `Connection: close` replies. The repair was independently re-verified: 24 focused tests pass, and the full suite is 121 run / 120 pass / 1 symlink skip. Offline readiness waits on the Phase 1A P1-06 residual. Bounds, fail-closed handling and credential isolation are unchanged. D1-01–D1-06 remain unclosed. No install or live access. |
+| Phase 2 plan | Drafted, not approved | [phase2-plan.md](phase2-plan.md): entry criteria, scope, `0002`, API, UI, security, tests, milestones and open decisions O1–O9 |
 | Phase 2 | Not approved; not started | Mobile library/API/FTS/contract/build/security gates follow reviewed dev validation |
 | Phase 3 | Not approved; not started | Automatic batch/category/card gates P3-01–P3-06; separate live-provider consent and finite budget required |
 | Phase 4 | Not approved; not started | Operational auth/recovery/retention gates; no first-time dev validation deferred here |
 | Official X/API/deep research | Outside MVP1; unverified | Later user-initiated/scoped feasibility and access/cost approval |
-| Application tests and integrations | Linux evidence retained; Windows source-tree pass | Windows source-tree: 95 run, 94 passed, 1 explicit symlink-fixture skip; focused: 67 run, 66 passed, same skip. Latest four-test ACL/reparse focus: 3 passed, 1 explicit error-1314 skip. Published Linux editable/isolated-wheel evidence remains historical at 92 passes each. Private acceptance was rerun and closed P1-01/P1-02; an isolated Windows wheel was not built because pinned setuptools 80.9.0 is absent offline. No client install, provider call, live Turso test, remote migration, merge, or deployment |
+| Application tests and integrations | Linux evidence retained; Windows source-tree pass; native libSQL in-memory contract PASS | Current project-venv suite: 110 run, 109 pass, one symlink skip, including the native-client in-memory regression. Historical Phase 1A suite: 95 run, 94 pass, one skip; Linux editable/isolated-wheel: 92 passes each. Private acceptance closed P1-01/P1-02. Windows wheel remains unrun; setuptools 80.9.0 is now present in `.venv`. No provider call, live Turso test, remote migration, merge, or deployment |
 | Documentation validation | Updated for implemented Phase 1A | Usage, migration/recovery behavior, actual acceptance results, fixes and remaining review/access gates in the runbook; all seven Markdown files and their local links/anchors plus focused-diff private-value/excerpt scans passed; current working-tree scope checked without staging or publication |
-| Phase 1A closure | **P1-01–P1-07 PASS locally; P1-08 BLOCKED; no confirmed defect** | Current private evidence closes P1-01/P1-02; P1-03–P1-06 pass. P1-07 closes only under the owner's explicit acceptance of the unrun real-reparse and fresh-POSIX verification gaps. P1-08 awaits the exact hash-pinned setuptools 80.9.0 artifact and isolated Windows wheel run. External reviewer closure remains separate. |
+| Phase 1A closure | **Re-review FAIL, residual repaired (D-28); not closed** | P1-07 exact owner match: verified. P1-06: `0001c` blocked the original forgeries but allowed completion through stale revision links (high). Additive `0001d` now refuses that, with regressions; non-implementer re-review is pending. P1-08 rerun BLOCKED: the local guard refused environment creation, and the earlier wheel no longer matches the tree. P1-07 accepted risks are unchanged. |
 | Repository review skill | Created and format-validated locally | [`chitragupta-review`](../.agents/skills/chitragupta-review/SKILL.md) defines requirement/invariant mapping, evidence classes, severity, minimal regressions and deterministic PASS/FAIL/BLOCKED closure. The bundled validator passes. |
-| Publication | Current reviewed repair commit/push explicitly authorized | Staged-capture repair starts at `394701b`; resulting commit and remote verification are reported in chat and Git history |
+| Publication | Historical authorization only; current work unstaged/uncommitted | Earlier staged-capture repair starts at `394701b`; current review grants no staging, commit, push, merge, branch change or deployment authority |
 
 ### Review evidence and risks
 
@@ -66,7 +289,7 @@ Principal implementation risks and mitigations are in [the foundation plan](mvp1
 | Question | Default / decision boundary | Resolve before |
 | --- | --- | --- |
 | Independent re-review and sign-off on the repaired Phase 1A results? | Same-workspace review and current Windows suite pass, but external reviewer identity/sign-off is absent | Advancing to Phase 1B |
-| Which exact dev endpoint/engine, supported Python client/version, token scope, scratch isolation and cleanup? | Conditional pins/config/cleanup are defined in [Phase 1B readiness](phase1b-readiness.md); owner must confirm engine, exact target and isolation before one is selected | Separate Phase 1B access approval/execution |
+| Which exact dev endpoint, token scope, scratch isolation and cleanup? | Dashboard-reported classic libSQL (`libsql://`) selects `libsql==0.1.11`, now verified installed; exact target identity, scoped token and isolation remain unverified. Config/cleanup are in [Phase 1B readiness](phase1b-readiness.md) | Separate Phase 1B access approval/execution |
 | What if required dev FTS/transaction/constraint behavior fails? | Stop for compatibility review; do not silently replace search/storage or use personal | Phase 1B exit, before UI/batch commitment |
 | Which maintained authentication solution/private runtime? | Next.js routing with FastAPI owner/session authority; local-only until approved; no invented auth framework | Non-loopback use; deployment separately authorized |
 | Which supported Node/Next.js/TypeScript/Tailwind versions and exact build routing? | Pin one frontend lockfile; same-origin API contract and no private build/cache data | Phase 2 implementation |
@@ -82,4 +305,16 @@ Historically, the user explicitly approved **Phase 1A implementation only**, the
 
 Phase 1A is implemented with published Linux evidence and a current native-Windows 94/95 source-tree pass plus one explicit unavailable-symlink skip. See [runbook/evidence](phase1a.md) and the [Phase 1B readiness audit](phase1b-readiness.md). Current aggregate-only private acceptance closes P1-01/P1-02. The isolated Windows wheel, actual reparse fixture, current POSIX execution and independent re-review remain unverified. Permanent agent rules leave publication to the user and require explicit authorization for any Git mutation. No merge, PR, deployment or later-phase access is authorized. No live database or paid API was accessed.
 
-**Next checkpoint: independently re-review the final Phase 1A sealing and Windows portability diff, then explicitly approve the Phase 1B dev-only plan.** Confirm the exact `chitragupta-dev` engine/endpoint, scoped credential, empty/disposable isolation, matching client pin, synthetic DDL/DML/FTS operations, 900-second/200-request (or replacement) bounds, reconciliation and cleanup. D1-01–D1-06 are unrun. `chitragupta-personal`, later features, paid AI/X calls, merge, deployment, and schedules stay excluded.
+**Next checkpoint: re-review of `0001d` and the P1-08 rerun.** The re-review (2026-10-18) verified the P1-07 and Hrana repairs, and the P1-06 residual is now repaired by `0001d` (D-28). Next steps:
+
+- A reviewer who did not implement `0001d` re-reviews it. The re-review session implemented it, so it cannot review it.
+- Relax the local guard for one disposable P1-08 directory, or run the documented commands yourself, on the final tree.
+- Decide whether to accept direct `items.current_revision_id` repointing by another connection, or scope a repair.
+- Decide reviewer separation. Item 1 below is otherwise superseded.
+
+1. Decide whether a separate Claude Code session satisfies reviewer separation. Then approve, or decline, repairs for the three confirmed defects: an additive `0001c` completion guard, an exact SID owner match, and keeping the TLS socket open until the response is read. Each fix needs its reproduction turned into a regression, followed by non-implementer re-review.
+2. Agree the 4 MiB response ceiling and the cross-host `base_url` policy (default: refuse and stop).
+3. Record whether the synthetic TLS test key may be committed.
+4. Review the [Phase 2 plan](phase2-plan.md) and its open decisions. It is not approved.
+
+The transport is enabled in code, but only an explicit live approval plus the `CHITRAGUPTA_PHASE1B_ALLOW_REMOTE` opt-in and supplied credentials can make it connect. Live approval must specify the exact `chitragupta-dev` endpoint, scoped credential, empty/disposable isolation, synthetic DDL/DML/FTS operations, finite runtime/request/response bounds, reconciliation and cleanup. D1-01–D1-06 remain unclosed. Personal data, later features, paid calls, publication, deployment, and schedules stay excluded.

@@ -245,7 +245,11 @@ def private_path_permissions(path, *, require_protected=True) -> bool:
     """Accept only the private trustee boundary used at creation/inheritance."""
     sid = current_user_sid()
     descriptor = _security_descriptor(path)
-    if not descriptor.startswith(f"O:{sid}") or (require_protected and "D:P" not in descriptor):
+    # The owner token must be exactly the current SID: a prefix match would
+    # accept another account whose SID extends it (…-1001 vs …-10011).
+    owner = f"O:{sid}"
+    if (not descriptor.startswith(owner) or descriptor[len(owner):][:2] not in ("G:", "D:", "S:", "")
+            or (require_protected and "D:P" not in descriptor)):
         return False
     allowed = {sid, "SY", "BA", "S-1-5-18", "S-1-5-32-544"}
     if container := app_container_sid():

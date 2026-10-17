@@ -66,6 +66,87 @@ class StagedIntegrityTests(OfflineCase):
         self.assertEqual(repository.connection.execute('SELECT count(*) FROM items').fetchone()[0], 2)
         self.assertEqual(repository.commit_export(source, allow_partial=True).status, 'replayed')
 
+    def test_run_status_cannot_skip_or_forge_finalization(self):
+        # Independent review P1-06: a plain second connection marked a sealed
+        # staged run completed, so replay reported a forged summary forever.
+        repository = self.repository('forged')
+        with patch.object(repository, '_after_stage', side_effect=RuntimeError('interrupted')):
+            with self.assertRaises(RuntimeError):
+                repository.commit_export(self.source)
+        other = sqlite3.connect(self.root / 'forged.sqlite3', isolation_level=None)
+        self.addCleanup(other.close)
+        before = self.snapshot(repository)
+        forged = canonical({'status': 'completed', 'total': 2})
+        attempts = {
+            'skip finalization': ["UPDATE import_runs SET status='completed', summary_json=?, completed_at='2025-01-01'"],
+            'hand-set results': ["UPDATE import_runs SET status='committing'",
+                                 "UPDATE import_records SET outcome='accepted', effect='inserted'",
+                                 "UPDATE import_runs SET status='completed', summary_json=?, completed_at='2025-01-01'"],
+            'reopen committing': ["UPDATE import_runs SET status='committing'",
+                                  "UPDATE import_runs SET status='staged'"],
+        }
+        for name, statements in attempts.items():
+            with self.subTest(name):
+                other.execute('BEGIN IMMEDIATE')
+                try:
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        for sql in statements:
+                            other.execute(sql, (forged,) if '?' in sql else ())
+                finally:
+                    other.execute('ROLLBACK')
+                self.assertEqual(self.snapshot(repository), before)
+        result = repository.commit_export(self.source)
+        self.assertEqual(result.status, 'completed')
+        self.assertEqual(repository.connection.execute('SELECT count(*) FROM items').fetchone()[0], 2)
+        self.assertEqual(repository.commit_export(self.source).status, 'replayed')
+
+    def test_completion_requires_each_record_linked_to_its_own_evidence(self):
+        # Independent re-review P1-06: linking a staged later export to existing,
+        # stale revisions completed it, so its new evidence was never stored.
+        repository = self.repository('relinked')
+        repository.commit_export(self.source)
+        later = read_export(self.export(envelope(record(text='changed invented note'), record(2)), name='later.json'))
+        with patch.object(repository, '_after_stage', side_effect=RuntimeError('interrupted')):
+            with self.assertRaises(RuntimeError):
+                repository.commit_export(later)
+        other = sqlite3.connect(self.root / 'relinked.sqlite3', isolation_level=None)
+        self.addCleanup(other.close)
+        before = self.snapshot(repository)
+        identity = "json_extract(import_records.normalized_json, '$.external_id')"
+        links = {'stale revision': '=', 'other item': '!='}
+        for name, match in links.items():
+            item = f"SELECT {{}} FROM items i WHERE i.owner_id=import_records.owner_id AND i.external_id{match}{identity}"
+            with self.subTest(name):
+                other.execute('BEGIN IMMEDIATE')
+                try:
+                    other.execute("UPDATE import_runs SET status='committing' WHERE status='staged'")
+                    other.execute(f"UPDATE import_records SET outcome='accepted', effect='unchanged', "
+                                  f"item_id=({item.format('i.id')}), revision_id=({item.format('i.current_revision_id')}) "
+                                  f"WHERE run_id=(SELECT id FROM import_runs WHERE status='committing')")
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        other.execute("UPDATE import_runs SET status='completed', summary_json=?, completed_at='2025-01-01' "
+                                      "WHERE status='committing'", (canonical({'status': 'completed', 'total': 2}),))
+                finally:
+                    other.execute('ROLLBACK')
+                self.assertEqual(self.snapshot(repository), before)
+        self.assertEqual(repository.commit_export(later).status, 'completed')
+        self.assertEqual(repository.connection.execute(
+            "SELECT count(*) FROM item_revisions WHERE original_text='changed invented note'").fetchone()[0], 1)
+        self.assertEqual(repository.commit_export(later).status, 'replayed')
+
+    def test_completion_reuses_a_revision_that_differs_only_in_link_origin(self):
+        # Revision identity ignores link origin, so the completion guard must too.
+        url = 'https://example.invalid/a'
+        repository = self.repository('origin')
+        first = read_export(self.export(envelope(record(enriched=True, text='note ' + url, links=[url]))))
+        second = read_export(self.export(envelope(record(enriched=True, text='note ' + url, links=[])), name='second.json'))
+        self.assertEqual(first.records[0].item.content_digest, second.records[0].item.content_digest)
+        self.assertNotEqual(first.records[0].item.content, second.records[0].item.content)
+        self.assertEqual(repository.commit_export(first).status, 'completed')
+        result = repository.commit_export(second)
+        self.assertEqual((result.status, result.effects['unchanged']), ('completed', 1))
+        self.assertEqual(repository.connection.execute('SELECT count(*) FROM item_revisions').fetchone()[0], 1)
+
     def test_damaged_legacy_captures_refuse_without_publishing_or_rewriting_evidence(self):
         cases = {
             'missing': (None, "DELETE FROM import_records WHERE ordinal=0"),

@@ -287,6 +287,27 @@ class StorageTests(OfflineCase):
             self.assertTrue(private_path_permissions(nested.parent))
             self.assertTrue(private_path_permissions(nested))
 
+    def test_windows_owner_must_be_exactly_the_current_user(self):
+        # Independent review P1-07: an owner SID that merely starts with the
+        # current SID (…-1001 vs …-10011) passed the privacy check.
+        if os.name != "nt":
+            self.skipTest("Windows owner SIDs are platform-specific")
+        from chitragupta import windows_security as security
+        sid = "S-1-5-21-1000000001-1000000002-1000000003-1001"
+        cases = {
+            sid: True,
+            sid + "1": False,
+            "S-1-5-21-1000000001-1000000002-1000000003-1002": False,
+        }
+        for owner, expected in cases.items():
+            descriptor = f"O:{owner}D:P(A;;FA;;;{sid})(A;;FA;;;SY)"
+            with self.subTest(owner=owner[-6:]), \
+                    patch.object(security, "current_user_sid", return_value=sid), \
+                    patch.object(security, "app_container_sid", return_value=None), \
+                    patch.object(security, "current_logon_sids", return_value=set()), \
+                    patch.object(security, "_security_descriptor", return_value=descriptor):
+                self.assertIs(security.private_path_permissions(self.path), expected)
+
     def test_database_symlink_is_rejected_or_explicitly_unexercised(self):
         link = self.root / "link.sqlite3"
         try:
