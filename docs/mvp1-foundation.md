@@ -178,7 +178,7 @@ Immediately after Phase 1A tests and review pass, before substantial UI or batch
 | --- | --- |
 | D1-01 | Verify target identity/configuration and least-privilege scope; synthetic wrong-target/personal/missing-config tests refuse before any network call; never discover personal by probing |
 | D1-02 | Same repository contract passes local SQLite and dev target for transactions/rollback, composite ownership constraints, bind types, Unicode, large string IDs, uniqueness, and safe retry semantics |
-| D1-03 | Exercise all Phase 1A migrations (`0001`, `0001a`, `0001b`, `0001c`, `0001d`), populated upgrade/backfill, deferred FKs, sealing/mutation guards and capture recovery validation only in approved scratch scope plus a small disposable FTS5 create/query/update/delete/rebuild probe; no premature Phase 2 feature implementation |
+| D1-03 | Exercise all Phase 1A migrations (`0001`, `0001a`, `0001b`, `0001c`, `0001d`, `0001e`, `0001f`), populated upgrade/backfill, deferred FKs, sealing/mutation guards and capture recovery validation only in approved scratch scope plus a small disposable FTS5 create/query/update/delete/rebuild probe; no premature Phase 2 feature implementation |
 | D1-04 | Establish transaction/request limits, TLS verification, driver behavior on timeout and unknown commit outcome, and available backup/recovery options; record tested bounds |
 | D1-05 | Cleanup only test resources created by this run, with explicit approved cleanup scope; preserve pre-existing dev data, verify no test residue, and record aggregate results |
 | D1-06 | Independent compatibility review decides pass, change design, or blocked; unsupported FTS/transactions/constraints block the intended Turso architecture and do not silently trigger a new service |

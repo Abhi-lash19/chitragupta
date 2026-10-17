@@ -147,6 +147,110 @@ class StagedIntegrityTests(OfflineCase):
         self.assertEqual((result.status, result.effects['unchanged']), ('completed', 1))
         self.assertEqual(repository.connection.execute('SELECT count(*) FROM item_revisions').fetchone()[0], 1)
 
+    def test_current_selection_stays_bound_to_owner_and_item_without_foreign_keys(self):
+        # Integrity re-investigation: a second connection without PRAGMA
+        # foreign_keys repointed current selection across items/owners, and the
+        # next import then auto-selected a conflicting body as if new.
+        owners = ('owner-a', 'owner-b')
+        repository = self.repository('selection')
+        repository.commit_export(self.source, owner_id=owners[0])
+        repository.commit_export(read_export(self.export(envelope(record(enriched=True)), name='richer.json')),
+                                 owner_id=owners[0])
+        repository.commit_export(read_export(self.export(envelope(record(9)), name='other.json')), owner_id=owners[1])
+        db = repository.connection
+
+        def item(owner, number):
+            return tuple(db.execute('SELECT id, current_revision_id FROM items WHERE owner_id=? AND external_id=?',
+                                    (owner, str(1000000000000000000 + number))).fetchone())
+
+        first, second, foreign = item(owners[0], 1), item(owners[0], 2), item(owners[1], 9)
+        older = db.execute('SELECT id FROM item_revisions WHERE item_id=? AND id!=?', first).fetchone()[0]
+        record_of = lambda item_id: db.execute(  # noqa: E731
+            'SELECT import_record_id FROM current_item_observations WHERE item_id=?', (item_id,)).fetchone()[0]
+        other = sqlite3.connect(self.root / 'selection.sqlite3', isolation_level=None)
+        self.addCleanup(other.close)
+        other.execute('PRAGMA foreign_keys=OFF')
+        before = self.snapshot(repository)
+        refused = {
+            'other item revision': ('UPDATE items SET current_revision_id=? WHERE id=?', (second[1], first[0])),
+            'other owner revision': ('UPDATE items SET current_revision_id=? WHERE id=?', (foreign[1], first[0])),
+            'move item to other owner': ('UPDATE items SET owner_id=? WHERE id=?', (owners[1], first[0])),
+            'observation of other item': ('UPDATE current_item_observations SET import_record_id=? WHERE item_id=?',
+                                          (record_of(second[0]), first[0])),
+            'observation of non-current revision': ('UPDATE current_item_observations SET revision_id=? WHERE item_id=?',
+                                                    (older, first[0])),
+            'observation for other owner': ('INSERT INTO current_item_observations VALUES (?,?,?,?)',
+                                            (owners[1], first[0], first[1], record_of(first[0]))),
+        }
+        for name, (sql, values) in refused.items():
+            with self.subTest(name):
+                other.execute('BEGIN IMMEDIATE')
+                try:
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        other.execute(sql, values)
+                finally:
+                    other.execute('ROLLBACK')
+                self.assertEqual(self.snapshot(repository), before)
+        with self.subTest('same-item revision selection stays possible'):
+            other.execute('BEGIN IMMEDIATE')
+            try:
+                other.execute('UPDATE items SET current_revision_id=? WHERE id=?', (older, first[0]))
+            finally:
+                other.execute('ROLLBACK')
+        conflicting = read_export(self.export(envelope(record(text='conflicting invented body')), name='conflict.json'))
+        result = repository.commit_export(conflicting, owner_id=owners[0])
+        self.assertEqual((result.status, result.effects['conflict']), ('completed', 1))
+        self.assertEqual(item(owners[0], 1), first)
+        self.assertEqual(repository.commit_export(conflicting, owner_id=owners[0]).status, 'replayed')
+        self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
+    def test_runs_and_item_identity_cannot_be_forged_by_insert_replace_or_delete(self):
+        # Final closure review: UPDATE-only guards were bypassed by inserting an
+        # already-completed run, and by INSERT OR REPLACE / DELETE on items and
+        # revisions from a connection without PRAGMA foreign_keys.
+        repository = self.repository('bypass')
+        repository.commit_export(self.source)
+        target = read_export(self.export(envelope(record(3), record(4)), name='target.json'))
+        summary = repository.preview(target).to_dict()
+        summary['status'] = 'completed'
+        db = repository.connection
+        item, revision, first_seen = db.execute('SELECT id, current_revision_id, first_seen_at FROM items '
+                                                'WHERE external_id=?', (str(1000000000000000001),)).fetchone()
+        collection = db.execute('SELECT id FROM collections').fetchone()[0]
+        run = ("INSERT INTO import_runs VALUES ('forged','local',?,?,?,?,?,?,?,?,'2025-01-01',?)",
+               (collection, target.adapter, target.adapter_version, target.normalizer_version, target.file_digest,
+                canonical(target.metadata)))
+        refused = {
+            'insert completed run': (run[0], run[1] + ('completed', canonical(summary), '2025-01-01')),
+            'insert staged run with result': (run[0], run[1] + ('staged', canonical(summary), None)),
+            'replace item for other owner': ('INSERT OR REPLACE INTO items VALUES (?,?,?,?,NULL,?)',
+                                             (item, 'other', 'x', str(1000000000000000001), first_seen)),
+            'replace item external id': ('INSERT OR REPLACE INTO items VALUES (?,?,?,?,NULL,?)',
+                                         (item, 'local', 'x', str(1000000000000000999), first_seen)),
+            'delete item': ('DELETE FROM items WHERE id=?', (item,)),
+            'delete current revision': ('DELETE FROM item_revisions WHERE id=?', (revision,)),
+        }
+        other = sqlite3.connect(self.root / 'bypass.sqlite3', isolation_level=None)
+        self.addCleanup(other.close)
+        other.execute('PRAGMA foreign_keys=OFF')
+        before = self.snapshot(repository)
+        for name, (sql, values) in refused.items():
+            with self.subTest(name):
+                other.execute('BEGIN IMMEDIATE')
+                try:
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        other.execute(sql, values)
+                finally:
+                    other.execute('ROLLBACK')
+                self.assertEqual(self.snapshot(repository), before)
+        self.assertEqual(repository.commit_export(target).status, 'completed')
+        self.assertEqual(db.execute('SELECT count(*) FROM items').fetchone()[0], 4)
+        conflicting = read_export(self.export(envelope(record(text='conflicting invented body')), name='conflict.json'))
+        self.assertEqual(repository.commit_export(conflicting).effects['conflict'], 1)
+        self.assertEqual(db.execute('SELECT current_revision_id FROM items WHERE id=?', (item,)).fetchone()[0], revision)
+        self.assertEqual(repository.commit_export(target).status, 'replayed')
+        self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
     def test_damaged_legacy_captures_refuse_without_publishing_or_rewriting_evidence(self):
         cases = {
             'missing': (None, "DELETE FROM import_records WHERE ordinal=0"),

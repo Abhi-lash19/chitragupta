@@ -1,6 +1,27 @@
 # Phase 1B local readiness and dev-only execution plan
 
-Status: the independent review (2026-10-18) **FAILED** offline readiness: every valid Hrana reply framed with `Connection: close` was lost as `remote_transport_failed` ([review](#independent-review-2026-10-18)). That defect is now [repaired with regressions](#connection-close-repair-2026-10-18), and the [independent re-review](#independent-re-review-2026-10-18) **verified the repair**. Offline readiness stays **BLOCKED**, because Phase 1A (whose repository contract this adapter carries) re-reviewed **FAIL**. Its P1-06 residual is now repaired by additive `0001d` (D-28; the native `libsql` and Hrana loopback migration tests pass), pending non-implementer re-review. The native `libsql==0.1.11` remote path is replaced by a bounded stdlib Hrana-over-HTTP transport, whose loopback bounds and fail-closed handling the review re-verified ([Hrana transport](#hrana-transport-implementation-2026-10-18)). Repaired adapter safety regressions and the native in-memory contract still **PASS**. The same-session review's low-severity surrogate-decoding defect has been [repaired](#surrogate-decoding-repair-and-fixture-check-2026-10-18). Live execution remains **BLOCKED** on independent review and separate live approval. Updated: 2026-10-18 (Asia/Calcutta). No installation, credential access or Turso contact occurred.
+Status: the independent review (2026-10-18) **FAILED** offline readiness: every valid Hrana reply framed with `Connection: close` was lost as `remote_transport_failed` ([review](#independent-review-2026-10-18)). That defect is now [repaired with regressions](#connection-close-repair-2026-10-18), and the [independent re-review](#independent-re-review-2026-10-18) **verified the repair**. Offline readiness stays **BLOCKED**, because Phase 1A (whose repository contract this adapter carries) re-reviewed **FAIL**. Its P1-06 residual is now repaired by additive `0001d` (D-28), and its current-selection binding by additive `0001e` (D-29). The native `libsql` and Hrana loopback migration tests pass with both, and the migration session now uses 56 HTTP requests. Both repairs await independent review. **Final offline closure review (2026-10-18, D-30):**
+
+- Phase 1B's own transport and adapter criteria still pass (24/24).
+- The owner decided: the 4 MiB response cap is approved, cross-host routing
+  stays blocked, and the synthetic TLS key is approved for tests only.
+- Offline readiness stays **BLOCKED**, because the Phase 1A contract it
+  carries **FAILED** on two new high defects
+  ([details](phase1a-closure.md#final-offline-closure-review-2026-10-18)).
+  Both are now repaired by additive `0001f` (D-31), pending independent
+  review ([repair](phase1a-closure.md#insertreplacedelete-guard-repair-2026-10-18)).
+  The native `libsql` and Hrana loopback migration tests pass with it; the
+  migration session uses 61 HTTP requests.
+- **Independent review of `0001d`–`0001f` (2026-10-18, D-32):**
+  - Phase 1B's own criteria pass again (24/24; full suite 125/124/1 skip).
+  - Offline readiness stays **BLOCKED**, because the Phase 1A contract it
+    carries **FAILED** on two high defects
+    ([details](phase1a-closure.md#independent-review-of-0001d0001f-2026-10-18)):
+    - (A) forged completion of an empty `staged` run;
+    - (B) deselecting the current revision.
+  - Both are schema/application integrity defects, so they would apply
+    equally through the libSQL adapter.
+- Live stays **BLOCKED**. The native `libsql==0.1.11` remote path is replaced by a bounded stdlib Hrana-over-HTTP transport, whose loopback bounds and fail-closed handling the review re-verified ([Hrana transport](#hrana-transport-implementation-2026-10-18)). Repaired adapter safety regressions and the native in-memory contract still **PASS**. The same-session review's low-severity surrogate-decoding defect has been [repaired](#surrogate-decoding-repair-and-fixture-check-2026-10-18). Live execution remains **BLOCKED** on independent review and separate live approval. Updated: 2026-10-18 (Asia/Calcutta). No installation, credential access or Turso contact occurred.
 
 ## Readiness result
 
@@ -285,7 +306,7 @@ Design (`src/chitragupta/hrana_http.py`, stdlib `http.client` + `ssl` only):
   the TLS handshake, every send and every read, including slow drips. The HTTP
   request budget (`max_requests`) counts every attempt and refuses before
   sending. Request bodies are capped at 1 MiB. Responses are capped at 4 MiB
-  (**proposed ceiling, needs owner agreement**), with the declared length
+  (**approved by the owner on 2026-10-18, D-30**), with the declared length
   checked first and reads bounded for chunked replies.
 - **Uncertainty:** transport failure is stream-fatal. The adapter maps it to
   `remote_commit_unknown`, `remote_rollback_unknown` or
@@ -615,7 +636,7 @@ approval, run the still-unverified gates in this order:
 
 1. **D1-01 offline refusal subset PASS; criterion BLOCKED:** missing/wrong/personal targets, malformed URLs, host mismatch, unknown engine, absent opt-in, invalid bounds/run ID, test doubles for real hosts and connector errors fail before or at the intended boundary without outbound access or secret-bearing diagnostics. The Hrana transport's TLS, exact-host, redirect and `base_url` refusals pass on loopback. Least-privilege token scope and the real endpoint's TLS/routing behavior still need authorized preflight evidence, so D1-01 is not closed.
 2. A single read-only identity/capability preflight against the exact endpoint: record only engine/server/client versions, hashed target identity, existing object names/counts needed to prove emptiness/isolation, TLS result, and supported limits. Stop if the target is not empty enough for fixed-name migrations and no disposable branch was approved.
-3. Apply the unmodified `0001`, `0001a`, `0001b`, `0001c` and `0001d` scripts through the same ordered/checksummed migration runner. Exercise fresh migration, repeat/no-op, checksum refusal, populated `0001`→`0001a`→`0001b`→`0001c`→`0001d` upgrade, run-status transition and completion-evidence refusal (including the JSON functions the `0001d` trigger uses), failed backfill rollback, deferred composite FKs, triggers with recursive triggers on/off, REPLACE prevention, seal mutation prevention, and staged recovery/refusal.
+3. Apply the unmodified `0001`, `0001a`, `0001b`, `0001c`, `0001d`, `0001e` and `0001f` scripts through the same ordered/checksummed migration runner. Exercise fresh migration, repeat/no-op, checksum refusal, populated `0001`→`0001a`→`0001b`→`0001c`→`0001d`→`0001e`→`0001f` upgrade, insert/replace/delete guard refusal, run-status transition and completion-evidence refusal (including the JSON functions the `0001d` trigger uses), current-selection binding refusal, failed backfill rollback, deferred composite FKs, triggers with recursive triggers on/off, REPLACE prevention, seal mutation prevention, and staged recovery/refusal.
 4. Run the repository contract with invented Unicode, large decimal-string IDs, metadata-only and quarantined positions, two owners, replay, rollback, timeout/error injection, and deterministic unknown-commit reconciliation. No real export values may be used.
 5. Create one disposable FTS5 table/index set prefixed `cg_p1b_<run_id>_`; test create, parameterized insert, literal query, update, delete, rebuild, and drop. Do not implement Phase 2 search.
 6. Record aggregate pass/fail/blocked results, client/engine versions, request/runtime bounds, residue check, and cleanup result. A reviewer other than the implementer decides pass, design change, or blocked.
@@ -653,7 +674,7 @@ Before any connection, the owner must provide or explicitly approve all of the f
 - independent Phase 1A reviewer identity, findings, and resolved disposition for the sealing and Windows portability changes;
 - the exact approved endpoint/hostname for the confirmed classic-libSQL database, and confirmation whether it is empty/disposable or has an approved database-level scratch branch;
 - independent review of the cursor-iteration repair, the four adapter repairs and the Hrana transport (`hrana_http.py`, its loopback tests and the test-only TLS fixtures);
-- agreement on the 4 MiB response ceiling (or a replacement), and a decision on whether any cross-host `base_url` may ever be allowlisted (default: never; the session stops);
+- ~~agreement on the 4 MiB response ceiling and the cross-host `base_url` policy~~: decided on 2026-10-18 (D-30). The 4 MiB cap is approved, and cross-host routing stays blocked (the session stops);
 - a short-lived least-privilege database token supplied outside Git/chat/logs, with synthetic SELECT/INSERT/UPDATE/DELETE and the exact CREATE/DROP/trigger/FTS/migration operations approved;
 - explicit permission for the live D1-01–D1-05 sequence, the 900-second/200-request (or replacement) bounds, and the cleanup rules above;
 - separate destructive approval if application migration tables must be removed rather than retained empty;
