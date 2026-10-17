@@ -152,10 +152,12 @@ Raw observations and normalized payloads stay private. Phase 1A preserves unknow
 | `0001_import_foundation` | Phase 1A, checked in dev only after Phase 1B access approval | Migration ledger; collections, import runs/records, items/revisions, memberships; identity, provenance, and owner constraints. Fresh/repeat/failure tests and replay locally first; synthetic isolated dev validation second. |
 | `0001a_observation_integrity` | Phase 1A repair; dev validation separately gated | Add current-observation selection and immutable capture/completed-result guards, including REPLACE bypass prevention; transactionally backfill from compatible completed history without rewriting source rows. Preserve original `0001` checksum. |
 | `0001b_capture_sealing` | Phase 1A staged-capture repair; publication explicitly authorized after review | Add immutable per-run capture seals and set/result guards. Validate count/ordinal shape before backfilling seals; reject inconsistent legacy sets and roll back the entire upgrade. No source-row rewrite or previous checksum edit. Recovery additionally compares the supplied same-version export. |
+| `0001c_run_status_transitions` | Phase 1A repair of independent-review P1-06 (2026-10-18), pending re-review | One additive trigger: run status changes only `staged`→`committing`→`completed` (or to `failed`). Completion requires a summary and completion time, an effect on every record, and an existing revision for every captured item. No rewrite of existing rows or of earlier checksums. |
+| `0001d_run_completion_evidence` | Phase 1A repair of the re-review's P1-06 residual (2026-10-18), pending non-implementer re-review | One additive trigger: completion also requires each record that carries a normalized item to link to its own item identity and to a revision with its schema version and the same content apart from link `origin` (exactly what the content digest covers). Stale or foreign revision links cannot complete a run. `0001c` and earlier checksums are unchanged. |
 | `0002_library_search` | Phase 2 | Annotations and derived FTS index with tested synchronization/backfill; conflict resolution support. Empty DB and populated `0001` upgrade preserve provenance and notes. |
 | `0003_derived_knowledge` | Phase 3 | Learning batches/budgets and analysis jobs, suggestions, cards, claims, citations; idempotent backfill, budget reservations/attempts/leases, revision-bound reuse/staleness. Pre-AI source data remains unchanged. |
 
-Use one ordered, checksummed, forward-only Python-owned migration ledger rather than competing Python/TypeScript histories. Phase 1A uses the original [foundation migration](../src/chitragupta/migrations/0001_import_foundation.sql) and additive [integrity repair](../src/chitragupta/migrations/0001a_observation_integrity.sql) / [capture sealing](../src/chitragupta/migrations/0001b_capture_sealing.sql) through a small runner; the later migrations remain specifications, not files to generate before their phase approvals. Apply each migration transactionally where supported. Fail on checksum change or unknown future version. Never auto-migrate a live database during HTTP or worker startup. A Phase 1B FTS capability probe is disposable test SQL, not early implementation of migration `0002`.
+Use one ordered, checksummed, forward-only Python-owned migration ledger rather than competing Python/TypeScript histories. Phase 1A uses the original [foundation migration](../src/chitragupta/migrations/0001_import_foundation.sql) and additive [integrity repair](../src/chitragupta/migrations/0001a_observation_integrity.sql) / [capture sealing](../src/chitragupta/migrations/0001b_capture_sealing.sql) / [run-status transitions](../src/chitragupta/migrations/0001c_run_status_transitions.sql) / [run-completion evidence](../src/chitragupta/migrations/0001d_run_completion_evidence.sql) through a small runner; the later migrations remain specifications, not files to generate before their phase approvals. Apply each migration transactionally where supported. Fail on checksum change or unknown future version. Never auto-migrate a live database during HTTP or worker startup. A Phase 1B FTS capability probe is disposable test SQL, not early implementation of migration `0002`.
 
 Validate upgrades with synthetic populated snapshots, not production dumps. Serialize migration execution; no concurrent import/migration writers. Before an approved remote migration, verify the exact target/engine and inspect scope. Changes that could affect existing data require an independently restorable backup first; new disposable dev scratch resources require verified isolation and explicitly approved cleanup instead. Prefer additive migration and explicit backfill; destructive changes need their own review. Recovery of existing data is restoration from a verified backup, not an untested automatic down migration. Test backup restoration with local synthetic data first.
 
@@ -163,7 +165,36 @@ Validate upgrades with synthetic populated snapshots, not production dumps. Seri
 
 Sequence: Phase 1A local ingestion tests and independent review → explicit Phase 1B dev-access checkpoint → bounded synthetic compatibility validation of `chitragupta-dev` → independent compatibility review → Phase 2 UI/library. Do not defer first compatibility evidence to operational hardening. Only private local SQLite has been exercised; no live database has been accessed.
 
-Current official Python guidance requires the target engine to be known before choosing the direct client: conditionally pin `libsql==0.1.11` for classic libSQL or `turso-serverless==0.1.0` for Turso Database. Package/platform availability has been checked, but neither client has been installed or tested here and the actual dev engine remains unconfirmed. Keep SDK result shapes behind the `Repository`/transaction interface. Exact configuration, invariants, synthetic scope and cleanup are in [Phase 1B readiness](phase1b-readiness.md); SQLite success or a mock cannot establish remote compatibility.
+The trusted dashboard confirms classic libSQL for `chitragupta-dev`, so the
+local adapter pins `libsql==0.1.11`; the Turso Database client is not selected.
+The dependency is optional and is now verified installed at exactly 0.1.11 in
+the mandatory project `.venv` (Python 3.12.0, setuptools 80.9.0). This review
+installed nothing. A literal in-memory native-client probe found that its
+cursor is not iterable; the adapter now iterates through `fetchone()` inside
+its redacted/deadline boundary, and a native in-memory regression covering
+migration, repeat, commit, replay and ledger checksums passes. This is local
+SQL/cursor compatibility only, pending independent re-review. SDK result shapes remain behind the
+`Repository`/transaction adapter. The four original adapter defects were
+reproduced and repaired locally: uncertain transactions are terminal, SQL
+budgets reserve a termination slot, and client/cursor failures are redacted.
+Offline fakes verify these behaviors, late-result refusal, all three
+migrations, commit and replay. They cannot establish enforceable native
+deadlines, response-size limits or HTTP request counts, so the native client
+was first gated shut; injected doubles remain restricted to `.invalid` test
+targets. Loopback probes of the installed client then proved the gap concretely: no transport
+deadline or cancellation, no response cap, 2–3 HTTP requests per SQL dispatch,
+and a server-supplied Hrana `base_url` that moves token-bearing requests to
+another host. TLS verification is on and HTTP redirects are refused. The
+remote path is therefore an in-repo stdlib Hrana 3 HTTP transport (D-25):
+
+- one stream per session to the exact host, with verified TLS;
+- a total deadline, an exact request budget and size caps;
+- fail-closed baton and `base_url` handling, and terminal uncertain commits.
+
+It matches a native local run on loopback tests. Real remote semantics remain
+unverified. Exact
+configuration, remaining synthetic scope and cleanup are in
+[Phase 1B readiness](phase1b-readiness.md).
 
 Before any live connection, obtain explicit dev-only access approval defining endpoint, permitted operations, scratch scope, bounded runtime/cost, and cleanup. Inspect credential names/presence only; keep the exact endpoint and scoped token in server-side settings, never browser code, `NEXT_PUBLIC_*`, repository files, or logs. Verify the endpoint-to-`chitragupta-dev` mapping from trusted configuration, not an imported label or guessed hostname. Require an exact approved endpoint allowlist and fail closed on missing/mismatched configuration. `chitragupta-personal` is denied without separate explicit authorization; no fallback, enumeration, probe, or test connection to personal is permitted. Negative target tests use fakes/offline configuration only.
 
