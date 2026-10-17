@@ -35,7 +35,11 @@ Updated: 2026-10-17 (Asia/Calcutta). This records planning decisions and executi
 | D-25 | Stdlib Hrana transport implemented offline (revises D-20's remote client) | The remote path is an in-repo Hrana 3 JSON-pipeline client: one stream per session, exact host on 443 with verified TLS 1.2+, no redirects or retries, total deadline on every I/O step, exact HTTP budget, 1 MiB request and 4 MiB response caps, and fail-closed batons, cross-origin `base_url` and uncertain commits. The native `libsql` client is never used remotely. | Loopback-verified against `sqlite3`-backed TLS servers and a native local comparison. Open: a cross-host `base_url` stops the session (live compatibility unknown); the 4 MiB ceiling needs owner agreement; independent review and live approval are pending. Evidence: [Hrana transport](phase1b-readiness.md#hrana-transport-implementation-2026-10-18). |
 | D-26 | P1-08 verified; transport defect fixed; AGENTS.md aligned | The owner authorized one P1-08 run with disposable environments, the hash-verified cached setuptools wheel and no downloads. The local command guard was relaxed for that one directory only and restored byte-for-byte. The surrogate-decoding defect is fixed with a regression test. AGENTS.md now records the D-20–D-25 offline authority and that Phase 1A/1B are not closed. | P1-08 PASS (implementer evidence). Phase 1A final independent closure and Phase 1B independent review and live gates remain open. Evidence: [P1-08](phase1a-closure.md#p1-08--windows-wheel-and-reproducible-commands), [repair](phase1b-readiness.md#surrogate-decoding-repair-and-fixture-check-2026-10-18). |
 | D-27 | Three independent-review defects repaired; re-review pending | P1-06: additive migration `0001c_run_status_transitions`, a transition whitelist that is stronger than the review's proposal because hand-set results without linked revisions cannot complete a run. P1-07: exact owner-SID token match. Hrana: the deadline socket wrapper no longer closes the TLS socket when `http.client` handles `Connection: close` framing. Earlier migrations are unchanged. | Each defect failed a new regression first and now passes. The reviewer's original probes pass. Full suite 121 run / 120 pass / 1 skip. The source changed, so P1-08 must be rerun, which needs fresh approval. Evidence: [Phase 1A repairs](phase1a-closure.md#repairs-after-independent-review-2026-10-18), [Phase 1B repair](phase1b-readiness.md#connection-close-repair-2026-10-18). |
-| D-28 | P1-06 residual repaired; non-implementer re-review pending | Additive migration `0001d_run_completion_evidence`: completion also requires each normalized record to link to its own item identity and to a revision with its schema version and the same content apart from link `origin` (what the digest covers). `0001`–`0001c` are unchanged. | The re-review's probe was turned into a failing regression, now passing; a second regression protects legitimate origin-only revision reuse. Full suite 123 run / 122 pass / 1 skip. Implemented by the re-review session, so a different reviewer must re-review it. A direct `items.current_revision_id` repoint by another connection stays possible: a pre-existing open risk that needs an owner decision. Evidence: [P1-06 residual repair](phase1a-closure.md#p1-06-residual-repair-2026-10-18). |
+| D-28 | P1-06 residual repaired; non-implementer re-review pending | Additive migration `0001d_run_completion_evidence`: completion also requires each normalized record to link to its own item identity and to a revision with its schema version and the same content apart from link `origin` (what the digest covers). `0001`–`0001c` are unchanged. | The re-review's probe was turned into a failing regression, now passing; a second regression protects legitimate origin-only revision reuse. Full suite 123 run / 122 pass / 1 skip. Implemented by the re-review session, so a different reviewer must re-review it. Correction (D-29): the follow-up note that "another connection can repoint `items.current_revision_id`" holds only when that connection leaves `PRAGMA foreign_keys` off. Without it, cross-item/cross-owner repoints were possible (repaired in D-29), while same-item switching remains an owner decision. Evidence: [P1-06 residual repair](phase1a-closure.md#p1-06-residual-repair-2026-10-18). |
+| D-29 | Current-selection binding repaired; independent review pending | Additive migration `0001e_current_selection_binding`: immutable item identity; current revision must belong to the same owner/item; selected observation must be that owner's record of the item's current revision. Works without `PRAGMA foreign_keys`. Same-item revision selection is preserved. `0001`–`0001d` are unchanged. | Reproduced with foreign keys off: cross-item/cross-owner repoints were allowed, and the next import then selected a conflicting body (control: `conflict`). High; owner-scoped joins prevented cross-owner reads. Six-case regression red → green; upgrades from `0001b`–`0001d` pass; full suite 124 run / 123 pass / 1 skip. Implemented by the `0001d` implementer, so a separate reviewer is needed. Same-item switching without the FK pragma remains an owner decision. Evidence: [current-selection repair](phase1a-closure.md#current-selection-binding-repair-2026-10-18). |
+| D-30 | Owner decisions recorded; final offline closure review FAIL | Owner decisions (2026-10-18): same-item version switching is accepted for Phase 1A; the 4 MiB response cap is approved; cross-host routing stays blocked; the synthetic TLS key is approved for tests only; a separate implementation session qualifies as independent review. | The final review was run in the session that implemented `0001d`/`0001e`, so its review of them is self-review. It confirmed two high defects: a second connection can INSERT an already-`completed` run (forged replay; also on `main`), and `INSERT OR REPLACE INTO items` rebinds item identity across owners, bypassing `0001e`. P1-08 is BLOCKED because the guard-exception edit was denied by the permission system; the guard is unchanged. Evidence: [final review](phase1a-closure.md#final-offline-closure-review-2026-10-18). |
+| D-31 | Insert/replace/delete guards repaired; independent review pending | Additive migration `0001f_insert_delete_guards`. Runs can only be inserted `staged` without results. Item inserts cannot reuse an existing id or identity, which also closes `REPLACE`. Items still referenced by evidence or membership cannot be deleted, nor can current or referenced revisions. Works without `PRAGMA foreign_keys`. `0001`–`0001e` are unchanged. | Both D-30 defects, plus the matching DELETE paths (item delete/re-insert, current-revision delete), were reproduced first. The six-case regression went red → green. Upgrades from `0001b`–`0001e` pass, and the full suite is 125 run / 124 pass / 1 skip. Implemented by the `0001d`/`0001e` implementer, so a separate review is needed. P1-08 is BLOCKED: the guard exception was denied as self-modification. Evidence: [repair](phase1a-closure.md#insertreplacedelete-guard-repair-2026-10-18). |
+| D-32 | Independent review of `0001d`–`0001f`: FAIL | First review by a session that implemented none of them (independent under D-30). Legitimate import, replay, recovery and `0001b`–`0001e`→`0001f` upgrades pass, as do 12 further bypass refusals; the accepted limitations behave as recorded. Two high defects are confirmed, each also with the FK pragma on. (A) Empty `staged` run → `committing` → `completed` reproduces the D-30 forged replay (0 of 2 items stored, not cleanable). A DB-only seal check is insufficient, because zero-record imports are valid. (B) Observation delete plus `current_revision_id = NULL` makes the next conflicting import select its body. | Narrowest corrections, which need approval and were feasibility-checked only on scratch databases: (A) re-verify a completed run with `_capture` against the supplied export before `replayed`; (B) an additive trigger refusing current-revision deselection while records reference the item. P1-08 BLOCKED (guard; no environment approval; tree must change). Evidence: [review](phase1a-closure.md#independent-review-of-0001d0001f-2026-10-18). |
 
 ## Progress and evidence
 
@@ -251,6 +255,113 @@ Verdicts:
 - **Still open:** non-implementer re-review, the P1-08 rerun (guard), and an
   owner decision on direct current-revision repointing.
 
+**Current-selection binding repair (2026-10-18, D-29; implementer evidence):**
+
+Made on `phase1b/libsql-compatibility` at `520c886` (equal to `main`, which
+includes `0001d`). `main` was not modified.
+
+- **Reproduced:** with `PRAGMA foreign_keys` off, a second connection could
+  point an item's current revision at another item's or another owner's
+  revision, or point its observation at another item's record. The next
+  legitimate import then planned `inserted` and selected a conflicting body.
+  The untampered control stays `conflict`. With the pragma on, all of these
+  are refused. This corrects D-28's overstated wording.
+- **Fix:** additive `0001e`, whose guards work without the FK pragma.
+  Same-item selection stays possible.
+- **Evidence:** the six-case regression went red → green. Upgrades from
+  `0001b`, `0001c` and `0001d` recover, replay and commit. The full suite
+  gives **124 run, 123 pass, 1 skip**.
+- **Open:** independent review of `0001d`/`0001e`, the P1-08 rerun
+  (BLOCKED), and owner decisions on same-item switching and reviewer
+  separation.
+
+**Final offline closure review (2026-10-18, D-30):**
+
+The review ran in the session that implemented `0001d`/`0001e`, so for those
+two migrations it is self-review. It made no code change.
+
+- **Tests:** full suite **124 run, 123 pass, 1 skip**; focused Phase 1A
+  **100/99/1 skip**; Phase 1B **24/24**.
+- **Reproductions:** every original reproduction stays refused.
+- **Upgrades:** from `0001b`, `0001c` and `0001d` to `0001e`, each recovers,
+  replays and commits cleanly.
+
+Two new high defects were confirmed:
+
+1. A second connection can `INSERT` a run that is already `completed`. A
+   later import of that export then returns `replayed` and stores none of
+   its items. This also applies on `main`.
+2. `INSERT OR REPLACE INTO items` moves an item to another owner, or changes
+   its external id, without tripping `0001e`'s update-only guard. The
+   original owner's next import then selects a conflicting body.
+
+P1-08 is **BLOCKED**: the permission system denied the authorized guard
+edit, and the guard is unchanged.
+
+Verdicts:
+
+- Phase 1A **FAIL**.
+- Phase 1B offline **BLOCKED**: its own criteria pass, and the owner
+  decisions are recorded, but it carries the Phase 1A contract.
+- Phase 1B live **BLOCKED**.
+- Publication **FAIL**.
+
+**Insert/replace/delete guard repair (2026-10-18, D-31; implementer evidence):**
+
+- **Reproduced first:**
+  - forged `completed` run insert: replayed with 1 of 3 items; the control
+    imports all 3;
+  - `REPLACE` owner move and external-id change;
+  - item delete, and delete then re-insert for another owner;
+  - current-revision delete.
+- **Fix:** additive `0001f`. Every path above is refused, and each
+  downstream import matches the control.
+- **Regression:** six cases, red → green.
+- **Upgrades:** from `0001b`, `0001c`, `0001d` and `0001e`, each recovers,
+  replays and commits cleanly.
+- **Results:** focused Phase 1A **101/100/1 skip**; Phase 1B **24/24**;
+  full suite **125 run, 124 pass, 1 skip**.
+- **Limitations kept, not defects:**
+  - deleting a selected observation (same-item, accepted);
+  - whole-run deletion as the erasure boundary (with FKs off it orphans
+    rows, and `migrate` fails closed);
+  - history before the upgrade stays unauthenticated.
+- **P1-08: BLOCKED.** The guard exception was denied as self-modification;
+  the guard is unchanged.
+
+Verdicts:
+
+- Phase 1A **BLOCKED**: no open confirmed defect; independent review of
+  `0001d`–`0001f` and P1-08 are pending.
+- Phase 1B offline **BLOCKED**: same review, and it carries the Phase 1A
+  contract.
+- Phase 1B live **BLOCKED**.
+- Publication **BLOCKED**.
+
+**Independent review of `0001d`–`0001f` (2026-10-18, D-32):**
+
+- **Reviewer:** a new Claude Code session that implemented none of the three
+  migrations. It made no code change.
+- **Tests:** full suite **125 run, 124 pass, 1 skip**; Phase 1A focused
+  **101/100/1 skip**; Phase 1B **24/24**.
+- **Legitimate paths:** upgrades from `0001b`–`0001e` with recovery, replay
+  and partial commit pass. Twelve further plain-DML bypasses are refused.
+- **Two high defects, reproduced with the FK pragma on and off:**
+  - (A) an empty `staged` run can be moved to `committing`, then
+    `completed`, so the real import is `replayed` with 0 items;
+  - (B) deleting the observation and setting the current revision to NULL
+    makes the next conflicting import select its body.
+- **P1-08:** BLOCKED.
+
+Verdicts:
+
+- Phase 1A **FAIL**.
+- Phase 1B offline **BLOCKED**: its own criteria pass, but it carries the
+  failing Phase 1A contract.
+- P1-08 **BLOCKED**.
+- Publication **FAIL**.
+- Phase 1B live **BLOCKED**.
+
 Details: [re-review](phase1a-closure.md#independent-re-review-of-the-repairs-2026-10-18),
 [Phase 1B re-review](phase1b-readiness.md#independent-re-review-2026-10-18).
 
@@ -264,7 +375,7 @@ Details: [re-review](phase1a-closure.md#independent-re-review-of-the-repairs-202
 | Phase 1A | **Implemented; current Windows source-tree validation passes with one explicit skip** | Published Linux P1-01–P1-08 evidence remains in [runbook](phase1a.md); native-Windows run is 94 passed of 95, with actual symlink construction explicitly skipped; independent re-review remains pending |
 | Staged-capture repair | Same-workspace review PASS; external sign-off pending | Complete-set sealing; strict counts/ordinals/envelope/source checks; safe cleanup race/retry; unchanged old migrations and source data; 92 tests pass in both installations |
 | Independent findings repair | Locally validated; re-review pending | Verified `HEAD`/remote `main` at implementation `cc6d1dd`, reproduced all three defects before fixing; 87 tests plus repeated private acceptance pass; additive upgrade tested against actual baseline code |
-| Phase 1B | **Offline BLOCKED (transport/adapter re-review PASS; Phase 1A contract FAIL); live BLOCKED** | The 2026-10-18 independent review failed offline readiness on lost `Connection: close` replies. The repair was independently re-verified: 24 focused tests pass, and the full suite is 121 run / 120 pass / 1 symlink skip. Offline readiness waits on the Phase 1A P1-06 residual. Bounds, fail-closed handling and credential isolation are unchanged. D1-01–D1-06 remain unclosed. No install or live access. |
+| Phase 1B | **Offline BLOCKED (own criteria PASS; owner transport decisions recorded in D-30; the Phase 1A contract it carries is repaired by D-31 and awaits independent review); live BLOCKED** | The 2026-10-18 independent review failed offline readiness on lost `Connection: close` replies. The repair was independently re-verified: 24 focused tests pass, and the full suite is 121 run / 120 pass / 1 symlink skip. Offline readiness waits on the Phase 1A P1-06 residual. Bounds, fail-closed handling and credential isolation are unchanged. D1-01–D1-06 remain unclosed. No install or live access. |
 | Phase 2 plan | Drafted, not approved | [phase2-plan.md](phase2-plan.md): entry criteria, scope, `0002`, API, UI, security, tests, milestones and open decisions O1–O9 |
 | Phase 2 | Not approved; not started | Mobile library/API/FTS/contract/build/security gates follow reviewed dev validation |
 | Phase 3 | Not approved; not started | Automatic batch/category/card gates P3-01–P3-06; separate live-provider consent and finite budget required |
@@ -272,7 +383,7 @@ Details: [re-review](phase1a-closure.md#independent-re-review-of-the-repairs-202
 | Official X/API/deep research | Outside MVP1; unverified | Later user-initiated/scoped feasibility and access/cost approval |
 | Application tests and integrations | Linux evidence retained; Windows source-tree pass; native libSQL in-memory contract PASS | Current project-venv suite: 110 run, 109 pass, one symlink skip, including the native-client in-memory regression. Historical Phase 1A suite: 95 run, 94 pass, one skip; Linux editable/isolated-wheel: 92 passes each. Private acceptance closed P1-01/P1-02. Windows wheel remains unrun; setuptools 80.9.0 is now present in `.venv`. No provider call, live Turso test, remote migration, merge, or deployment |
 | Documentation validation | Updated for implemented Phase 1A | Usage, migration/recovery behavior, actual acceptance results, fixes and remaining review/access gates in the runbook; all seven Markdown files and their local links/anchors plus focused-diff private-value/excerpt scans passed; current working-tree scope checked without staging or publication |
-| Phase 1A closure | **Re-review FAIL, residual repaired (D-28); not closed** | P1-07 exact owner match: verified. P1-06: `0001c` blocked the original forgeries but allowed completion through stale revision links (high). Additive `0001d` now refuses that, with regressions; non-implementer re-review is pending. P1-08 rerun BLOCKED: the local guard refused environment creation, and the earlier wheel no longer matches the tree. P1-07 accepted risks are unchanged. |
+| Phase 1A closure | **Independent review of `0001d`–`0001f` FAIL (D-32); P1-08 BLOCKED; not closed** | D-32: two high defects: empty-run forged completion (A) and current-revision deselection (B); corrections need approval. D-31: additive `0001f` refuses forged completed-run inserts, item `REPLACE`, and in-use item/revision deletes (125 run / 124 pass / 1 skip). Earlier (D-30): Two new high defects: an already-`completed` run can be INSERTed (forged replay), and `INSERT OR REPLACE INTO items` bypasses `0001e`'s identity guard. P1-08 rerun BLOCKED (guard-exception edit denied). Review of `0001d`/`0001e` is same-session self-review. Earlier history: P1-07 exact owner match: verified. P1-06: `0001c` blocked the original forgeries but allowed completion through stale revision links (high). Additive `0001d` now refuses that. Cross-item/cross-owner current selection by FK-less writers (high) is refused by additive `0001e`. Both have regressions; independent review is pending. P1-08 rerun BLOCKED: the local guard refused environment creation, and the earlier wheel no longer matches the tree. P1-07 accepted risks are unchanged. |
 | Repository review skill | Created and format-validated locally | [`chitragupta-review`](../.agents/skills/chitragupta-review/SKILL.md) defines requirement/invariant mapping, evidence classes, severity, minimal regressions and deterministic PASS/FAIL/BLOCKED closure. The bundled validator passes. |
 | Publication | Historical authorization only; current work unstaged/uncommitted | Earlier staged-capture repair starts at `394701b`; current review grants no staging, commit, push, merge, branch change or deployment authority |
 
@@ -305,16 +416,16 @@ Historically, the user explicitly approved **Phase 1A implementation only**, the
 
 Phase 1A is implemented with published Linux evidence and a current native-Windows 94/95 source-tree pass plus one explicit unavailable-symlink skip. See [runbook/evidence](phase1a.md) and the [Phase 1B readiness audit](phase1b-readiness.md). Current aggregate-only private acceptance closes P1-01/P1-02. The isolated Windows wheel, actual reparse fixture, current POSIX execution and independent re-review remain unverified. Permanent agent rules leave publication to the user and require explicit authorization for any Git mutation. No merge, PR, deployment or later-phase access is authorized. No live database or paid API was accessed.
 
-**Next checkpoint: re-review of `0001d` and the P1-08 rerun.** The re-review (2026-10-18) verified the P1-07 and Hrana repairs, and the P1-06 residual is now repaired by `0001d` (D-28). Next steps:
+**Next checkpoint: owner approval to repair D-32 defects A and B, then review by a session that did not implement the repair, and the P1-08 rerun.** The independent review of `0001d`–`0001f` (D-32) **FAILED**. Owner decisions D-30 settle the reviewer-separation, 4 MiB, cross-host routing, TLS-key and same-item-switching questions. Next steps:
 
-- A reviewer who did not implement `0001d` re-reviews it. The re-review session implemented it, so it cannot review it.
-- Relax the local guard for one disposable P1-08 directory, or run the documented commands yourself, on the final tree.
-- Decide whether to accept direct `items.current_revision_id` repointing by another connection, or scope a repair.
-- Decide reviewer separation. Item 1 below is otherwise superseded.
+1. Owner decision on the narrowest corrections in [D-32](phase1a-closure.md#independent-review-of-0001d0001f-2026-10-18):
+   - (A) replay re-verifies the completed run against the supplied export, an application change in `storage.py`;
+   - (B) an additive trigger refusing current-revision deselection while records reference the item.
 
-1. Decide whether a separate Claude Code session satisfies reviewer separation. Then approve, or decline, repairs for the three confirmed defects: an additive `0001c` completion guard, an exact SID owner match, and keeping the TLS socket open until the response is read. Each fix needs its reproduction turned into a regression, followed by non-implementer re-review.
-2. Agree the 4 MiB response ceiling and the cross-host `base_url` policy (default: refuse and stop).
-3. Record whether the synthetic TLS test key may be committed.
-4. Review the [Phase 2 plan](phase2-plan.md) and its open decisions. It is not approved.
+   Alternatively, the owner records an explicit risk acceptance.
+2. Review of that repair by a session that did not implement it.
+3. Rerun P1-08 on the final tree. The current manifest `31db959f…` will change with the repair. Claude Code's permission system twice denied the owner-approved guard exception as self-modification, so either the owner applies the exception and lets a session run it, or the owner runs the documented commands.
+4. Optional owner decision: whether whole-run deletion by a connection without the FK pragma (which orphans rows; `migrate` then fails closed) needs a guard beyond the documented erasure boundary.
+5. Review the [Phase 2 plan](phase2-plan.md) and its open decisions. It is not approved.
 
 The transport is enabled in code, but only an explicit live approval plus the `CHITRAGUPTA_PHASE1B_ALLOW_REMOTE` opt-in and supplied credentials can make it connect. Live approval must specify the exact `chitragupta-dev` endpoint, scoped credential, empty/disposable isolation, synthetic DDL/DML/FTS operations, finite runtime/request/response bounds, reconciliation and cleanup. D1-01–D1-06 remain unclosed. Personal data, later features, paid calls, publication, deployment, and schedules stay excluded.

@@ -1,6 +1,6 @@
 # Phase 1A evidence-closure checklist
 
-Status: the independent closure review (2026-10-18) **FAILED** on two confirmed defects: a high-severity sealing bypass (P1-06) and a low-severity Windows owner check (P1-07). Both were [repaired with regressions](#repairs-after-independent-review-2026-10-18). The [independent re-review](#independent-re-review-of-the-repairs-2026-10-18) **FAILED**: the P1-07 repair passes, but a four-statement forged completion remains for P1-06 (high). That residual is now [repaired by additive `0001d`](#p1-06-residual-repair-2026-10-18), and **non-implementer re-review is pending**. The P1-08 rerun is **BLOCKED** by the local guard hook. The earlier wheel evidence (`d77beb04…`/`31831bb9…`) no longer matches the tree. P1-07 carries two explicitly accepted verification risks. **Phase 1A is not closed.** Prepared 2026-10-16; updated 2026-10-18 (Asia/Calcutta). This checklist closes only P1-01, P1-02, P1-07, and P1-08 for the current Phase 1A tree. It does not authorize Turso, Phase 1B, real remote data, dependency downloads, publication, security weakening, or deployment.
+Status: the [independent review of `0001d`–`0001f`](#independent-review-of-0001d0001f-2026-10-18) (2026-10-18, first review by a session that implemented none of them) **FAILED**. Two high defects remain. (A) An empty `staged` run can still be moved to `committing` and then `completed`, so the D-30 forged-replay end state is reachable without a completed INSERT. (B) Deleting the observation and setting the current revision to NULL makes the next conflicting import select its body. Both work with the FK pragma on. P1-08 stays **BLOCKED**. Earlier: the [final offline closure review](#final-offline-closure-review-2026-10-18) (2026-10-18) **FAILED**. It found two new confirmed high defects: completion forged by inserting a `completed` run, and item identity rebound through `INSERT OR REPLACE`. Both, plus the matching DELETE paths, are now [repaired by additive `0001f`](#insertreplacedelete-guard-repair-2026-10-18). Review by a session that implemented none of `0001d`–`0001f` is pending, and P1-08 is still **BLOCKED**. Its review of `0001d`/`0001e` is same-session self-review. P1-08 is **BLOCKED** because the guard-exception edit was denied. Earlier: the independent closure review **FAILED** on two confirmed defects: a high-severity sealing bypass (P1-06) and a low-severity Windows owner check (P1-07). Both were [repaired with regressions](#repairs-after-independent-review-2026-10-18). The [independent re-review](#independent-re-review-of-the-repairs-2026-10-18) **FAILED**: the P1-07 repair passes, but a four-statement forged completion remains for P1-06 (high). That residual is now [repaired by additive `0001d`](#p1-06-residual-repair-2026-10-18). A later investigation confirmed a high current-selection binding defect that applies when a writer leaves foreign keys off; it is [repaired by additive `0001e`](#current-selection-binding-repair-2026-10-18). **Independent review of both is pending.** The P1-08 rerun is **BLOCKED** by the local guard hook. The earlier wheel evidence (`d77beb04…`/`31831bb9…`) no longer matches the tree. P1-07 carries two explicitly accepted verification risks. **Phase 1A is not closed.** Prepared 2026-10-16; updated 2026-10-18 (Asia/Calcutta). This checklist closes only P1-01, P1-02, P1-07, and P1-08 for the current Phase 1A tree. It does not authorize Turso, Phase 1B, real remote data, dependency downloads, publication, security weakening, or deployment.
 
 Use the repository-local [`chitragupta-review`](../.agents/skills/chitragupta-review/SKILL.md) skill for the closure review. Identify the reviewed source exactly by commit plus working-tree status or by a local SHA-256 manifest that includes untracked implementation files. If implementation changes after a result, rerun every affected item.
 
@@ -516,16 +516,17 @@ change. It adds one `BEFORE UPDATE OF status` trigger.
 - **Hrana loopback:** the migration session now uses 50 HTTP requests (two
   more), within the 200-request bound.
 
-**Open risk: pre-existing, outside this repair, not owner-accepted.** A
-second connection can repoint `items.current_revision_id` to another genuine
-revision of the same item. A scratch probe confirmed this. Finalization
-writes that column, so it is not immutable, and `current_item_observations`
-is likely in the same position (not probed).
+**Open risk (corrected 2026-10-18; see [current-selection
+repair](#current-selection-binding-repair-2026-10-18)).** As first written,
+this note overstated the finding. The probe's second connection had
+`PRAGMA foreign_keys` off. With the pragma on, every repoint, including the
+same-item one, is refused. With it off, cross-item and cross-owner repoints
+were also possible, a confirmed high defect, now repaired by `0001e`. The
+same-item case remains an owner decision.
 
 The repair guarantees that a completed run's records point to their own
 captured evidence. It does not authenticate which revision is selected as
-current. The documented limitation covers only operators who drop guards, so
-this needs an explicit owner decision: accept it, or scope a separate repair.
+current.
 
 **Remaining gates.**
 
@@ -533,3 +534,453 @@ this needs an explicit owner decision: accept it, or scope a separate repair.
 2. The P1-08 rerun on the final tree, which needs the guard relaxed for one
    disposable directory, or the owner to run it.
 3. The reviewer-separation decision.
+
+### Current-selection binding repair (2026-10-18)
+
+The owner approved repairing the confirmed current-version/observation
+integrity defect. The session that implemented `0001d` implemented this
+repair, so this is **implementer evidence**. It needs separate independent
+review.
+
+**Branch.** `phase1b/libsql-compatibility`, at the same commit as `main`
+(`520c886`, PR #2's merge of `13c2fbc`, which includes `0001d`). `main` was
+not modified.
+
+**Reproduction before the fix.** Scratch probes `sel/selection_probe.py` and
+`sel/downstream.py`, run on invented data with a second SQLite connection.
+
+| Second-connection write | `foreign_keys=ON` | `foreign_keys=OFF` (SQLite default) | Next legitimate import (OFF) |
+| --- | --- | --- | --- |
+| Item 1 current → item 2's revision | refused (FK) | **allowed** | **`inserted`: conflicting body selected** |
+| Item 1 current → another owner's revision | refused (FK) | **allowed** | **`inserted`: conflicting body selected** |
+| Item 1 observation → item 2's record | refused (FK) | **allowed** | `conflict`; `migrate` later fails `foreign_key_violation` |
+| Item 1 current → its other genuine revision | refused (deferred FK) | allowed | `conflict`, original kept; `migrate` fails closed |
+| Control (no write) | — | — | `conflict`, original kept |
+
+**Violated approved invariants.**
+
+- [data-and-ingestion.md](data-and-ingestion.md) lines 101, 103 and 133: the
+  current revision belongs to this item and owner; composite keys bind the
+  owner, item, selected revision and record.
+- Rule 5 and D-06 (conservative selection): a changed body stays a conflict.
+- Severity: **high** (invariant bypass). No cross-owner read was observed,
+  because joins are owner-scoped.
+- The approved threat model already covers a second connection without the
+  FK pragma: see `0001c`'s header and [phase1a.md](phase1a.md).
+
+**Fix.** Additive `0001e_current_selection_binding`; `0001`–`0001d` are
+byte-identical to `main`. Its triggers work without the FK pragma:
+
+- item identity (owner, id, namespace, external id) is immutable, and the
+  application never updates it;
+- an item's current revision, on insert or update, must be one of that
+  item's own revisions for the same owner, or NULL;
+- a selected observation, on insert or update (including upsert), must be
+  that owner's item at its current revision, through a record of the same
+  owner, item and revision.
+
+Choosing another revision of the *same* item stays possible. That is the
+Phase 2 user-selection path, and the owner asked to preserve it.
+
+**Regression.**
+`test_current_selection_stays_bound_to_owner_and_item_without_foreign_keys`.
+
+- **Refused writes:** six cases: another item's revision, another owner's
+  revision, moving an item to another owner, an observation of another item,
+  an observation of a non-current revision, and an observation for another
+  owner.
+- **Before the fix:** all six failed (`IntegrityError not raised`).
+- **After the fix:** all six are refused with the database unchanged. The
+  same-item selection is allowed. The next conflicting import stays
+  `conflict` with the original selected, then replays, and
+  `foreign_key_check` is empty.
+
+**Probes after the fix.**
+
+- **Selection probe:** cross-item and cross-owner writes are refused
+  (`invalid_current_revision` / `invalid_current_observation`) with the FK
+  pragma off or on.
+- **Downstream probe:** every case now matches the control.
+- **D-28 probes:** relink still blocked; b0 blocked; prefix owner refused;
+  8/8 close-framing cases succeed.
+- **Upgrades:** databases at `0001b`, `0001c` and `0001d` each upgrade to
+  `0001e`. Each recovers an interrupted pre-upgrade staged run, replays and
+  commits fresh data: 3 of 3 runs complete, 0 FK violations, integrity `ok`.
+
+**Results.**
+
+- **Environment:** project `.venv`, Python 3.12.0, SQLite 3.42.0.
+- **Focused and full suite** (every test module): **124 run, 123 pass,
+  1 skip** (symlink, error 1314). This includes the native `libsql`
+  in-memory and Hrana loopback migration tests.
+- **Hrana:** the migration session uses 56 HTTP requests, within 200.
+
+**Not changed: owner decision.** A second connection *without* the FK pragma
+can still switch an item to another genuine revision of the same item. That
+leaves the observation pointing at the old revision. Ordinary imports then
+behave like the control, and `migrate` fails closed with
+`foreign_key_violation`. A database trigger cannot tell this apart from a
+legitimate selection, so the owner must accept it or design authenticated
+selection (Phase 2).
+
+**Remaining gates.**
+
+1. Independent review of `0001d` and `0001e`, by someone who implemented
+   neither.
+2. The P1-08 rerun on the final tree. It is **BLOCKED**: there is no current
+   environment authorization, and the guard refuses `-m venv`.
+3. The owner decisions on same-item switching and reviewer separation.
+
+### Final offline closure review (2026-10-18)
+
+**Phase 1A: FAIL.** Two new confirmed high defects; P1-08 is BLOCKED. The
+"Final review closure" boxes stay unchecked.
+
+**Reviewer and independence.** Claude Code (`claude-opus-5-5`), in the same
+session that implemented `0001d` and `0001e`. The owner's decision makes a
+*separate* implementation session count as independent, but this session is
+not separate. Its review of `0001d`/`0001e` is therefore **self-review**, and
+the independence gate for those two migrations stays open. Its earlier
+reviews of D-26/D-27 remain independent.
+
+**Branch and conduct.**
+
+- **Branch:** `phase1b/libsql-compatibility` at `520c886` (= `main`). The
+  D-29 changes are uncommitted; `main` was not modified.
+- **Conduct:** no code change, download, credential, Turso access or real
+  data.
+
+**Owner decisions recorded (2026-10-18).**
+
+- Same-item version switching is accepted for Phase 1A.
+- The 4 MiB response cap is approved.
+- Cross-host routing stays blocked.
+- The synthetic TLS key is approved for tests only.
+- A separate implementation session qualifies as independent review.
+
+**Verified (project `.venv`, Python 3.12.0, SQLite 3.42.0).**
+
+- **Tests:**
+  - focused Phase 1A (`test_staged_integrity test_review_fixes test_storage
+    test_ingestion`): **100 run, 99 pass, 1 skip**;
+  - Phase 1B (`test_libsql_compat test_hrana_http`): **24/24**;
+  - full suite: **124 run, 123 pass, 1 skip** (symlink, error 1314).
+- **Original reproductions:**
+  - the P1-06 one-statement and relink forgeries are refused
+    (`invalid_run_completion`), and later legitimate commits store the
+    changed revision;
+  - P1-07 prefix and unrelated owners are refused;
+  - `0001e` cross-item, cross-owner and observation repoints are refused
+    with the FK pragma off or on, and the next import matches the control;
+  - 8/8 Hrana close-framing cases succeed.
+- **Upgrades:** from `0001b`, `0001c` and `0001d` to `0001e`, each recovers
+  an interrupted pre-upgrade staged run, replays and commits: 3 of 3 runs,
+  0 FK violations, integrity `ok`.
+- **Revisions:** `item_revisions` rows cannot be updated
+  (`immutable_revision`), so the revision-side bindings hold.
+
+**Confirmed defect 1: high (forged completion via `INSERT`).** `0001c` and
+`0001d` guard only `UPDATE OF status`, so a second connection can insert a
+run that is already `completed`.
+
+- **Probe:** a forged summary for an export the owner never imported, with
+  no records and no seal. The later real import returned `replayed`, stored
+  0 of its 2 items, and the run cannot be cleaned up. The control imports
+  all items.
+- **Violated invariant:** the P1-06 invariant ([phase1a.md](phase1a.md):
+  only finalization may complete a run). The same gap exists on `main`.
+- **Reproduction:** scratch probe `final/insert_completed.py`, with
+  `--control`.
+- **Narrowest correction (needs approval):** an additive trigger refusing
+  `INSERT` into `import_runs` unless the status is `staged` and
+  `summary_json`/`completed_at` are NULL. The application only inserts
+  `staged` runs.
+
+**Confirmed defect 2: high, cross-owner (identity rebinding via `REPLACE`).**
+`0001e`'s `immutable_item_identity` is `UPDATE`-only. `INSERT OR REPLACE
+INTO items` with an existing item id deletes and re-inserts the row, which
+skips the guard. That is the same bypass `0001a` closed for revisions,
+records and runs.
+
+- **Probe, owner move:** the item moved to another owner while the original
+  owner's revisions, records and observation still referenced it (4 FK
+  violations). The original owner's next import treated the identity as new
+  (`inserted`) and selected a conflicting body.
+- **Probe, external-id change:** rebinds identity the same way.
+- **Control:** a plain `UPDATE` is refused, and the next import is
+  `conflict`.
+- **Violated invariants:** owner-scoped identity (D-02,
+  [data-and-ingestion.md](data-and-ingestion.md) lines 101/133) and
+  conservative selection (D-06).
+- **Reproduction:** `final/replace_item.py`.
+- **Narrowest correction (needs approval):** an additive `BEFORE INSERT ON
+  items` trigger refusing an existing `id` or owner/namespace/external-id.
+  This is the `0001a` no-replace pattern; the application inserts only after
+  a lookup miss.
+
+**Accepted limitations (owner decisions, not defects).**
+
+- Same-item version switching by a connection that leaves the FK pragma off.
+  Imports then match the control, and `migrate` fails closed.
+- The 4 MiB response cap.
+- Cross-host `base_url` refusal (the session stops).
+- The committed synthetic TLS key, for tests only.
+- The P1-07 real-reparse/POSIX gaps (D-19).
+
+**P1-08 rerun: BLOCKED (missing verification, not a defect).**
+
+- **Prepared:** a source manifest over 30 files,
+  `e29824391687a2e74e97d5a3d0df2a50e0ca3066db6e370dde53f5c964dc4c7e`, and
+  the cached setuptools wheel (`062d3422…`, in the lock).
+- **Why it stopped:** the owner authorized a narrow, temporary guard
+  exception, but Claude Code's permission system denied the edit to
+  `.claude/hooks/guard_commands.py`. The unchanged guard then refused
+  `-m venv`, and the denial was not worked around.
+- **State afterwards:** no environment, wheel or install was created, and
+  the guard is byte-identical (`e00f3ffb…4d8b`).
+- **Prerequisite:** the owner applies the exception (or permits the edit),
+  or runs the documented commands, on the tree after the two repairs above.
+
+**Remaining gates.**
+
+1. Approved repairs for confirmed defects 1 and 2, with regressions.
+2. Review of `0001d`, `0001e` and those repairs by a session that implemented
+   none of them.
+3. The P1-08 rerun on the final tree.
+
+### Insert/replace/delete guard repair (2026-10-18)
+
+The owner approved repairing the final review's two high defects. This
+session implemented `0001d`, `0001e` and this repair, so everything below is
+**implementer evidence**. It needs review by a session that implemented none
+of them.
+
+**Branch.** `phase1b/libsql-compatibility` at `520c886` (= `main`), with the
+work uncommitted. `main` was not modified.
+
+**Reproduced before the fix.** Scratch probes in `final/`, invented data, a
+second connection with `PRAGMA foreign_keys` off:
+
+- **`insert_completed.py`:** inserting an already-`completed` run was
+  allowed. The real import then returned `replayed` with 1 of 3 items. The
+  control imports all 3.
+- **`replace_item.py`:** `INSERT OR REPLACE INTO items` moved an item to
+  another owner (4 FK violations) or changed its external id. The next
+  import then selected a conflicting body; the control `UPDATE` was refused.
+- **`delete_paths.py`** (the requested DELETE check):
+  - deleting an item, or deleting it and re-inserting it for another owner,
+    had the same effect as `REPLACE`: the conflicting body was selected;
+  - deleting the current revision left the item with no current revision;
+  - deleting a completed run and re-inserting it as `completed` was another
+    forged-completion route.
+
+**Fix.** Additive `0001f_insert_delete_guards`; `0001`–`0001e` are
+unchanged. Its triggers work without the FK pragma:
+
+| Trigger | Refuses |
+| --- | --- |
+| `new_runs_start_staged` | Inserting a run that is not `staged`, or one with a summary or completion time |
+| `no_replace_item` | Inserting an item over an existing id or owner/namespace/external id, or reusing an id that revisions or records still reference. This also covers `REPLACE`. |
+| `item_delete_restrict` | Deleting an item that revisions, records, observations or memberships still reference |
+| `revision_delete_restrict` | Deleting a revision that is current, or referenced by a record or observation |
+
+Path coverage:
+
+- **INSERT/REPLACE:** covered above. `REPLACE` on runs, records and
+  revisions was already refused by `0001a`.
+- **UPDATE:** covered by `0001a` and `0001c`–`0001e`; revisions are fully
+  immutable.
+- **DELETE:** items and in-use revisions are now restricted. Sealed records
+  were already protected (`0001b`).
+
+**Regression.**
+`test_runs_and_item_identity_cannot_be_forged_by_insert_replace_or_delete`.
+
+- **Refused cases (six):** inserting a completed run, inserting a staged run
+  that already has a result, replacing an item for another owner, replacing
+  an item's external id, deleting an item, and deleting the current
+  revision.
+- **Before the fix:** all six failed (`IntegrityError not raised`).
+- **After the fix:** all six are refused with the database unchanged. The
+  target export then imports with 4 items, a conflicting import stays
+  `conflict` with the original revision, replay works, and
+  `foreign_key_check` is empty.
+
+**Probes after the fix.**
+
+- **The three new probes:** every forgery path is refused, and every
+  downstream import matches the control.
+- **Earlier probes:** all unchanged (P1-06 relink and b0, P1-07,
+  `0001e` selection, 8/8 close framing).
+- **Upgrades:** from `0001b`, `0001c`, `0001d` and `0001e` to `0001f`, each
+  recovers an interrupted pre-upgrade staged run, replays and commits fresh
+  data: 3 of 3 runs, 0 FK violations, integrity `ok`.
+
+**Results.**
+
+- **Environment:** project `.venv`, Python 3.12.0, SQLite 3.42.0.
+- **Focused:** Phase 1A (`test_staged_integrity test_review_fixes
+  test_storage test_ingestion`) **101 run, 100 pass, 1 skip**; Phase 1B
+  (`test_libsql_compat test_hrana_http`) **24/24**, including the native
+  `libsql` and Hrana loopback migrations.
+- **Full suite:** **125 run, 124 pass, 1 skip** (symlink, error 1314).
+- **Hrana:** the migration session uses 61 HTTP requests, within 200.
+
+**Remaining limitations (not defects of this repair).**
+
+- **Deleting a selected observation** stays possible. It is a same-item
+  selection change, covered by the owner's accepted same-item decision, and
+  imports behave like the control.
+- **Deleting a whole run** stays the explicit cleanup/erasure boundary. With
+  the FK pragma off, its cascade does not run and orphan rows remain.
+  `migrate` then fails closed, and a re-import creates a fresh run.
+- **History before the upgrade:** guards cannot prove that rows written
+  before the upgrade, for example by an earlier forged insert, are genuine
+  (see [phase1a.md](phase1a.md)).
+
+**P1-08: BLOCKED (missing verification).**
+
+- **Prepared:** the disposable folder holds a 31-file source copy (manifest
+  `31db959f01931a111a21d61764bc1c1d08835cda26e19044ef7340daa6084088`) and
+  the hash-verified setuptools wheel (`062d3422…`, in the lock).
+- **Why it stopped:** the owner-approved temporary guard exception, scoped
+  to that folder with `--no-index` still required, was denied again by
+  Claude Code's permission system as self-modification. It was not worked
+  around.
+- **State afterwards:** the guard is unchanged (`e00f3ffb…4d8b`), and no
+  environment, wheel or install was created.
+
+**Remaining gates.**
+
+1. Review of `0001d`, `0001e` and `0001f` by a session that implemented none
+   of them.
+2. The P1-08 rerun on the final tree. Either the owner runs the documented
+   steps, or applies the guard exception and allows the session to run.
+
+### Independent review of `0001d`–`0001f` (2026-10-18)
+
+**Phase 1A: FAIL.** Two confirmed high defects remain. P1-08 is
+**BLOCKED**. The "Final review closure" boxes stay unchecked.
+
+**Reviewer and conduct.**
+
+- **Reviewer:** Claude Code (`claude-opus-5-5`), in a new session that
+  implemented none of `0001d`, `0001e` or `0001f`. Under the owner's D-30
+  decision, this counts as independent review.
+- **Tree:** `phase1b/libsql-compatibility` at `520c886` (= `main`), plus
+  the uncommitted working tree.
+  - `0001`–`0001d` and every Python source equal `main`.
+  - Source manifest (documented method, 31 files):
+    `31db959f…4088`, the same as D-31's.
+- **Conduct:**
+  - no source, test, migration or guard change;
+  - no download, install, environment, credential, Turso access or real data.
+  - Probes ran on invented data in this session's scratchpad (`review/`).
+    The guard hook is unchanged (`e00f3ffb…4d8b`).
+
+**Tests (project `.venv`, Python 3.12.0, SQLite 3.42.0).**
+
+| Run | Result |
+| --- | --- |
+| Full suite (`unittest discover`) | **125 run, 124 pass, 1 skip** (symlink, error 1314). 61–65 Hrana requests per session. |
+| Phase 1A focused (`test_staged_integrity`, `test_review_fixes`, `test_storage`, `test_ingestion`) | **101 run, 100 pass, 1 skip** |
+| Phase 1B focused (`test_libsql_compat`, `test_hrana_http`) | **24 run, 24 pass** |
+
+**Verified without findings.**
+
+- **Twelve further bypass attempts are refused,** with the FK pragma off
+  and on. Each is a plain-DML attempt that the regressions do not
+  enumerate:
+  - `UPDATE OR REPLACE` of item identity;
+  - `INSERT OR REPLACE` of a run or revision;
+  - a new revision reusing an existing digest;
+  - reopening a completed run;
+  - deleting a sealed record or a seal;
+  - relinking a completed record;
+  - `REPLACE` of an observation onto another item's record;
+  - re-inserting an item over a referenced id;
+  - deleting an in-use item or a record-referenced revision.
+- **Legitimate paths:** databases at `0001b`, `0001c`, `0001d` and `0001e`,
+  populated by the same code with the older migration set, each upgrade to
+  `0001f`. Each then recovers an interrupted pre-upgrade staged run (1
+  conflict, 1 inserted), replays both exports and commits a partial export.
+  All four end with 3/3 runs completed, 0 FK violations and integrity `ok`.
+- **Accepted limitations behave as recorded.** Same-item switching and
+  whole-run deletion by an FK-off connection each make the next commit fail
+  closed (`foreign_key_violation`). Deleting only the selected observation
+  leaves the next conflicting import as `conflict`.
+- **`0001d` design:** omitting `original_text` is correct. The content
+  digest does not cover it, so legitimate revision reuse would break if it
+  were compared.
+
+**Confirmed defect A: high (forged completion, D-30 #1 not closed).**
+`0001f` blocks only the one-statement form. A second ordinary connection,
+**with or without** `PRAGMA foreign_keys`, can still:
+
+1. insert a `staged` run carrying another export's replay key, with no
+   records;
+2. set it to `committing`;
+3. set it to `completed` with a forged summary.
+
+`0001c`/`0001d` check only records, so their conditions are vacuous for an
+empty run.
+
+- **Effect:** the owner's later real import returns `replayed` and stores
+  0 of 2 items. Cleanup cannot select the run. This is the D-30 #1 end state.
+  The control imports 2 of 2.
+- **Violated invariant:** [phase1a.md](phase1a.md) "only finalization may
+  write operational results". Not an accepted risk: no guard is dropped,
+  and nothing is erased.
+- **Reproduction:** scratchpad `review/probes.py`, cases A and A2.
+- **A database-only correction is insufficient.** Requiring a seal can be
+  met by inserting a zero-count seal (A2), and zero-record imports are
+  valid ([phase1a.md](phase1a.md)). SQL also cannot recompute the file digest.
+- **Narrowest correction (needs approval):** before returning `replayed`,
+  `commit_export` re-verifies the completed run with the existing
+  `_capture(owner, run, envelope)` check and fails closed on mismatch.
+- **Scratch feasibility:** the check refuses both forged runs
+  (`staged_capture_mismatch`), and verifies a genuine replay and a genuine
+  empty-export replay.
+
+**Confirmed defect B: high (current selection removed, D-29/D-31 impact).**
+`0001e` allows `current_revision_id` to become NULL. A second connection,
+**with or without** the FK pragma, can make two writes:
+
+1. delete the item's observation (accepted on its own);
+2. set `current_revision_id` to NULL.
+
+`migrate` and `foreign_key_check` still pass.
+
+- **Effect:** the next import of a changed body plans `inserted` and selects
+  the conflicting body. The control stays `conflict` with the original kept.
+- **Same state D-31 refused:** "deleting the current revision left the item
+  with no current revision". Here it is reached by UPDATE.
+- **Outside the owner's same-item acceptance:** that acceptance is
+  conditioned on imports matching the control and `migrate` failing closed.
+  Here, neither holds.
+- **Violated invariant:** D-06 conservative selection.
+- **Reproduction:** `review/probes.py` case B. NULL alone with FKs off fails
+  closed, and observation deletion alone matches the control.
+- **Narrowest correction (needs approval):** an additive trigger refusing
+  non-NULL→NULL `current_revision_id` while `import_records` still reference
+  the item. Whole-run erasure, followed by item erasure, keeps a valid
+  deletion order.
+- **Scratch feasibility:** the trigger refuses the attack with FKs off and
+  on; normal, promote and conflict imports still pass.
+
+**P1-08: BLOCKED (missing verification, not a defect).**
+
+- **Not run:** the run needs disposable environments, `pip install` and
+  `pip wheel`.
+  - The guard refuses `venv`/`ensurepip` and `pip install/wheel`
+    ([guard](../.claude/hooks/guard_commands.py)).
+  - No new environment approval was given.
+  - Any result would be superseded once A/B are repaired.
+- **Last valid evidence:** the `31831bb9…` wheel. It predates `0001c`–`0001f`
+  and does not represent this tree.
+
+**Remaining gates.**
+
+1. Approved repairs of A and B, with regressions.
+2. Their review by a session that did not implement them.
+3. The P1-08 rerun on the final tree.

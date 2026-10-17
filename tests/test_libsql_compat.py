@@ -395,6 +395,8 @@ class AdapterTests(OfflineCase):
             "0001b_capture_sealing",
             "0001c_run_status_transitions",
             "0001d_run_completion_evidence",
+            "0001e_current_selection_binding",
+            "0001f_insert_delete_guards",
         ])
         self.assertEqual(calls, [(
             "libsql://synthetic-dev.example.invalid", "synthetic-token-never-sent"
