@@ -58,7 +58,7 @@ Read the proposal in this order:
 3. [Ingestion, Turso data model, and migrations](docs/data-and-ingestion.md): contracts, identity, provenance, failure handling, and persistence design.
 4. [Decisions, progress, and open questions](docs/decisions-and-progress.md): proposed decisions, evidence, status, and outstanding approvals.
 
-**Phase 1A PASS; Phase 1B offline PASS; live Phase 1B BLOCKED.** Owner-executed P1-08 records 133 installed tests / 131 passed / two expected skips, eight migrations, synthetic CLI/integrity and validated cleanup PASS. This closes the remaining artifact gate alongside independent D-33/D-34 review and private P1-02 acceptance. See [final evidence reconciliation](docs/phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Live D1-01–D1-06, Phase 2 and publication remain separately gated.
+**Phase 1A PASS; Phase 1B PASS (offline, and live D1-01–D1-06 by independent review D-47).** Owner-executed P1-08 records 133 installed tests / 131 passed / two expected skips, eight migrations, synthetic CLI/integrity and validated cleanup PASS. This closes the remaining artifact gate alongside independent D-33/D-34 review and private P1-02 acceptance. See [final evidence reconciliation](docs/phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Phase 2 and publication remain separately gated; see [D-47](docs/phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47).
 
 Official X API ingestion is a later, independently gated adapter to the same source-independent normalization and trusted repository write boundary; it is not a second database path. Before any live request, verify OAuth user authorization, current permissions/terms, pricing and an explicit cost limit, pagination/cursor recovery, refresh-token rotation, rate limits, retention and actual usage costs. File import does not demonstrate official API feasibility and does not authorize session-cookie scraping or authenticated automation.
 
@@ -113,7 +113,7 @@ This is the selected planning architecture, not a working integration or permiss
 | --- | --- | --- |
 | 0 — Review and design | Full private export audit and architecture/batch/UI/dev-gate plan | Baseline documented |
 | 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | **PASS:** independent review, private acceptance and owner-executed P1-08 reconciled |
-| 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | Offline **PASS**; live D1-01–D1-06 **BLOCKED**, separately gated |
+| 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | Offline **PASS**; live D1-01–D1-06 **PASS** (independent review, D-47) |
 | 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage | Draft only; E1–E7 and explicit approval required; mock UI development later needs no live DB |
 | 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
 | 4 — Operational readiness | Authenticated routing, backup/restore, erasure, safe startup | Not approved; personal access and deployment separately gated |

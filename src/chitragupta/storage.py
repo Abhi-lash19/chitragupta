@@ -1,4 +1,9 @@
-"""Local SQLite only. Explicit staging and atomic finalize preserve source observations."""
+"""Repository contract over SQLite. Explicit staging and atomic finalize preserve source observations.
+
+Each transaction reads what it needs, then writes in its original statement
+order through ``_batch``: one by one natively, as a few bounded fail-stop
+batches remotely (libsql_compat).
+"""
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -11,12 +16,44 @@ import stat
 from urllib.parse import quote
 from uuid import uuid4
 
-from .contracts import CurrentObservation, ImportEnvelope, ImportSummary, NormalizedItemV1, SafeError, SourceRecord, canonical
+from .contracts import (READ_COMMANDS, CurrentObservation, ImportEnvelope, ImportSummary, NormalizedItemV1,
+                        SafeError, SourceRecord, canonical, sql_command)
 from .ingestion import local_path
 from .planning import plan, prefer_observation
 
 if os.name == "nt":
     from .windows_security import create_private_directory, create_private_file, private_path_permissions
+
+# Capture rows are read in ordered windows so one remote response stays bounded
+# for large runs: by the supplied envelope's expected stored bytes, or by rows
+# when no envelope exists (legacy sealing). The last window is unbounded.
+CAPTURE_WINDOW_BYTES = 1 << 20
+CAPTURE_PAGE = 256
+# State reads are grouped by identities whose expected stored state (estimated
+# from the incoming items, doubled for JSON escaping) stays under this budget,
+# leaving margin below the 4 MiB response cap for richer stored revisions.
+STATE_READ_BYTES = 2 << 20
+_CAPTURE_PAGE_SQL = ("SELECT * FROM import_records WHERE owner_id=? AND run_id=? "
+                     "ORDER BY ordinal, id LIMIT ? OFFSET ?")
+_CURRENT_REVISION_SQL = ("SELECT i.external_id, r.content_json FROM items i JOIN item_revisions r "
+                         "ON r.owner_id=i.owner_id AND r.item_id=i.id AND r.id=i.current_revision_id "
+                         "WHERE i.owner_id=? AND i.namespace=? AND i.external_id=?")
+_CURRENT_OBSERVATION_SQL = (
+    "SELECT o.id, o.run_id, o.ordinal, o.normalized_json FROM items i "
+    "JOIN current_item_observations s ON s.owner_id=i.owner_id AND s.item_id=i.id "
+    "AND s.revision_id=i.current_revision_id "
+    "JOIN import_records o ON o.owner_id=s.owner_id AND o.id=s.import_record_id "
+    "JOIN import_runs r ON r.owner_id=o.owner_id AND r.id=o.run_id "
+    "WHERE i.owner_id=? AND i.namespace=? AND i.external_id=? AND r.status='completed'")
+_ITEM_ID_SQL = "SELECT id FROM items WHERE owner_id=? AND namespace=? AND external_id=?"
+_REVISION_ID_SQL = ("SELECT id FROM item_revisions WHERE owner_id=? AND item_id="
+                    "(SELECT id FROM items WHERE owner_id=? AND namespace=? AND external_id=?) "
+                    "AND schema_version=? AND content_digest=?")
+_CURRENT_REVISION_REQUIRED_SQL = (
+    "SELECT 1 FROM items i WHERE i.current_revision_id IS NULL AND EXISTS ("
+    "SELECT 1 FROM import_records r WHERE r.owner_id=i.owner_id AND r.item_id=i.id) LIMIT 1")
+# Migrations whose backfill, sealing or check needs results before the next one.
+_FOLLOW_UP = ("0001a_observation_integrity", "0001b_capture_sealing", "0001g_current_revision_required")
 
 
 def now() -> str:
@@ -36,6 +73,23 @@ def statements(script: str):
             pending = ""
     if pending.strip():
         raise SafeError("incomplete_migration")
+
+
+def _capture_windows(envelope: ImportEnvelope) -> list[tuple[int, int]]:
+    """(offset, limit) windows over the expected capture, in ordinal order.
+
+    The last window has no limit, so a stored row beyond the expected count is
+    still read and refused; windows only bound response sizes, never coverage.
+    """
+    windows, start, size = [], 0, 0
+    for index, record in enumerate(envelope.records):
+        expected = (len(canonical(record.raw).encode("utf-8")) + len(canonical(record.issues).encode("utf-8")) + 256
+                    + (len(canonical(record.item.to_dict()).encode("utf-8")) if record.item else 0))
+        if index > start and size + expected > CAPTURE_WINDOW_BYTES:
+            windows.append((start, index - start))
+            start, size = index, 0
+        size += expected
+    return windows + [(start, -1)]
 
 
 def context_value(value: str) -> str:
@@ -109,9 +163,26 @@ class Repository:
                 self.connection.execute("ROLLBACK")
             raise
 
-    def _verify(self, migrations):
+    def _batch(self, steps):
+        """Run ``(sql, parameters)`` steps in order; return every step's rows.
+
+        Writes are accepted only inside a transaction, so a batch is always part
+        of one atomic unit. Native SQLite runs the steps one by one;
+        LibsqlRepository sends the same statements as bounded fail-stop Hrana
+        batches, so a transaction costs a few round trips, not one per statement.
+        """
+        steps = list(steps)
+        if not self.connection.in_transaction and any(sql_command(sql) not in READ_COMMANDS for sql, _ in steps):
+            raise SafeError("batch_requires_transaction")
+        return self._execute_batch(steps) if steps else []
+
+    def _execute_batch(self, steps):
+        return [self.connection.execute(sql, parameters).fetchall() for sql, parameters in steps]
+
+    def _verify(self, migrations, ledger=None):
         expected = {name: hashlib.sha256(sql.encode()).hexdigest() for name, sql in migrations}
-        applied = dict(self.connection.execute("SELECT version, checksum FROM schema_migrations"))
+        applied = dict(self.connection.execute("SELECT version, checksum FROM schema_migrations")
+                       if ledger is None else ledger)
         names = [name for name, _ in migrations]
         if set(applied) - expected.keys():
             raise SafeError("unknown_schema_version")
@@ -133,45 +204,37 @@ class Repository:
         migrations = migration_files() if migrations is None else migrations
         try:
             with self.transaction():
-                self.connection.execute("CREATE TABLE IF NOT EXISTS schema_migrations "
-                    "(version TEXT NOT NULL PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)")
-                expected, applied = self._verify(migrations)
+                ledger = self._batch([("CREATE TABLE IF NOT EXISTS schema_migrations "
+                    "(version TEXT NOT NULL PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)", ()),
+                    ("SELECT version, checksum FROM schema_migrations", ())])[1]
+                expected, applied = self._verify(migrations, ledger)
+                # Consecutive migrations share one batch, in their original order.
+                # Any failure, including the 0001g check, rolls the whole chain back.
+                pending = []
                 for name, sql in migrations:
-                    if name not in applied:
-                        for statement in statements(sql):
-                            self.connection.execute(statement)
-                        if name == "0001g_current_revision_required":
-                            if self.connection.execute(
-                                    "SELECT 1 FROM items i WHERE i.current_revision_id IS NULL AND EXISTS ("
-                                    "SELECT 1 FROM import_records r WHERE r.owner_id=i.owner_id AND r.item_id=i.id) "
-                                    "LIMIT 1").fetchone():
-                                raise SafeError("current_revision_required")
-                        self.connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)",
-                                                (name, expected[name], now()))
+                    if name in applied:
+                        continue
+                    pending += [(statement, ()) for statement in statements(sql)]
+                    if name == "0001g_current_revision_required":
+                        pending.append((_CURRENT_REVISION_REQUIRED_SQL, ()))
+                    pending.append(("INSERT INTO schema_migrations VALUES (?, ?, ?)", (name, expected[name], now())))
+                    if name in _FOLLOW_UP:
+                        results, pending = self._batch(pending), []
+                        if name == "0001g_current_revision_required" and results[-2]:
+                            raise SafeError("current_revision_required")
                         if name == "0001a_observation_integrity":
                             self._backfill_current_observations()
                         if name == "0001b_capture_sealing":
                             for run in self.connection.execute("SELECT owner_id,id FROM import_runs").fetchall():
                                 self._seal_capture(run["owner_id"], run["id"])
+                self._batch(pending)
                 if self.connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise SafeError("foreign_key_violation")
         except sqlite3.Error:
             raise SafeError("migration_failed") from None
 
     def current(self, envelope: ImportEnvelope, owner_id: str):
-        result = {}
-        for source in envelope.records:
-            if source.item is not None and (source.item.namespace, source.item.external_id) not in result:
-                row = self.connection.execute(
-                    "SELECT i.external_id, r.content_json FROM items i JOIN item_revisions r "
-                    "ON r.owner_id=i.owner_id AND r.item_id=i.id AND r.id=i.current_revision_id "
-                    "WHERE i.owner_id=? AND i.namespace=? AND i.external_id=?",
-                    (owner_id, source.item.namespace, source.item.external_id)).fetchone()
-                if row:
-                    result[(source.item.namespace, row["external_id"])] = json.loads(row["content_json"])
-        for identity, observation in self.current_observations(envelope, owner_id).items():
-            result[identity] = observation.item.content
-        return result
+        return self._state(envelope, owner_id)[0]
 
     def current_observations(self, envelope: ImportEnvelope, owner_id: str):
         """Current quality/provenance comes from an immutable selected observation.
@@ -179,23 +242,62 @@ class Repository:
         item_revisions contains historical evidence snapshots, not mutable quality.
         This private API is owner-scoped and is not part of CLI aggregate output.
         """
+        return self._state(envelope, owner_id)[1]
+
+    def _state(self, envelope: ImportEnvelope, owner_id: str, *, for_writes=False):
+        """Every identity's current state in one batch: (current, observations, item ids, revision ids).
+
+        The same owner-scoped lookups the per-record code issued, read up front.
+        For finalization they also return existing item and revision ids, which
+        it extends with the ids it assigns, exactly as SELECTs inside the same
+        write transaction would have returned them.
+        """
         context_value(owner_id)
-        result = {}
-        identities = {(r.item.namespace, r.item.external_id) for r in envelope.records if r.item is not None}
-        for namespace, external_id in identities:
-            row = self.connection.execute(
-                "SELECT o.id, o.run_id, o.ordinal, o.normalized_json FROM items i "
-                "JOIN current_item_observations s ON s.owner_id=i.owner_id AND s.item_id=i.id "
-                "AND s.revision_id=i.current_revision_id "
-                "JOIN import_records o ON o.owner_id=s.owner_id AND o.id=s.import_record_id "
-                "JOIN import_runs r ON r.owner_id=o.owner_id AND r.id=o.run_id "
-                "WHERE i.owner_id=? AND i.namespace=? AND i.external_id=? AND r.status='completed'",
-                (owner_id, namespace, external_id)).fetchone()
-            if row:
-                result[(namespace, external_id)] = CurrentObservation(
+        items = [r.item for r in envelope.records if r.item is not None]
+        expected = {}
+        for item in items:  # A stored revision plus a stored observation of about this size.
+            identity = (item.namespace, item.external_id)
+            size = 2 * (len(canonical(item.content).encode("utf-8"))
+                        + len(canonical(item.to_dict()).encode("utf-8"))) + 512
+            expected[identity] = max(expected.get(identity, 0), size)
+        identities = list(expected)
+        queries = (_CURRENT_REVISION_SQL, _CURRENT_OBSERVATION_SQL) + ((_ITEM_ID_SQL,) if for_writes else ())
+        keys = list(dict.fromkeys(((item.namespace, item.external_id), item.schema_version, item.content_digest)
+                                  for item in items)) if for_writes else []
+        groups, group, size = [], [], 0
+        for identity in identities:
+            if group and size + expected[identity] > STATE_READ_BYTES:
+                groups.append(group)
+                group, size = [], 0
+            group.append(identity)
+            size += expected[identity]
+        groups += [group] if group else []
+        found, revision_ids = {}, {}
+        for group in groups:  # One bounded batch per group, all under the same lock.
+            members = set(group)
+            group_keys = [key for key in keys if key[0] in members]
+            rows = self._batch([(query, (owner_id, *identity)) for identity in group for query in queries]
+                               + [(_REVISION_ID_SQL, (owner_id, owner_id, *identity, schema_version, content_digest))
+                                  for identity, schema_version, content_digest in group_keys])
+            for index, identity in enumerate(group):
+                found[identity] = rows[index * len(queries):(index + 1) * len(queries)]
+            revision_ids.update({key: hit[0]["id"] for key, hit in zip(group_keys, rows[len(group) * len(queries):])
+                                 if hit})
+        current, observations, item_ids = {}, {}, {}
+        for identity in identities:
+            revision, observation, *item_id = found[identity]
+            if revision:
+                current[(identity[0], revision[0]["external_id"])] = json.loads(revision[0]["content_json"])
+            if observation:
+                row = observation[0]
+                observations[identity] = CurrentObservation(
                     row["id"], row["run_id"], row["ordinal"],
                     NormalizedItemV1.from_dict(json.loads(row["normalized_json"])))
-        return result
+            if item_id and item_id[0]:
+                item_ids[identity] = item_id[0][0]["id"]
+        for identity, observation in observations.items():
+            current[identity] = observation.item.content
+        return current, observations, item_ids, revision_ids
 
     def _backfill_current_observations(self):
         """Select existing compatible snapshots; never rewrite legacy provenance."""
@@ -213,21 +315,22 @@ class Repository:
             previous = selected.get(key)
             if prefer_observation(previous[1] if previous else None, item):
                 selected[key] = (row, item)
-        for (owner_id, item_id), (row, _item) in selected.items():
-            self.connection.execute("INSERT INTO current_item_observations VALUES (?,?,?,?)",
-                                    (owner_id, item_id, row["current_revision_id"], row["id"]))
+        self._batch([("INSERT INTO current_item_observations VALUES (?,?,?,?)",
+                      (owner_id, item_id, row["current_revision_id"], row["id"]))
+                     for (owner_id, item_id), (row, _item) in selected.items()])
 
     def preview(self, envelope, *, owner_id="local"):
         context_value(owner_id)
         self.verify()
-        observations = {key: value.item for key, value in self.current_observations(envelope, owner_id).items()}
-        return plan(envelope, self.current(envelope, owner_id), observations)[0]
+        current, observations, _item_ids, _revision_ids = self._state(envelope, owner_id)
+        return plan(envelope, current, {key: value.item for key, value in observations.items()})[0]
 
     def _after_stage(self):
         """Failure-injection boundary: sealed input is durable, no items are visible."""
 
     def _after_record(self):
-        """Failure-injection boundary inside the all-or-nothing finalize transaction."""
+        """Failure-injection boundary inside the all-or-nothing finalize transaction,
+        after all of its writes (including completion) have run and before COMMIT."""
 
     def _capture(self, owner_id, run_id, envelope=None, *, require_seal=True):
         """Refuse incomplete/inconsistent captures; never repair or re-normalize them.
@@ -235,12 +338,28 @@ class Repository:
         Recovery and completed replay compare source observations with the supplied
         same-version input. Legacy migration validates structure, not authenticity.
         Call only under the migration/staging/finalization write transaction.
+        Run, seal and the first window of records are read in one batch; every
+        stored record is still read and checked, in ordinal order.
         """
-        run = self.connection.execute("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id)).fetchone()
-        if run is None:
+        windows = _capture_windows(envelope) if envelope is not None else None
+        reads = [("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id))]
+        if require_seal:
+            reads.append(("SELECT record_count FROM import_capture_seals WHERE owner_id=? AND run_id=?",
+                          (owner_id, run_id)))
+        first = windows[0][1] if windows else CAPTURE_PAGE
+        found = self._batch(reads + [(_CAPTURE_PAGE_SQL, (owner_id, run_id, first, 0))])
+        if not found[0]:
             raise SafeError("staged_capture_missing")
-        rows = self.connection.execute("SELECT * FROM import_records WHERE owner_id=? AND run_id=? ORDER BY ordinal",
-                                       (owner_id, run_id)).fetchall()
+        run, page = found[0][0], found[-1]
+        seal = found[1][0] if require_seal and found[1] else None
+        rows = list(page)
+        if windows:
+            for offset, limit in windows[1:]:
+                rows += self._batch([(_CAPTURE_PAGE_SQL, (owner_id, run_id, limit, offset))])[0]
+        else:
+            while len(page) == CAPTURE_PAGE:
+                page = self._batch([(_CAPTURE_PAGE_SQL, (owner_id, run_id, CAPTURE_PAGE, len(rows)))])[0]
+                rows += page
         try:
             metadata = json.loads(run["envelope_json"], parse_float=Decimal)
             count = metadata.get("count")
@@ -249,8 +368,6 @@ class Repository:
             if any(row["ordinal"] != i for i, row in enumerate(rows)):
                 raise SafeError("staged_capture_mismatch")
             if require_seal:
-                seal = self.connection.execute("SELECT record_count FROM import_capture_seals WHERE owner_id=? AND run_id=?",
-                                               (owner_id, run_id)).fetchone()
                 if seal is None or seal["record_count"] != count:
                     raise SafeError("staged_capture_mismatch")
             if envelope is not None:
@@ -292,17 +409,20 @@ class Repository:
             collection_row = self.connection.execute(
                 "SELECT id FROM collections WHERE owner_id=? AND namespace='x' AND collection_key=?",
                 (owner_id, collection)).fetchone()
+            writes = []
             if collection_row:
                 collection_id = collection_row[0]
             else:
                 collection_id = uuid4().hex
-                self.connection.execute("INSERT INTO collections VALUES (?, ?, 'x', ?, NULL, ?, ?)",
-                                        (collection_id, owner_id, collection, collection, now()))
+                writes.append(("INSERT INTO collections VALUES (?, ?, 'x', ?, NULL, ?, ?)",
+                               (collection_id, owner_id, collection, collection, now())))
             replay_key = (owner_id, collection_id, envelope.adapter, envelope.adapter_version,
                           envelope.normalizer_version, envelope.file_digest)
+            # A collection created just now cannot have a run yet.
             run = self.connection.execute(
                 "SELECT * FROM import_runs WHERE owner_id=? AND collection_id=? AND adapter=? "
-                "AND adapter_version=? AND normalizer_version=? AND file_digest=?", replay_key).fetchone()
+                "AND adapter_version=? AND normalizer_version=? AND file_digest=?",
+                replay_key).fetchone() if collection_row else None
             if run and run["status"] == "completed":
                 self._capture(owner_id, run["id"], envelope)
                 result = ImportSummary(**json.loads(run["summary_json"]))
@@ -312,25 +432,23 @@ class Repository:
                 run_id = run["id"]
             else:
                 run_id = uuid4().hex
-                self.connection.execute(
+                writes.append((
                     "INSERT INTO import_runs (id,owner_id,collection_id,adapter,adapter_version,"
                     "normalizer_version,file_digest,envelope_json,status,created_at) "
                     "VALUES (?,?,?,?,?,?,?,?,'staged',?)",
-                    (run_id, *replay_key, canonical(envelope.metadata), now()))
-                for record in envelope.records:
-                    self.connection.execute(
-                        "INSERT INTO import_records (id,owner_id,run_id,ordinal,raw_json,normalized_json,outcome,issues_json) "
-                        "VALUES (?,?,?,?,?,?,?,?)",
-                        (uuid4().hex, owner_id, run_id, record.ordinal, canonical(record.raw),
-                         canonical(record.item.to_dict()) if record.item else None,
-                         "quarantined" if record.item is None else "partial" if record.issues else "accepted",
-                         canonical(record.issues)))
+                    (run_id, *replay_key, canonical(envelope.metadata), now())))
+                writes += [(
+                    "INSERT INTO import_records (id,owner_id,run_id,ordinal,raw_json,normalized_json,outcome,issues_json) "
+                    "VALUES (?,?,?,?,?,?,?,?)",
+                    (uuid4().hex, owner_id, run_id, record.ordinal, canonical(record.raw),
+                     canonical(record.item.to_dict()) if record.item else None,
+                     "quarantined" if record.item is None else "partial" if record.issues else "accepted",
+                     canonical(record.issues))) for record in envelope.records]
+                self._batch(writes)
+                # The seal is written only after the stored capture is read back and checked.
                 self._seal_capture(owner_id, run_id, envelope)
         self._after_stage()
         with self.transaction():
-            run = self.connection.execute("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id)).fetchone()
-            if run is None:
-                raise SafeError("staged_capture_missing")
             run, rows = self._capture(owner_id, run_id, envelope)
             if run["status"] == "completed":
                 result = ImportSummary(**json.loads(run["summary_json"]))
@@ -341,54 +459,63 @@ class Repository:
                 tuple(json.loads(r["issues_json"]))) for r in rows)
             staged = ImportEnvelope(json.loads(run["envelope_json"], parse_float=Decimal), records, run["file_digest"],
                                     envelope.exported_at, run["adapter"], run["adapter_version"], run["normalizer_version"])
-            observations = {key: value.item for key, value in self.current_observations(staged, owner_id).items()}
-            summary, plans = plan(staged, self.current(staged, owner_id), observations)
-            self.connection.execute("UPDATE import_runs SET status='committing' WHERE owner_id=? AND id=?", (owner_id, run_id))
+            # Read every lookup up front under the write lock, then send all
+            # writes in their original order: one atomic finalization.
+            current, observations, item_ids, revision_ids = self._state(staged, owner_id, for_writes=True)
+            summary, plans = plan(staged, current, {key: value.item for key, value in observations.items()})
+            record_ids = {row["ordinal"]: row["id"] for row in rows}
+            writes = [("UPDATE import_runs SET status='committing' WHERE owner_id=? AND id=?", (owner_id, run_id))]
             for action in plans:
-                self._write_record(owner_id, collection_id, run_id, action)
-                self._after_record()
+                writes += self._record_writes(owner_id, collection_id, run_id, action, item_ids, revision_ids, record_ids)
             summary.status = "completed"
-            self.connection.execute("UPDATE import_runs SET status='completed', summary_json=?, completed_at=? WHERE owner_id=? AND id=?",
-                                    (canonical(summary.to_dict()), now(), owner_id, run_id))
+            writes.append(("UPDATE import_runs SET status='completed', summary_json=?, completed_at=? WHERE owner_id=? AND id=?",
+                           (canonical(summary.to_dict()), now(), owner_id, run_id)))
+            self._batch(writes)
+            self._after_record()
             return summary
 
-    def _write_record(self, owner_id, collection_id, run_id, action):
+    def _record_writes(self, owner_id, collection_id, run_id, action, item_ids, revision_ids, record_ids):
+        """One record's finalization statements, in order.
+
+        Lookups resolve against the state read before any write, plus the ids
+        this finalization has already assigned, which is what one-by-one
+        SELECTs inside the same transaction returned.
+        """
         item_id = revision_id = None
-        item = action.source.item
+        item, writes = action.source.item, []
         if item is not None:
-            row = self.connection.execute("SELECT id FROM items WHERE owner_id=? AND namespace=? AND external_id=?",
-                                          (owner_id, item.namespace, item.external_id)).fetchone()
-            item_id = row[0] if row else uuid4().hex
-            if row is None:
-                self.connection.execute("INSERT INTO items VALUES (?,?,?,?,NULL,?)",
-                    (item_id, owner_id, item.namespace, item.external_id, now()))
-            row = self.connection.execute("SELECT id FROM item_revisions WHERE owner_id=? AND item_id=? AND schema_version=? AND content_digest=?",
-                (owner_id, item_id, item.schema_version, item.content_digest)).fetchone()
-            revision_id = row[0] if row else uuid4().hex
-            if row is None:
-                self.connection.execute("INSERT INTO item_revisions VALUES (?,?,?,?,?,?,?,?,?)",
+            identity = (item.namespace, item.external_id)
+            item_id = item_ids.get(identity)
+            if item_id is None:
+                item_id = item_ids[identity] = uuid4().hex
+                writes.append(("INSERT INTO items VALUES (?,?,?,?,NULL,?)",
+                               (item_id, owner_id, item.namespace, item.external_id, now())))
+            key = (identity, item.schema_version, item.content_digest)
+            revision_id = revision_ids.get(key)
+            if revision_id is None:
+                revision_id = revision_ids[key] = uuid4().hex
+                writes.append(("INSERT INTO item_revisions VALUES (?,?,?,?,?,?,?,?,?)",
                     (revision_id, owner_id, item_id, item.schema_version, item.content_digest, item.original_text,
-                     canonical(item.content), canonical(item.quality), now()))
+                     canonical(item.content), canonical(item.quality), now())))
             if action.select_revision:
-                self.connection.execute("UPDATE items SET current_revision_id=? WHERE owner_id=? AND id=?",
-                                        (revision_id, owner_id, item_id))
+                writes.append(("UPDATE items SET current_revision_id=? WHERE owner_id=? AND id=?",
+                               (revision_id, owner_id, item_id)))
             stamp = now()
-            self.connection.execute(
+            writes.append((
                 "INSERT INTO collection_items VALUES (?,?,?,?,?,NULL) "
                 "ON CONFLICT(owner_id,collection_id,item_id) DO UPDATE SET last_seen_at=excluded.last_seen_at",
-                (owner_id, collection_id, item_id, stamp, stamp))
-        self.connection.execute("UPDATE import_records SET item_id=?,revision_id=?,outcome=?,effect=?,issues_json=? "
-                                "WHERE owner_id=? AND run_id=? AND ordinal=?",
-            (item_id, revision_id, action.outcome, action.effect, canonical(action.issues),
-             owner_id, run_id, action.source.ordinal))
+                (owner_id, collection_id, item_id, stamp, stamp)))
+        writes.append(("UPDATE import_records SET item_id=?,revision_id=?,outcome=?,effect=?,issues_json=? "
+                       "WHERE owner_id=? AND run_id=? AND ordinal=?",
+                       (item_id, revision_id, action.outcome, action.effect, canonical(action.issues),
+                        owner_id, run_id, action.source.ordinal)))
         if action.select_observation:
-            record_id = self.connection.execute(
-                "SELECT id FROM import_records WHERE owner_id=? AND run_id=? AND ordinal=?",
-                (owner_id, run_id, action.source.ordinal)).fetchone()[0]
-            self.connection.execute(
+            writes.append((
                 "INSERT INTO current_item_observations VALUES (?,?,?,?) "
                 "ON CONFLICT(owner_id,item_id) DO UPDATE SET revision_id=excluded.revision_id, "
-                "import_record_id=excluded.import_record_id", (owner_id, item_id, revision_id, record_id))
+                "import_record_id=excluded.import_record_id",
+                (owner_id, item_id, revision_id, record_ids[action.source.ordinal])))
+        return writes
 
     def cleanup_staging(self, *, owner_id="local", commit=False):
         context_value(owner_id)

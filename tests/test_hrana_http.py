@@ -262,13 +262,12 @@ class HranaTransportTests(LoopbackCase):
         with self.subTest("foreign routing inside a transaction"):
             target = f"https://other-dev.example.invalid:{port}/"
             server = self.server("txn.db", fault=lambda _i, e: {"base_url": target}
-                                 if e["sql"] == ["BEGIN IMMEDIATE"] else None)
+                                 if "BEGIN IMMEDIATE" in e["sql"] else None)
             with self.assertRaisesRegex(SafeError, "^remote_transaction_unknown$"):
                 with self.remote(server) as remote:
                     with remote.transaction():
                         remote.connection.execute("SELECT 1")
-            sent = [sql for r in server.requests for sql in r["sql"]]
-            self.assertEqual(sent[-1], "BEGIN IMMEDIATE")  # No rollback, no close, no retry.
+            self.assertIn("BEGIN IMMEDIATE", server.requests[-1]["sql"])  # No rollback, no close, no retry.
         self.assertEqual(foreign.requests, [])
         self.assertEqual(foreign.tls_failures, 0)
 
@@ -400,6 +399,133 @@ class HranaTransportTests(LoopbackCase):
                         "(SELECT count(*) FROM import_runs), (SELECT count(*) FROM items), "
                         "(SELECT count(*) FROM import_records)").fetchone()
                 self.assertEqual(tuple(counts), (1, 1, 2, 2))
+
+
+class ServerStreamClosureTests(LoopbackCase):
+    """Hrana 3: a null response baton means the server closed the stream.
+
+    Live D1-01 (redacted): the second autocommit reply closed the stream and the
+    session stopped with remote_stream_lost. Closure is followed only outside a
+    transaction; foreign keys are re-established on each transaction's stream.
+    """
+
+    def parent_child(self, server):
+        connection = sqlite3.connect(server.database)
+        try:
+            connection.executescript("CREATE TABLE parent(id INTEGER PRIMARY KEY);"
+                                     "CREATE TABLE child(parent_id INTEGER NOT NULL REFERENCES parent(id));")
+        finally:
+            connection.close()
+
+    def child_rows(self, server):
+        connection = sqlite3.connect(server.database)
+        try:
+            return connection.execute("SELECT count(*) FROM child").fetchone()[0]
+        finally:
+            connection.close()
+
+    def test_closed_idle_streams_are_replaced_and_transactions_still_enforce_foreign_keys(self):
+        server = self.server(idle_close_after=1)  # Every autocommit reply closes its stream.
+        self.parent_child(server)
+        with self.remote(server) as remote:
+            with self.assertRaisesRegex(SafeError, "^remote_operation_failed$"):
+                with remote.transaction():  # On a fresh stream whose connection starts with FKs off.
+                    remote.connection.execute("INSERT INTO child VALUES (7)")
+            with remote.transaction():
+                remote.connection.execute("INSERT INTO parent VALUES (7)")
+                remote.connection.execute("INSERT INTO child VALUES (7)")
+            self.assertEqual(remote.connection.execute("SELECT count(*) FROM child").fetchone()[0], 1)
+            closures = remote.connection.transport_server_closures
+        self.assertEqual(self.child_rows(server), 1)
+        self.assertGreaterEqual(closures, 3)
+        # A new stream starts only with a null baton; each transaction stays on one stream.
+        inside = False
+        for entry in server.requests:
+            if "BEGIN IMMEDIATE" in entry["sql"]:
+                inside = True
+            elif inside:
+                self.assertTrue(entry["baton"])
+                inside = entry["sql"] not in (["COMMIT"], ["ROLLBACK"])
+
+    def test_closure_inside_a_transaction_is_terminal_and_nothing_is_resent(self):
+        for name, marker in (("BEGIN reply", "BEGIN IMMEDIATE"), ("statement reply", "INSERT INTO parent VALUES (1)")):
+            with self.subTest(name):
+                server = self.server(f"{name[:5]}.db", fault=lambda _i, e, m=marker: {"baton": None}
+                                     if m in e["sql"] else None)
+                self.parent_child(server)
+                with self.assertRaisesRegex(SafeError, "^remote_transaction_unknown$"):
+                    with self.remote(server) as remote:
+                        with remote.transaction():
+                            remote.connection.execute("INSERT INTO parent VALUES (1)")
+                            remote.connection.execute("INSERT INTO parent VALUES (2)")
+                self.assertIn(marker, server.requests[-1]["sql"])  # No ROLLBACK, COMMIT, retry or close.
+                with server.lock:  # Server-side expiry rolls the abandoned transaction back.
+                    for connection in server.streams.values():
+                        connection.close()
+                    server.streams.clear()
+                connection = sqlite3.connect(server.database)
+                try:
+                    self.assertEqual(connection.execute("SELECT count(*) FROM parent").fetchone()[0], 0)
+                finally:
+                    connection.close()
+        with self.subTest("other transaction control"):  # Opens a transaction the adapter does not track.
+            server = self.server("savepoint.db", fault=lambda _i, e: {"baton": None}
+                                 if e["sql"] == ["/* invented */ SAVEPOINT s"] else None)
+            with self.remote(server) as remote:
+                remote.connection.execute("/* invented */ SAVEPOINT s")
+                with self.assertRaisesRegex(SafeError, "^remote_stream_lost$"):
+                    remote.connection.execute("SELECT 1")
+            self.assertEqual(server.requests[-1]["sql"], ["/* invented */ SAVEPOINT s"])
+
+    def test_transaction_without_foreign_keys_is_rolled_back_before_any_write(self):
+        server = self.server(idle_close_after=1)
+        self.parent_child(server)
+        with self.remote(server) as remote:
+            server.ignore_foreign_keys_on = True  # The next stream cannot enable them.
+            sent = len(server.requests)
+            with self.assertRaisesRegex(SafeError, "^foreign_keys_unavailable$"):
+                with remote.transaction():
+                    remote.connection.execute("INSERT INTO child VALUES (7)")
+            with self.assertRaisesRegex(SafeError, "^foreign_keys_unavailable$"):
+                remote.connection.execute("SELECT 1")  # Terminal.
+        self.assertEqual([entry["sql"][-2:] for entry in server.requests[sent:]],
+                         [["BEGIN IMMEDIATE", "PRAGMA foreign_keys"], ["ROLLBACK"]])
+        self.assertEqual(self.child_rows(server), 0)
+
+    def test_rollback_to_savepoint_keeps_the_transaction_open(self):
+        """D43-R1: ROLLBACK TO is not transaction completion (closure, tracking, final slot)."""
+        def body(remote):
+            with remote.transaction():
+                remote.connection.execute("SAVEPOINT s")
+                remote.connection.execute("INSERT INTO parent VALUES (1)")
+                remote.connection.execute("ROLLBACK TO s")
+                remote.connection.execute("INSERT INTO parent VALUES (9)")
+
+        with self.subTest("closure on the ROLLBACK TO reply"):
+            server = self.server("rollback-to.db", fault=lambda _i, e: {"baton": None}
+                                 if e["sql"] == ["ROLLBACK TO s"] else None)
+            self.parent_child(server)
+            with self.assertRaisesRegex(SafeError, "^remote_transaction_unknown$"):
+                with self.remote(server) as remote:
+                    body(remote)
+            self.assertEqual(server.requests[-1]["sql"], ["ROLLBACK TO s"])  # Nothing on a new stream.
+            with server.lock:  # Server-side expiry rolls the abandoned transaction back.
+                for connection in server.streams.values():
+                    connection.close()
+                server.streams.clear()
+            connection = sqlite3.connect(server.database)
+            try:
+                self.assertEqual(connection.execute("SELECT count(*) FROM parent").fetchone()[0], 0)
+            finally:
+                connection.close()
+        with self.subTest("the last request stays reserved for ROLLBACK"):
+            server = self.server("rollback-to-cap.db")
+            self.parent_child(server)
+            with self.assertRaisesRegex(SafeError, "^remote_request_limit$"):
+                with self.remote(server, CHITRAGUPTA_PHASE1B_MAX_REQUESTS="5") as remote:
+                    body(remote)  # Session check, BEGIN, SAVEPOINT, INSERT: ROLLBACK TO needs a sixth.
+            self.assertEqual(server.requests[-1]["sql"], ["ROLLBACK"])
+            self.assertEqual(len(server.requests), 5)
 
 
 if __name__ == "__main__":
