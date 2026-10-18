@@ -114,7 +114,7 @@ This is the selected planning architecture, not a working integration or permiss
 | 0 — Review and design | Full private export audit and architecture/batch/UI/dev-gate plan | Baseline documented |
 | 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | **PASS:** independent review, private acceptance and owner-executed P1-08 reconciled |
 | 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | Offline **PASS**; live D1-01–D1-06 **PASS** (independent review, D-47) |
-| 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage | Draft only; E1–E7 and explicit approval required; mock UI development later needs no live DB |
+| 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage | **Plan approved** ([D-48](docs/phase2-plan.md)); not started. M0 (Git rule 7, exact pin/install approval) opens coding; local-only, no live DB |
 | 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
 | 4 — Operational readiness | Authenticated routing, backup/restore, erasure, safe startup | Not approved; personal access and deployment separately gated |
 | Later | Official X API, feeds, user-initiated deep research, cross-library answers, digests | Outside MVP1 |
@@ -132,8 +132,8 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
-**Phase 1A local closure and Phase 1B offline readiness PASS.** Recorded project tests: 133 run / 132 passed / one accepted skip; owner installed-wheel tests: 133 run / 131 passed / two expected skips. Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation. Accepted platform risks remain explicit. No live Turso compatibility, Phase 2, publication or deployment is approved.
+**Phase 1A PASS; Phase 1B PASS (offline and live D1-01–D1-06, D-47).** Recorded project tests: 133 run / 132 passed / one accepted skip; owner installed-wheel tests: 133 run / 131 passed / two expected skips. Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation. Accepted platform risks remain explicit. The **Phase 2 plan is approved (D-48)** and starts at M0. Further live access, private P2-02 acceptance, Phase 3, publication and deployment are not approved.
 
-## Working with Codex
+## Working with Codex and Claude Code
 
-Read this README and [`AGENTS.md`](AGENTS.md) before making changes. Start by inspecting the repository and proposing a small, testable implementation plan. Implement only the approved phase, use mock data by default, run available tests, and keep changes reviewable. Do not create infrastructure or use real credentials without explicit authorization.
+Read this README and [`AGENTS.md`](AGENTS.md) before making changes. Both tools follow its "Shared agent workflow". Resume from Git state and the tracked handover in [decisions and progress](docs/decisions-and-progress.md), then continue the approved milestone instead of re-planning. Implement only the approved phase, use invented data by default, run available tests, and keep changes reviewable. Do not create infrastructure or use real credentials without explicit authorization.

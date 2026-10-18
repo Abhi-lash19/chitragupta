@@ -1,30 +1,45 @@
-# Phase 2 implementation plan (draft): private responsive library
+# Phase 2 implementation plan: private responsive library
 
-Status: **DRAFT for owner approval. Not approved. Planning only.** Updated 2026-10-18 from the reviewed tree on
-`phase1b/libsql-compatibility`. Nothing in this document authorizes
-implementation, dependency installation, live database access, or publication. Authoritative sources:
-`AGENTS.md`, `README.md`, `docs/mvp1-foundation.md` (Phase 2 section), `docs/data-and-ingestion.md`,
-`docs/decisions-and-progress.md` (D-07 and remaining questions), `docs/phase1a.md`, `docs/phase1b-readiness.md`.
-Where this plan proposes something those documents do not state, it is labelled **Proposal** or **Assumption**.
+Status: **APPROVED by the owner on 2026-10-18 (D-48).** This revision records the approval, the reconciled entry
+criteria, the UI quality bar and the shared Codex/Claude Code workflow. It is documentation only: no Phase 2 code,
+dependency, fixture or branch exists yet. Approval covers milestones M1–M6 in the order and with the checkpoints of
+section 14 once M0 closes. It does **not** authorize installing packages or downloading browsers before the exact M0
+pin approval, O8 private acceptance, O9 remote validation, any live database access, Phase 3, publication or
+deployment. Authoritative sources: `AGENTS.md`, `README.md`, `docs/mvp1-foundation.md` (Phase 2 section),
+`docs/data-and-ingestion.md`, `docs/decisions-and-progress.md` (D-07, D-35, D-48, D-49), `docs/phase1a.md`,
+`docs/phase1b-readiness.md`.
+
+Labels: **Approved** marks a decision recorded in D-48. Other in-scope details still labelled **Proposal** are part of
+the approved default design, for example the section 4 layout, the `/data` route, no `NEXT_PUBLIC_*` variables and the
+local `VACUUM`/WAL checkpoint after erasure. Agents follow them without asking again; changing one is a plan amendment
+that the owner approves. An **Assumption** must be verified against the pinned version before it is relied on.
 
 ## 1. Entry criteria (all required before Phase 2 coding starts)
 
-| # | Criterion | Source | Current state (as documented) |
+Reconciled on 2026-10-18 against Git state and recorded evidence. No tests were rerun for this reconciliation.
+
+| # | Criterion | Source | State and evidence |
 | --- | --- | --- | --- |
-| E1 | Phase 1A final independent closure records every P1 criterion PASS | mvp1-foundation Checkpoint A; phase1a-closure | **PASS:** final Phase 1A reconciliation records independent repair review, private acceptance and owner-executed P1-08 |
-| E2 | P1-08 resolved for the accepted final tree (isolated Windows wheel build/test) or explicitly dispositioned by owner | phase1a-closure, decisions D-26/D-32 | **PASS:** owner-executed P1-08 on reviewed HEAD `92e4f7ff43ce` / manifest `3cdc371a…`; see Phase 1A closure evidence |
-| E3 | Phase 1B transport plus the accepted repository contract proven offline and independently reviewed | decisions D-24, D-25; phase1b-readiness | **PASS offline:** independent transport/shared-contract review, 24/24 offline checks and Phase 1A closure |
-| E4 | Separately approved live D1-01..D1-05 executed on `chitragupta-dev` with synthetic data, including the disposable FTS5 create/query/update/delete/rebuild probe | mvp1-foundation Phase 1B; phase1b-readiness steps 1-6 | Not executed |
-| E5 | D1-06 independent compatibility review returns PASS (not "change design"/BLOCKED) | mvp1-foundation: "Phase 2 may not proceed on an assumed compatibility pass" | Not started |
-| E6 | Explicit owner approval of Phase 2 scope (this plan or a revision), plus every section 12 decision needed before M1 | AGENTS rule 3; mvp1-foundation "After its own approval" | Not given; D-35/O10 remain proposals |
-| E7 | Git rule 7 satisfied: use an approved clean branch; otherwise owner decides how existing work is preserved | AGENTS rule 7 | Must be checked immediately before Phase 2 work; this draft grants no branch operation |
+| E1 | Phase 1A final independent closure records every P1 criterion PASS | mvp1-foundation Checkpoint A; phase1a-closure | **PASS:** independent D-33/D-34 review, private P1-01/P1-02 acceptance and owner-executed P1-08 ([closure](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18)) |
+| E2 | P1-08 resolved for the accepted final tree (isolated Windows wheel build/test) or explicitly dispositioned by owner | phase1a-closure, decisions D-26/D-32 | **PASS:** owner-executed P1-08 on reviewed HEAD `92e4f7ff43ce` / manifest `3cdc371a…`; installed suite 133/131/two expected skips |
+| E3 | Phase 1B transport plus the accepted repository contract proven offline and independently reviewed | decisions D-24, D-25; phase1b-readiness | **PASS offline:** independent transport/shared-contract review, 24/24 offline checks and Phase 1A closure; D-40 batching independently reviewed (D-42) |
+| E4 | Separately approved live D1-01..D1-05 executed on `chitragupta-dev` with synthetic data, including the disposable FTS5 create/query/update/delete/rebuild probe | mvp1-foundation Phase 1B; phase1b-readiness steps 1-6 | **PASS:** owner-executed synthetic run reached `cleaned` with 165/397 requests and all 11 sessions passed (D-46). The `fts5_probe` session created, queried, updated, deleted, rebuilt and integrity-checked a disposable table, then left 0 objects |
+| E5 | D1-06 independent compatibility review returns PASS (not "change design"/BLOCKED) | mvp1-foundation: "Phase 2 may not proceed on an assumed compatibility pass" | **PASS:** independent D1-06 review ([D-47](phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47)). Code provenance and token scope are owner-attested. D-45 stays a waiver, not an independent pass |
+| E6 | Explicit owner approval of Phase 2 scope (this plan or a revision), plus every section 12 decision needed before M1 | AGENTS rule 3; mvp1-foundation "After its own approval" | **PASS (D-48):** plan, O1–O7, O10 and section 13 approved; D-42 accepted as a bounded limitation. O8/O9 stay separately gated and are not needed before M6 or remote use |
+| E7 | Git rule 7 satisfied: use an approved clean branch; otherwise owner decides how existing work is preserved | AGENTS rule 7 | **OPEN:** `main` was clean at `b9c33c0` (PR #5 merged) before this documentation update. These edits leave tracked files modified, so branch creation waits for the owner to decide how they are preserved (section 14, M0) |
 
-If D1-06 finds FTS5, triggers, deferred FKs or transactions unsupported, Phase 2 search/storage design is blocked
-pending review; do not substitute another search service (data-and-ingestion, Turso gate).
+D1-06 found FTS5, triggers, deferred FKs and transactions usable for the probed shapes. Phase 2 stays local-only, so
+any later difference between local and remote FTS behavior is an O9 matter. Do not substitute another search service
+(data-and-ingestion, Turso gate).
 
-The no-live-database UI workflow in sections 5 and 9 applies only **after** E1–E7. It removes live database
-dependence from the routine frontend development loop; it does not waive the reviewed Phase 1B compatibility entry
-gate or prove API security, persistence, migration or erasure behavior.
+**D-42 disposition (Approved, bounded):** the owner accepts that a remote re-import whose incoming items are much
+smaller than the stored state fails closed and never finalizes on the Hrana path. It writes nothing partial, and no
+Phase 2 path uses the remote adapter. Revisit before any remote real-data import, O9 or Phase 4. The D-47 not-live-tested
+paths stay open and are not accepted by this.
+
+The no-live-database UI workflow in sections 5 and 9 applies only **after** M0. It removes live database
+dependence from the routine frontend development loop; it does not prove API security, persistence, migration or
+erasure behavior.
 
 ## 2. Scope and non-scope
 
@@ -80,18 +95,19 @@ src/chitragupta/
   migrations/0002_library_search.sql   # new; 0001/0001a/0001b untouched
 web/                  # Next.js App Router app; own package.json + lockfile; never imports Python/DB
   src/app/, src/components/, src/lib/api/{client.ts, http-client.ts, mock-client.ts, schema.gen.ts}
-  src/mocks/{fixtures.ts, scenarios.ts}  # deterministic invented records/responses only
+  src/mocks/{synthetic620.gen.json, scenarios.ts}  # generated invented dataset (section 9.2) + typed responses
   openapi.json        # committed snapshot exported from create_app()
 tests/                # unittest: test_library.py, test_search.py, test_migration_0002.py, test_api_*.py
-web/tests/            # browser flows (tool needs approval, section 9)
+  synthetic620.py     # stdlib seeded generator: XUtil export + mock dataset; drift-checked
+web/tests/            # Playwright flows, axe checks and screenshot baselines (section 9.1; pinned at M0)
 ```
 
 Python API dependencies become a new optional extra (e.g. `api`) with a hash-locked lockfile; core ingestion stays
 dependency-free. `.gitignore` already covers `node_modules/`, `.next/`, `coverage/`.
 
-### Contract-first typed mock boundary (Proposal; not implementation approval)
+### Contract-first typed mock boundary (Approved: O10)
 
-After E1–E7 and dependency/tool approval, Phase 2 begins with request/response/error models and route declarations
+After M0 (E7 plus exact dependency/tool pins), Phase 2 begins with request/response/error models and route declarations
 that can export OpenAPI without opening a database, migrating, binding a socket or reading credentials. FastAPI
 remains the authoritative HTTP contract. The OpenAPI snapshot generates `schema.gen.ts`; generation drift is a
 failure. Components depend on one narrow typed `ApiClient` interface:
@@ -103,7 +119,7 @@ failure. Components depend on one narrow typed `ApiClient` interface:
   IndexedDB, a service worker, telemetry or real file content. Production builds refuse mock mode; build-output
   scans prove fixture sentinels and mock selectors are absent from the production client bundle.
 
-The invented scenario catalog covers: empty library; ordinary paginated results; metadata-only items; long Unicode,
+The invented scenario catalog is built on the `synthetic-620` dataset (section 9.2) and covers: empty library; ordinary paginated results; metadata-only items; long Unicode,
 bidi and instruction-like text; unsafe URL/markup strings rendered inert; conflicts and revision comparison; removed
 items; search/no-results; import preview with accepted/partial/quarantined positions; staged/committing/completed
 polling; annotation version conflict; erasure preview; and fixed 401/403/409/412/413/422/429/503 responses. IDs,
@@ -127,8 +143,11 @@ support. Empty DB and populated `0001` upgrade preserve provenance and notes." P
    flags preserve the documented "cleared intent/empty topics" vs "no override" distinction for Phase 3.
 2. **`items_fts`** FTS5 table: UNINDEXED `owner_id`, `item_id`, `revision_id`; indexed `body` (current revision
    `original_text`), `author_label`, `user_title`, `topics` (effective topics = user override only in Phase 2).
-   Tokenizer **Proposal:** `unicode61 remove_diacritics 2`, and only if the Phase 1B probe used the same tokenizer
-   (the readiness doc does not name one). Generated card prose and private notes are not indexed.
+   Tokenizer (**reconciled**): the live probe created `fts5(body)`, which uses FTS5's default `unicode61` tokenizer
+   and default diacritic folding. `0002` uses that same default, so local and probed behavior match. `remove_diacritics 2`
+   would need an O9 re-check before any remote use. The probe did not cover UNINDEXED columns, several indexed
+   columns or `bm25()`; local M3 tests cover them, and remote coverage is O9. Generated card prose and private notes
+   are not indexed.
 3. **Proposal (not named in docs): `library_entries`** derived projection, PK `(owner_id, item_id)`, composite FK to
    `items`, `revision_id`, `fts_rowid UNIQUE`, `published_at` (nullable text), `body_state`, `conflict_count`.
    Reason: FTS tables cannot carry FKs/uniqueness, and keyset ordering by publication time and filtering by
@@ -259,7 +278,67 @@ secrets (Proposal: no `NEXT_PUBLIC_*` variables at all). React built-in state on
 (server already filters), `rel="noopener noreferrer nofollow"`, `referrerPolicy="no-referrer"`, visible HTTP
 transport indicator, wrapped long URLs. No `dangerouslySetInnerHTML`. No third-party avatars/media/fonts; local
 assets only. Mock-mode components use the injected typed client and issue no fetch. Routing: Next.js serves the shell
-and rewrites `/api/*` to FastAPI on loopback (exact build routing is decision O3).
+and rewrites `/api/*` to FastAPI on loopback (O3 approved the rewrite default).
+
+### 9.1 UI quality bar and measurable visual acceptance (Approved)
+
+The quality target is a calm, premium personal tool: clear hierarchy, generous but purposeful spacing, one restrained
+accent, consistent components and designed states, with nothing that looks like default browser styling. This section
+makes that target testable. It adds no route, feature, theme or dependency; it only defines how P2-04 and the UI part of
+P2-01 are judged.
+
+Test matrix: every route in section 9 × each required state (loading, incremental loading, empty, no-results,
+populated, recoverable error, permission error, unavailable service, plus route-specific states such as import
+preview, conflict selection and erasure confirmation) × five viewports **360×800, 390×844, 768×1024, 1024×768,
+1440×900**. A sixth **320×640** viewport is used only for the reflow check in V2.
+
+| ID | Criterion | Measure | Pass threshold |
+| --- | --- | --- | --- |
+| V1 | Matrix coverage | Playwright enumerates the matrix from one declared list | Every cell rendered, asserted and screenshotted; none skipped |
+| V2 | No horizontal overflow or clipping | `scrollWidth <= innerWidth` on the document and every element box inside the viewport; checked at 320 px for WCAG 1.4.10 reflow | 0 violations |
+| V3 | Automated accessibility | axe-core with WCAG 2.0/2.1/2.2 A and AA rules on every matrix cell | 0 violations; any exception needs a recorded owner waiver |
+| V4 | Target size | Bounding box of every interactive element (inline links in running text excepted per WCAG 2.5.8) | ≥ 44×44 CSS px, ≥ 8 px apart |
+| V5 | Contrast | Unit test over every token foreground/background pair actually used, plus axe | Text ≥ 4.5:1 (large text ≥ 3:1); UI components and focus indicator ≥ 3:1 |
+| V6 | Keyboard and focus | Tab through each route; scripted keyboard-only P2-01 flow at 390 and 1440 px | Visible focus (≥ 2 px, not obscured) on 100% of tab stops; order follows visual order; sheets/dialogs hold focus, close on Escape and return focus |
+| V7 | Typography | Computed styles on body text, headings and long-text containers | Body ≥ 16 px at all widths; body line-height 1.4–1.7; long text measure 60–75 `ch` on desktop; ≤ 6 font sizes and ≤ 3 weights, all from tokens |
+| V8 | Token discipline | Static scan of `web/src` | 0 raw hex/rgb/hsl colors or arbitrary Tailwind values outside the token file; spacing tokens on a 4 px grid; one accent hue plus status colors; ≤ 3 elevation levels |
+| V9 | Layout stability | Chromium `layout-shift` entries during initial load and "Load more" on Library and Detail | Cumulative layout shift ≤ 0.05 |
+| V10 | Motion | Run once with `prefers-reduced-motion: reduce` and once without | Reduced: every computed animation/transition duration is 0. Default: transitions ≤ 200 ms and only on opacity/transform |
+| V11 | Content resilience | Fixture stress records (section 9.2) at every viewport | 10,000+ character multiline bodies, 2,000-character unbroken URLs/tokens, RTL and mixed bidi, emoji/astral and combining characters wrap without overlap; metadata-only items show the designed placeholder; null metrics show "unknown", never 0 |
+| V12 | Visual regression | Playwright `toHaveScreenshot` per matrix cell; animations off, caret hidden, locale `en-US`, timezone `UTC`, frozen clock, local/system fonts only | Diff ≤ 0.2% of pixels at Playwright's default per-pixel threshold, against baselines from one pinned Chromium on Windows |
+| V13 | Runtime hygiene | Console, CSP, network and storage listeners during every browser test | 0 console errors or warnings, 0 CSP violations, 0 requests leaving the page origin (mock mode: 0 requests to `/api`), 0 browser-storage writes |
+| V14 | Performance (recorded budgets) | Local measurements, reported each milestone | List/search API p95 < 300 ms on the 620-item local database (M5 gate); first-load JS budget fixed with the O3 pins at M0 and gated at M5 |
+| V15 | Premium visual review (owner judgment) | Owner reviews the M2 screenshot gallery (all routes and states at 390, 768 and 1440 px) against this rubric: one clear primary action per view, consistent grid alignment, appropriate density per breakpoint, consistent component states, polished empty/error/loading states, no default-styled controls | Owner accepts, or lists specific changes; only those listed items are reworked. Required before M5 closes; does not pause M3/M4 |
+
+Screenshot baselines contain only `synthetic-620` content. Baselines change only through an explicit update command;
+each milestone report lists updated baselines and why. Rendering differences on other platforms are not failures.
+Mock-mode V1–V13 evidence is UI evidence only and never counts as P2-02 or P2-05 backend evidence.
+
+### 9.2 Realistic invented 620-record fixture (`synthetic-620`, Approved)
+
+Realistic UI and integration testing uses one deterministic invented dataset. It never reads, copies or derives
+values from the private export.
+
+- **Single source:** one stdlib-only Python generator with a fixed seed, no network and no file input. It writes
+  (a) an XUtil-format export that the unchanged `read_export` validator accepts, for M3/M5 import and integrated
+  browser flows into disposable SQLite, and (b) the typed mock dataset that the M1/M2 mock client loads. Regenerating
+  with the same seed must give byte-identical output; any drift is a test failure, as with `schema.gen.ts`.
+- **Shape, not content:** it reproduces only the aggregate shapes already published in
+  [export-review.md](export-review.md). That means 620 records: 618 text-bearing plus 2 metadata-only, the five key
+  profiles at their documented counts, nullable metrics, possible truncation, multiline and non-ASCII text, one
+  HTML-like body, one duplicate body under distinct IDs, array lengths up to the documented maxima, media without
+  types, HTTP and HTTPS links, inline URLs without structured links, a realistic body-length spread and 19-digit
+  string IDs.
+- **Invented values:** handles use the existing `synth_` convention; post URLs use the format the validator
+  requires; every other link and media URL uses reserved domains only (`example.com/org/net`, `.test`, `.invalid`).
+  Text comes from a neutral generated vocabulary on plausible technical topics, with no real people, products or posts.
+  It includes stress records for V11 and the adversarial cases in section 10: markup, `javascript:` URLs, bidi
+  controls and instruction-like text.
+- **Variety for UI review:** dates span several years plus unknown dates; there is a mix of intents, workflow states,
+  conflicts with 2–3 revisions, removed items, and a second owner for isolation tests. Search terms with known expected
+  results are defined alongside the data for P2-02's synthetic part.
+- **Leak control:** the dataset carries a sentinel token that the production build-output scan must not find
+  (P2-05/P2-06). It is never written to browser storage, logs or telemetry.
 
 ## 10. Security controls
 
@@ -285,51 +364,59 @@ and rewrites `/api/*` to FastAPI on loopback (exact build routing is decision O3
 | Migration | `unittest`, temp SQLite | Fresh `0001→0002`; populated upgrade with metadata-only, conflict, removed, two-owner rows; injected backfill failure rollback; checksum/ledger preserved; `0001*` blobs unchanged (P2-03) |
 | Domain/search | `unittest` | Annotation tri-state, version conflicts, revision selection + observation reselection, FTS sync on finalize/annotation/selection/removal/erasure, rebuild == incremental, grammar fuzz of operator strings, stale/cross-owner exclusion (P2-02 synthetic part, P2-03) |
 | API | `unittest` + FastAPI `TestClient` (needs `httpx`; **approval**) under the socket sentinel (Assumption: in-process transport opens no socket) | Every route: auth, CSRF, Host/Origin, owner isolation, bounds, fixed error bodies, cache headers, log redaction (P2-05) |
-| Contract/mock | Database-free Python exporter writes `openapi.json`; approved TS generator (e.g. `openapi-typescript`, **approval**) regenerates `schema.gen.ts`; drift = byte difference. Type-check every mock scenario/client method against generated success/error types; mock-mode fetch/socket sentinel must observe zero calls. | P2-06; UI development requires no DB |
-| Frontend static | `tsc --noEmit` (strict), `next build`; linter optional (**approval**) with no-danger rule | P2-06; build-output scan for synthetic sentinels and env names (P2-05) |
-| Mock browser | Playwright or equivalent + axe (**approval**, includes browser binary availability/download decision) with the in-memory client and invented scenarios | Responsive/state coverage at 360/390/768/1024/1440: no horizontal overflow, 44 px targets, keyboard/focus order, AA contrast, reduced motion, inert hostile text/URLs and deterministic screenshots. Does not count as P2-05 backend security evidence. |
-| Integrated browser | Same approved runner against loopback Next/FastAPI and disposable local SQLite | P2-01 flow; P2-04 responsive checks; P2-05 session/CSRF/Host/Origin/cache/link and upload-hop checks. No live DB. |
+| Fixture | `unittest` over the `synthetic-620` generator | Same seed gives byte-identical output; `read_export` accepts it; aggregate shape matches section 9.2; reserved domains only; sentinel present |
+| Contract/mock | Database-free Python exporter writes `openapi.json`; the O4-pinned TS generator (`openapi-typescript` unless M0 pins another) regenerates `schema.gen.ts`; drift = byte difference. Type-check every mock scenario/client method against generated success/error types; mock-mode fetch/socket sentinel must observe zero calls. | P2-06; UI development requires no DB |
+| Frontend static | `tsc --noEmit` (strict), `next build`; optional O4-pinned linter with a no-danger rule; V8 token scan | P2-06; build-output scan for synthetic sentinels and env names (P2-05) |
+| Mock browser | Playwright with `@axe-core/playwright` and one pinned Chromium (O4; exact pins and browser download approved at M0), using the in-memory client and `synthetic-620` | Full section 9.1 matrix: V1–V13 assertions and screenshot baselines; interaction flows for search, filters and the mobile filter sheet, load-more to the 200-item cap, detail expand/collapse, triage/note save and 412 conflict, revision selection and 409, removal/restore, import preview/commit/polling stop, and erasure confirm/cancel focus. Does not count as P2-05 backend security evidence. |
+| Integrated browser | Same pinned Playwright against loopback Next/FastAPI and disposable local SQLite loaded by importing the `synthetic-620` export | P2-01 end to end (upload→preview→commit→search→detail→triage), including a keyboard-only run; V2–V6, V9, V11 and V13 re-run on the integrated app; V14 measured; P2-05 session/CSRF/Host/Origin/cache/link and upload-hop checks. No live DB. |
 | Private acceptance | Separate owner approval; aggregate-only, outbound denied, disposable local DB | P2-02: 618 text-bearing items indexable, 2 placeholders visible by metadata |
 
 Full offline Python suite (`C:\task\chitragupta\.venv\Scripts\python.exe -B -m unittest discover -q`, with
 `PYTHONPATH=src`) must remain green; record run/pass/fail/skip/error counts each milestone.
 
-## 12. Open decisions requiring owner approval
+## 12. Owner decisions (recorded 2026-10-18, D-48)
 
-| ID | Decision | Default / proposal | Needed before |
+| ID | Decision | Status and recorded choice | Needed before |
 | --- | --- | --- | --- |
-| O1 | Loopback session bootstrap (no auth vendor is approved; docs keep the maintained auth solution open until non-loopback use) | Proposal: one-time random launch token shown in the server terminal, exchanged at `POST /session`; alternative: implicit loopback session (weaker on shared machines) | Before M4 |
-| O2 | Python API stack and pins | FastAPI + Starlette + Pydantic + uvicorn (+ httpx for tests); exact versions with full hash-locked transitive closure in a new lockfile, installed only into `.venv` with `--require-hashes --no-deps` | Before M1 |
-| O3 | Node/Next.js/TypeScript/Tailwind versions, package manager, build routing | Procedure: Node = current Active LTS supported by chosen Next major; Next = latest stable minor released ≥ 4 weeks earlier with no open advisory; TS/Tailwind within Next's supported range; `save-exact`, single committed lockfile, `npm ci` only, `engines` pinned, install scripts reviewed; routing = Next rewrite (docs default) vs static export served by FastAPI | Before contract/UI scaffold |
-| O4 | Test/type tools: TS generator, browser runner/binary, axe, linter | Approve individually with exact pins and any required download/cache procedure | Before generation or browser testing |
-| O5 | Erasure granularity | Owner-wide library erasure now; item-level erasure needs the "separately reviewed erasure design" (conflicts with `0001b` seal guards) | Before M2 mock UX and M3 schema |
-| O6 | User revision choice vs later automatic promotion | Proposal: a user-selected revision pins selection; later additive observations are retained but flagged, never auto-promoted. Requires change to Phase 1A planning code | Before M2 mock UX and M3 schema |
-| O7 | Topic vocabulary / manual-override UX | Docs default: five intents plus unset, small editable topics | Before M2 mock UX and M3 schema |
-| O8 | Private local acceptance for P2-02 | Separate approval like P1-01/P1-02 | M6 |
-| O9 | `0002`/FTS validation on `chitragupta-dev` | Separate access approval after local pass | Before any remote use |
-| O10 | Contract-first typed mock workflow (D-35) | Proposal: database-free OpenAPI export; generated types are authoritative; in-memory mock client only; production build refuses mock mode and contains no fixture sentinels | Before Phase 2 M1 |
+| O1 | Loopback session bootstrap (no auth vendor is approved; docs keep the maintained auth solution open until non-loopback use) | **Approved:** one-time random launch token shown in the server terminal, exchanged at `POST /session`. No implicit loopback session | M4 |
+| O2 | Python API stack and pins | **Approved stack and procedure:** FastAPI + Starlette + Pydantic + uvicorn (+ httpx for tests); exact versions with full hash-locked transitive closure in a new lockfile, installed only into `.venv` with `--require-hashes --no-deps`. **Open at M0:** the exact version/hash list and the install itself (AGENTS rule 9) | M1 |
+| O3 | Node/Next.js/TypeScript/Tailwind versions, package manager, build routing | **Approved procedure:** Node = current Active LTS supported by the chosen Next major; Next = latest stable minor released ≥ 4 weeks earlier with no open advisory; TS/Tailwind within Next's supported range; `save-exact`, one committed lockfile, `npm ci` only, `engines` pinned, install scripts reviewed; routing = Next rewrite (docs default). **Open at M0:** exact versions, first-load JS budget, Node availability check and install approval | M1 contract/UI scaffold |
+| O4 | Test/type tools: TS generator, browser runner/binary, axe, linter | **Approved selection rule and tools:** `openapi-typescript`, Playwright, `@axe-core/playwright`, one Chromium build; optional linter. **Open at M0:** each exact pin and the browser binary download/cache procedure | Generation or browser testing |
+| O5 | Erasure granularity | **Approved:** owner-wide library erasure only. Item-level erasure needs a separately reviewed erasure design | M2 mock UX, M3 schema |
+| O6 | User revision choice vs later automatic promotion | **Approved:** a user-selected revision pins selection; later additive observations are retained and flagged, never auto-promoted. Includes the required change to Phase 1A planning code, with the full Phase 1A suite kept green | M2 mock UX, M3 schema |
+| O7 | Topic vocabulary / manual-override UX | **Approved:** five intents plus unset; small editable topics (≤ 10 × ≤ 40 chars) | M2 mock UX, M3 schema |
+| O8 | Private local acceptance for P2-02 | **Separately gated, not approved:** needs its own owner approval like P1-01/P1-02 | M6 |
+| O9 | `0002`/FTS validation on `chitragupta-dev` | **Separately gated, not approved:** separate access approval after the local pass | Any remote use |
+| O10 | Contract-first typed mock workflow (D-35) | **Approved:** database-free OpenAPI export; generated types are authoritative; in-memory mock client only; production build refuses mock mode and contains no fixture sentinels | M1 |
 
-## 13. Proposed additions requiring owner approval (not in the docs)
+## 13. Additions beyond the foundation docs (Approved, D-48)
 
-`library_entries` and `revision_selections` tables; annotation `version`; `migrate`/`reindex` CLI subcommands;
-bytes-based ingestion entry; raw-body upload contract; in-memory session store; numeric rate limits; rendered-list
-cap and polling bounds; database-free OpenAPI export and typed mock client; professional 360–1440 px responsive
-shell; performance budgets (none are defined in docs; Proposal: list/search API p95 < 300 ms on a 620-item local
-DB, first-load JS budget agreed after O3); WCAG 2.2 AA; an optional mid-phase independent API/security review.
+All approved as listed: `library_entries` and `revision_selections` tables; annotation `version`;
+`migrate`/`reindex` CLI subcommands; bytes-based ingestion entry; raw-body upload contract; in-memory session store;
+numeric rate limits; rendered-list cap and polling bounds; database-free OpenAPI export and typed mock client;
+professional 360–1440 px responsive shell with the section 9.1 quality bar and the section 9.2 fixture; performance
+budgets (list/search API p95 < 300 ms on a 620-item local DB, first-load JS budget fixed with the O3 pins at M0);
+WCAG 2.2 AA; and the mid-phase independent API/security review at M4.
 
-## 14. Milestones (each ends with focused + full tests, self-review labelled as such, doc/handover update)
+## 14. Milestones and checkpoints
+
+Every milestone ends with focused and then full offline tests, self-review labelled as such, the shared milestone
+report (`AGENTS.md`, "Shared agent workflow"), and an update to the tracked handover. Self-review milestones continue
+directly into the next milestone in the same development session. Work stops only at the boundaries marked **Stop**.
 
 | M | Slice | Acceptance mapping | Checkpoint |
 | --- | --- | --- | --- |
-| M0 | E1–E7 all pass; O1–O7/O10 and exact dependency/tool pins approved; installs use only the approved reproducible procedure | Entry E1-E7 | Owner approval; otherwise no Phase 2 work |
-| M1 | Database-free FastAPI schemas/routes, OpenAPI snapshot, generated TypeScript, `ApiClient`, deterministic mock scenarios and contract-drift/zero-network tests | P2-06 contract foundation | Self-review; no DB required |
-| M2 | Responsive shell and all Library/Search/Detail/Import/Triage/Conflict/Removal/Erasure/Learning-not-enabled states against mocks; 360–1440 px accessibility/browser evidence | P2-04; UI portion of P2-01 | UX self-review; no DB required |
-| M3 | `0002`, `library.py`, `search.py`, user revision pin, finalize hook, bytes parser, CLI migrate/reindex; populated local upgrade/rebuild tests | P2-02 synthetic, P2-03 | Self-review |
-| M4 | FastAPI settings/security/session/errors and all read/mutation/import/erasure routes; OpenAPI remains byte-stable; direct API security tests | P2-01 API path, P2-05, P2-06 | **Independent API/security review** |
-| M5 | Integrate `HttpApiClient` through loopback Next→FastAPI→disposable SQLite; upload-hop bounds, complete browser flow, build/log/privacy/mock-leak scans | P2-01, P2-04, P2-05, P2-06 | Self-review plus M4 finding closure |
-| M6 | Private local P2-02 acceptance only if O8 is separately approved; final docs/status and exact evidence | P2-02, P2-06 | **Independent UX/security/data review** (required; ends Phase 2) |
+| M0 | E7 (owner decides how the planning edits are preserved, then branch from clean local `main`); exact O2/O3/O4 pins with hashes and the first-load JS budget proposed and approved; installs and the browser download run only by the approved procedure | Entry E1–E7 | **Stop:** owner approves the pin list and installs. No Phase 2 code before this |
+| M1 | `synthetic-620` generator; database-free FastAPI schemas/routes, OpenAPI snapshot, generated TypeScript, `ApiClient`, deterministic mock scenarios, contract-drift and zero-network tests | P2-06 contract foundation | Self-review; continue |
+| M2 | Token layer, responsive shell and all Library/Search/Detail/Import/Triage/Conflict/Removal/Erasure/Learning-not-enabled states against mocks; section 9.1 V1–V13 evidence and screenshot gallery | P2-04; UI portion of P2-01 | UX self-review; gallery sent for owner V15 review; continue to M3 without waiting |
+| M3 | `0002`, `library.py`, `search.py`, user revision pin, finalize hook, bytes parser, CLI migrate/reindex; populated local upgrade/rebuild tests | P2-02 synthetic, P2-03 | Self-review; continue |
+| M4 | FastAPI settings/security/session/errors and all read/mutation/import/erasure routes; OpenAPI remains byte-stable; direct API security tests | P2-01 API path, P2-05, P2-06 | **Stop: independent API/security review** (the Phase 2 reviewer session) |
+| M5 | Integrate `HttpApiClient` through loopback Next→FastAPI→disposable SQLite loaded with `synthetic-620`; upload-hop bounds, complete browser flow, V14, build/log/privacy/mock-leak scans; V15 changes, if any | P2-01, P2-04, P2-05, P2-06 | Self-review plus M4 finding closure (re-verified by the same reviewer) and owner V15 acceptance |
+| M6 | Final docs/status and exact evidence; private local P2-02 acceptance only if O8 is separately approved | P2-02, P2-06 | **Stop: O8 approval**, then **independent UX/security/data review** (same reviewer session; ends Phase 2) |
 
-Per CLAUDE.md, a fix failing three times or needing scope beyond approval stops work for a report.
+Per `AGENTS.md`, a fix that fails three times, or needs scope beyond this approval, stops work for a report. An agent
+does not re-plan an approved milestone. A needed change to scope, a decision or a gate is reported as a proposed plan
+amendment for the owner.
 
 ## 15. Risks and mitigations
 
@@ -347,12 +434,11 @@ Per CLAUDE.md, a fix failing three times or needing scope beyond approval stops 
 | Supply-chain risk from Node/Python additions | Exact pins, lockfiles with integrity, approval per package, no install scripts without review |
 | Turso FTS behaviour differs from local | Phase 2 remains local-only; O9 separate dev rerun |
 
-## 16. What this plan does NOT authorize
+## 16. What this approval does NOT authorize
 
-Starting Phase 2 or any milestone; installing Python or Node packages or browsers; creating environments; running the
-private export; any Turso access including `chitragupta-dev`; any access to `chitragupta-personal`; Phase 3 work,
-provider SDKs or paid calls; X API or link fetching; deep research; deployment, hosting, scheduling, CI;
-non-loopback exposure; `git add/commit/push/merge/reset/stash`, branch creation on a dirty tree, PRs; editing
-accepted `0001*` migrations; creating contracts, mocks, fixtures, UI or dependencies before E1–E7 and explicit Phase
-2 approval; weakening any Phase 1A/1B guard or acceptance criterion. This plan's no-live-DB UI approach is a future
-development method, not present implementation or permission.
+Starting M1 or later before M0 closes; installing Python or Node packages or browsers, or creating environments,
+outside the M0-approved pin list and procedure; running the private export (O8); any Turso access, including
+`chitragupta-dev` (O9); any access to `chitragupta-personal`; Phase 3 work, provider SDKs or paid calls; X API or link
+fetching; deep research; deployment, hosting, scheduling, CI; non-loopback exposure; `git add/commit/push/merge/reset/
+stash`, branch creation on a dirty tree, PRs; editing accepted `0001*` migrations; weakening any Phase 1A/1B guard or
+acceptance criterion; skipping or merging the M4 and M6 independent review gates.

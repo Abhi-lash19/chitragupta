@@ -211,4 +211,4 @@ Unit-test requirements/edge cases, integrate against real temporary databases, a
 
 **Phase 1A closure PASS; Phase 1B offline PASS.** Independent D-33/D-34 and private P1-01/P1-02 evidence now reconcile with owner-executed P1-08 PASS. Accepted P1-07 risks remain scoped to local closure. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18).
 
-**Next checkpoint: separate live Phase 1B approval.** D1-01–D1-06 remain BLOCKED pending exact-target synthetic-only access, execution and independent review. No live action advances now. Personal access, paid calls, Phase 2 implementation, publication, deployment and schedules remain excluded.
+**Phase 1B live D1-01–D1-06 PASS** by independent review ([D-47](phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47)). **Phase 2 plan approved** ([D-48](phase2-plan.md)). **Next checkpoint: Phase 2 M0**: Git rule 7, then owner approval of exact pins and installs. Further live access, personal access, paid calls, Phase 3, publication, deployment and schedules remain excluded.

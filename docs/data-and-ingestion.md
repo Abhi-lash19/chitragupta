@@ -1,6 +1,6 @@
 # MVP1 ingestion and persistence design
 
-Status (2026-10-18): Phase 1A **PASS**; Phase 1B offline **PASS**; Phase 1B live **BLOCKED**. Owner-reported P1-08 evidence records 133 installed tests / 131 passed / two expected skips, eight migrations through `0001g`, synthetic CLI/integrity PASS and validated disposable cleanup PASS. It closes the former artifact blocker alongside the recorded independent D-33/D-34 review and private P1-02 acceptance. No tests were rerun for this documentation reconciliation. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Live D1-01–D1-06 require separate approval and evidence; Phase 2 and publication remain unapproved.
+Status (2026-10-18): Phase 1A **PASS**; Phase 1B offline **PASS**; Phase 1B live D1-01–D1-06 **PASS** on synthetic data only (independent review, [D-47](phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47)); Phase 2 plan **approved** ([D-48](phase2-plan.md)), local-only. Owner-reported P1-08 evidence records 133 installed tests / 131 passed / two expected skips, eight migrations through `0001g`, synthetic CLI/integrity PASS and validated disposable cleanup PASS. It closes the former artifact blocker alongside the recorded independent D-33/D-34 review and private P1-02 acceptance. No tests were rerun for this documentation reconciliation. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Further live access (including O9), private P2-02 acceptance (O8) and publication remain unapproved.
 
 ## Source-independent boundaries
 
@@ -178,7 +178,9 @@ Validate upgrades with synthetic populated snapshots, not production dumps. Seri
 
 ### Turso driver and dev-only capability gate
 
-Sequence: Phase 1A local ingestion tests and independent review → explicit Phase 1B dev-access checkpoint → bounded synthetic compatibility validation of `chitragupta-dev` → independent compatibility review → Phase 2 UI/library. Do not defer first compatibility evidence to operational hardening. Only private local SQLite has been exercised; no live database has been accessed.
+Sequence: Phase 1A local ingestion tests and independent review → explicit Phase 1B dev-access checkpoint → bounded synthetic compatibility validation of `chitragupta-dev` → independent compatibility review → Phase 2 UI/library. Do not defer first compatibility evidence to operational hardening.
+
+That sequence is complete. The owner executed one bounded, synthetic-only run on `chitragupta-dev`. It used 165 of 397 HTTP requests across 11 passing sessions and reached `cleaned` with zero owner and scratch residue (D-46). A fresh independent session then returned **D1-06 PASS** ([D-47](phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47)). No agent accessed Turso or read a credential, and no real bookmark data went to any remote database. Code provenance and the `chitragupta-dev`-only token scope are owner-attested, not hash-proven, and the owner reports the token revoked. Not live-tested: timeout, unknown-commit, deferred-FK at COMMIT, the reconcile path, the 5 s transaction limit at scale and the D-44 coverage gaps. D-45 remains a waiver. D-42 (a much smaller remote re-import fails closed and never finalizes) is accepted as a bounded limitation (D-48); revisit it before any remote real-data import, O9 or Phase 4. This PASS grants no further live access.
 
 The trusted dashboard confirms classic libSQL for `chitragupta-dev`, so the
 local adapter pins `libsql==0.1.11`; the Turso Database client is not selected.
@@ -206,8 +208,9 @@ remote path is therefore an in-repo stdlib Hrana 3 HTTP transport (D-25):
 - a total deadline, an exact request budget and size caps;
 - fail-closed baton and `base_url` handling, and terminal uncertain commits.
 
-It matches a native local run on loopback tests. Real remote semantics remain
-unverified. Exact
+It matches a native local run on loopback tests. On `chitragupta-dev` it then
+passed the synthetic-only D1-01–D1-06 checks above. Remote paths not induced
+live remain offline-proven only. Exact
 configuration, remaining synthetic scope and cleanup are in
 [Phase 1B readiness](phase1b-readiness.md).
 
