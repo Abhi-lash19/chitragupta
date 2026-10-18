@@ -1,27 +1,16 @@
 # Phase 1B local readiness and dev-only execution plan
 
-Status: the independent review (2026-10-18) **FAILED** offline readiness: every valid Hrana reply framed with `Connection: close` was lost as `remote_transport_failed` ([review](#independent-review-2026-10-18)). That defect is now [repaired with regressions](#connection-close-repair-2026-10-18), and the [independent re-review](#independent-re-review-2026-10-18) **verified the repair**. Offline readiness stays **BLOCKED**, because Phase 1A (whose repository contract this adapter carries) re-reviewed **FAIL**. Its P1-06 residual is now repaired by additive `0001d` (D-28), and its current-selection binding by additive `0001e` (D-29). The native `libsql` and Hrana loopback migration tests pass with both, and the migration session now uses 56 HTTP requests. Both repairs await independent review. **Final offline closure review (2026-10-18, D-30):**
+Status (2026-10-18): Phase 1A **PASS**; Phase 1B offline **PASS**; Phase 1B live **BLOCKED**. Owner-reported P1-08 evidence records 133 installed tests / 131 passed / two expected skips, eight migrations through `0001g`, synthetic CLI/integrity PASS and validated disposable cleanup PASS. It closes the former artifact blocker alongside the recorded independent D-33/D-34 review and private P1-02 acceptance. No tests were rerun for this documentation reconciliation. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Live D1-01–D1-06 require separate approval and evidence; Phase 2 and publication remain unapproved.
 
-- Phase 1B's own transport and adapter criteria still pass (24/24).
-- The owner decided: the 4 MiB response cap is approved, cross-host routing
-  stays blocked, and the synthetic TLS key is approved for tests only.
-- Offline readiness stays **BLOCKED**, because the Phase 1A contract it
-  carries **FAILED** on two new high defects
-  ([details](phase1a-closure.md#final-offline-closure-review-2026-10-18)).
-  Both are now repaired by additive `0001f` (D-31), pending independent
-  review ([repair](phase1a-closure.md#insertreplacedelete-guard-repair-2026-10-18)).
-  The native `libsql` and Hrana loopback migration tests pass with it; the
-  migration session uses 61 HTTP requests.
-- **Independent review of `0001d`–`0001f` (2026-10-18, D-32):**
-  - Phase 1B's own criteria pass again (24/24; full suite 125/124/1 skip).
-  - Offline readiness stays **BLOCKED**, because the Phase 1A contract it
-    carries **FAILED** on two high defects
-    ([details](phase1a-closure.md#independent-review-of-0001d0001f-2026-10-18)):
-    - (A) forged completion of an empty `staged` run;
-    - (B) deselecting the current revision.
-  - Both are schema/application integrity defects, so they would apply
-    equally through the libSQL adapter.
-- Live stays **BLOCKED**. The native `libsql==0.1.11` remote path is replaced by a bounded stdlib Hrana-over-HTTP transport, whose loopback bounds and fail-closed handling the review re-verified ([Hrana transport](#hrana-transport-implementation-2026-10-18)). Repaired adapter safety regressions and the native in-memory contract still **PASS**. The same-session review's low-severity surrogate-decoding defect has been [repaired](#surrogate-decoding-repair-and-fixture-check-2026-10-18). Live execution remains **BLOCKED** on independent review and separate live approval. Updated: 2026-10-18 (Asia/Calcutta). No installation, credential access or Turso contact occurred.
+- D-33/D-34 now provide completed-replay capture verification and additive
+  `0001g_current_revision_required`; both now pass independent review.
+- The approved 4 MiB response cap, blocked cross-host routing and test-only
+  synthetic TLS-key decision remain unchanged.
+- Live D1-01–D1-06 still require separate exact-target, synthetic-only access
+  approval and independent compatibility review. The remote opt-in remains unset;
+  no endpoint, credential or Turso access is authorized.
+
+**Current carry-forward after D-32:** Independent D-33/D-34 and private P1-02 acceptance remain PASS. Owner-executed P1-08 now closes Phase 1A. Combined with the recorded independent adapter/transport re-review and 24/24 native/Hrana checks (64/68/68/56 requests, below 200), Phase 1B offline is PASS. Live compatibility remains BLOCKED; no live execution is authorized. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18).
 
 ## Readiness result
 
@@ -33,7 +22,7 @@ The repair keeps POSIX `O_NOFOLLOW` and `0600` checks unchanged. Windows now ato
 
 Verified on Windows 11 with Python 3.12.0 and SQLite 3.42.0 after the reparse-test repair: full source-tree suite **95 run, 94 passed, 1 explicitly skipped**; focused sealing/storage/review suite **67 run, 66 passed, 1 explicitly skipped**. The skip records unavailable real symlink construction (Windows error 1314); deterministic reparse-attribute refusal, protected-but-broad DACL refusal, non-AppContainer descriptor construction and rollback-journal privacy all pass. A final unelevated disposable probe confirmed that Developer Mode is not configured/readable, the token has no listed symlink privilege, both symlink variants fail with error 1314, and a junction fails with error 5; cleanup succeeded. All three migrations are unchanged. A subsequent authorized aggregate-only private acceptance closes P1-01/P1-02 with 620 unique identities, 618 text-bearing and 2 metadata-only records, 220 enriched/400 base, zero quarantine, exact replay, unchanged preview DB bytes, complete provenance matches, no duplicate groups or FK violations, integrity `ok`, no socket calls, an unchanged export and completed disposable cleanup. At that earlier build checkpoint, pip 25.0.1 was available but the exact setuptools 80.9.0 artifact was absent from inspected offline caches; no wrong-version wheel build was attempted. The current project-venv review below verifies installed setuptools 80.9.0 and pip 26.2.1, but does not build/test an isolated Windows application wheel or validate a build-lock artifact.
 
-The independent-review gate is not satisfied. The false-pass defect is fixed: symlink setup failure is now an explicit skip, while deterministic reparse refusal and durable broad-DACL/non-AppContainer cases pass. A prior evidence-led review also verified local rollback-journal privacy, rolled back an invalid combined legacy upgrade, and blocked seven additional seal/REPLACE mutations. It found no confirmed Phase 1A application defect. The owner explicitly accepted the still-unrun real-Windows-reparse and fresh-POSIX-runtime checks for local Phase 1A closure only; P1-07 therefore closes under that recorded risk without claiming either check passed. Final disposition remains **BLOCKED** on P1-08 because no isolated Windows wheel build/test is established; current installed setuptools availability alone does not close it. Reviewer-separation evidence also remains open. `master_handover.md` is a ChatGPT Project Source and is not a repository prerequisite. Phase 1B live execution must not begin before sign-off.
+At that earlier checkpoint, the independent-review gate was not satisfied. The false-pass defect was fixed: symlink setup failure became an explicit skip, while deterministic reparse refusal and durable broad-DACL/non-AppContainer cases passed. A prior evidence-led review also verified local rollback-journal privacy, rolled back an invalid combined legacy upgrade, and blocked seven additional seal/REPLACE mutations. It found no confirmed Phase 1A application defect. The owner explicitly accepted the still-unrun real-Windows-reparse and fresh-POSIX-runtime checks for local Phase 1A closure only; P1-07 therefore closes under that recorded risk without claiming either check passed. P1-08 was then blocked because no isolated Windows wheel build/test had been established. The later one-time P1-08 run is recorded below, but it predates the eventual repaired final tree and cannot close that future artifact. `master_handover.md` is a ChatGPT Project Source and is not a repository prerequisite. Phase 1B live execution must not begin before sign-off.
 
 ## Offline implementation evidence
 
@@ -636,16 +625,17 @@ approval, run the still-unverified gates in this order:
 
 1. **D1-01 offline refusal subset PASS; criterion BLOCKED:** missing/wrong/personal targets, malformed URLs, host mismatch, unknown engine, absent opt-in, invalid bounds/run ID, test doubles for real hosts and connector errors fail before or at the intended boundary without outbound access or secret-bearing diagnostics. The Hrana transport's TLS, exact-host, redirect and `base_url` refusals pass on loopback. Least-privilege token scope and the real endpoint's TLS/routing behavior still need authorized preflight evidence, so D1-01 is not closed.
 2. A single read-only identity/capability preflight against the exact endpoint: record only engine/server/client versions, hashed target identity, existing object names/counts needed to prove emptiness/isolation, TLS result, and supported limits. Stop if the target is not empty enough for fixed-name migrations and no disposable branch was approved.
-3. Apply the unmodified `0001`, `0001a`, `0001b`, `0001c`, `0001d`, `0001e` and `0001f` scripts through the same ordered/checksummed migration runner. Exercise fresh migration, repeat/no-op, checksum refusal, populated `0001`→`0001a`→`0001b`→`0001c`→`0001d`→`0001e`→`0001f` upgrade, insert/replace/delete guard refusal, run-status transition and completion-evidence refusal (including the JSON functions the `0001d` trigger uses), current-selection binding refusal, failed backfill rollback, deferred composite FKs, triggers with recursive triggers on/off, REPLACE prevention, seal mutation prevention, and staged recovery/refusal.
+3. Apply the complete independently accepted Phase 1A chain through the same ordered/checksummed migration runner. The implemented chain is `0001` through `0001g`; independent acceptance and Phase 1A closure must precede this live step. Exercise fresh migration, repeat/no-op, checksum refusal, populated stepwise upgrade, insert/replace/delete guards, run-status/completion-evidence refusal (including `0001d` JSON functions), current-selection binding and required-current-revision refusal, invalid-legacy rollback, deferred composite FKs, triggers with recursive triggers on/off, seal mutation prevention, staged recovery/refusal and verified completed replay. Do not take `0001g` to the dev target until it passes independent review and receives this separate live approval.
 4. Run the repository contract with invented Unicode, large decimal-string IDs, metadata-only and quarantined positions, two owners, replay, rollback, timeout/error injection, and deterministic unknown-commit reconciliation. No real export values may be used.
 5. Create one disposable FTS5 table/index set prefixed `cg_p1b_<run_id>_`; test create, parameterized insert, literal query, update, delete, rebuild, and drop. Do not implement Phase 2 search.
 6. Record aggregate pass/fail/blocked results, client/engine versions, request/runtime bounds, residue check, and cleanup result. A reviewer other than the implementer decides pass, design change, or blocked.
 
 Read-only credentials are insufficient for steps 3–5 and must be reported as blocked, not passed. Unsupported transactions, constraints/triggers, or FTS5 block the current Turso design; they do not authorize a substitute service.
 
-The installed-client local in-memory portion of D1-02/D1-03 now passes after
-the cursor repair (pending independent re-review); their remote/FTS portions
-are unrun, so neither criterion is closed.
+The installed-client local in-memory portion of D1-02/D1-03 passes for the
+current `0001`–`0001g` chain, including the current independent verification.
+Shared-contract acceptance and final Phase 1A closure PASS;
+the remote/FTS portions are unrun, so neither criterion is closed.
 D1-04 remains **BLOCKED** until live evidence exists, but its offline part
 now passes: the Hrana transport enforces deadline, request, response,
 routing and uncertainty bounds on loopback. Local safety checks are not
@@ -681,3 +671,8 @@ Before any connection, the owner must provide or explicitly approve all of the f
 - an independent D1-06 compatibility review after execution.
 
 No approval in this list permits real bookmark import, access to `chitragupta-personal`, database creation/deletion, paid AI/X calls, Phase 2 work, deployment, scheduling, staging, commit, or push.
+
+
+### Offline closure reconciliation (2026-10-18)
+
+Owner-executed P1-08 closes the sole remaining shared-contract closure blocker. **Offline PASS** relies on the existing independent adapter/cursor/transport reviews, D-30 owner decisions, current 24/24 offline evidence and final Phase 1A acceptance. No test was rerun. The installed-wheel native-client skip is explicit; the native project-venv check already passed. **Live D1-01–D1-06 remain BLOCKED**, including target identity, real-engine behavior, remote migration/FTS, bounds, cleanup and independent live sign-off. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). No credentials or live target were accessed.

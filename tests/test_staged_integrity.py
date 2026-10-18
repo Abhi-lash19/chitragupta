@@ -251,6 +251,221 @@ class StagedIntegrityTests(OfflineCase):
         self.assertEqual(repository.commit_export(target).status, 'replayed')
         self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
+    def test_completed_replay_refuses_forged_empty_capture_on_both_return_paths(self):
+        # D-32(A): the completion guards are vacuous for an empty run. A seal
+        # alone is insufficient: a forged zero-count capture can also be sealed.
+        for foreign_keys in (False, True):
+            for sealed in (False, True):
+                for after_stage in (False, True):
+                    with self.subTest(foreign_keys=foreign_keys, sealed=sealed, after_stage=after_stage):
+                        repository = self.repository(f'empty-forgery-{foreign_keys}-{sealed}-{after_stage}')
+                        db = repository.connection
+                        other = sqlite3.connect(repository.path, isolation_level=None)
+                        self.addCleanup(other.close)
+                        other.execute(f'PRAGMA foreign_keys={int(foreign_keys)}')
+                        other.execute("INSERT INTO collections VALUES ('collection','local','x','x-bookmarks',"
+                                      "NULL,'synthetic','2025-01-01')")
+                        other.execute("INSERT INTO import_runs VALUES ('forged','local','collection',?,?,?,?,?,"
+                                      "'staged',NULL,'2025-01-01',NULL)",
+                                      (self.source.adapter, self.source.adapter_version, self.source.normalizer_version,
+                                       self.source.file_digest, canonical({**self.source.metadata, 'count': 0})))
+                        if sealed:
+                            other.execute("INSERT INTO import_capture_seals VALUES ('local','forged',0)")
+
+                        def complete():
+                            other.execute("UPDATE import_runs SET status='committing' WHERE id='forged'")
+                            other.execute("UPDATE import_runs SET status='completed',summary_json=?,"
+                                          "completed_at='2025-01-01' WHERE id='forged'",
+                                          (canonical({'status': 'completed', 'total': 2}),))
+                            before.append(self.snapshot(repository))
+
+                        before = []
+                        if not after_stage:
+                            complete()
+                        with patch.object(repository, '_after_stage', side_effect=complete):
+                            with self.assertRaisesRegex(SafeError, '^staged_capture_mismatch$'):
+                                repository.commit_export(self.source)
+                        self.assertEqual(self.snapshot(repository), before[0])
+                        self.assertFalse(db.in_transaction)
+                        self.assertEqual(db.execute('SELECT count(*) FROM items').fetchone()[0], 0)
+                        self.assertEqual(db.execute('SELECT count(*) FROM import_capture_seals').fetchone()[0], int(sealed))
+
+    def test_current_revision_cannot_be_cleared_while_import_evidence_exists(self):
+        # D-32(B): deleting the selected observation then clearing the revision
+        # made a subsequent conflicting import replace the original selection.
+        conflicting = read_export(self.export(envelope(record(text='conflicting invented body')), name='conflict.json'))
+        for foreign_keys in (False, True):
+            with self.subTest(foreign_keys=foreign_keys):
+                repository = self.repository(f'deselection-{foreign_keys}')
+                repository.commit_export(self.source, owner_id='owner-a')
+                repository.commit_export(self.source, owner_id='owner-b')
+                db = repository.connection
+                item, revision = db.execute("SELECT id,current_revision_id FROM items WHERE owner_id='owner-a' "
+                                            "AND external_id=?", (self.source.records[0].item.external_id,)).fetchone()
+                before = self.snapshot(repository)
+                other = sqlite3.connect(repository.path, isolation_level=None)
+                self.addCleanup(other.close)
+                other.execute(f'PRAGMA foreign_keys={int(foreign_keys)}')
+                other.execute('BEGIN IMMEDIATE')
+                try:
+                    other.execute('DELETE FROM current_item_observations WHERE item_id=?', (item,))
+                    with self.assertRaisesRegex(sqlite3.IntegrityError, '^current_revision_required$'):
+                        other.execute('UPDATE items SET current_revision_id=NULL WHERE id=?', (item,))
+                finally:
+                    other.execute('ROLLBACK')
+                self.assertEqual(self.snapshot(repository), before)
+                # Observation deletion alone is an accepted limitation; it must
+                # not defeat conservative revision selection on the next import.
+                other.execute('DELETE FROM current_item_observations WHERE item_id=?', (item,))
+                result = repository.commit_export(conflicting, owner_id='owner-a')
+                self.assertEqual(result.effects['conflict'], 1)
+                self.assertEqual(db.execute('SELECT current_revision_id FROM items WHERE id=?', (item,)).fetchone()[0], revision)
+                self.assertEqual(repository.commit_export(conflicting, owner_id='owner-a').status, 'replayed')
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
+    def test_completed_replay_compares_capture_without_confusing_result_issues(self):
+        repository = self.repository('replay-capture')
+        original = read_export(self.export(envelope(record(enriched=True)), name='original.json'))
+        repository.commit_export(original)
+        # Both poorer and conflicting imports gain result-only warnings. A
+        # quarantined position has no normalized snapshot and retains source issues.
+        for name, source in (
+                ('poorer', read_export(self.export(envelope(record()), name='poorer.json'))),
+                ('conflict', read_export(self.export(envelope(record(text='different invented body'), record(2, id=False)),
+                                                    name='partial.json')))):
+            with self.subTest(name):
+                result = repository.commit_export(source, allow_partial=True)
+                before = self.snapshot(repository)
+                replay = repository.commit_export(source, allow_partial=True)
+                self.assertEqual(replay.to_dict(), {**result.to_dict(), 'status': 'replayed'})
+                self.assertEqual(self.snapshot(repository), before)
+                first = source.records[0]
+                altered = (
+                    replace(source, metadata={**source.metadata, 'folder': 'different'}),
+                    replace(source, records=(replace(first, ordinal=3), *source.records[1:])),
+                    replace(source, records=(replace(first, raw=record(99)), *source.records[1:])),
+                    replace(source, records=(replace(first, item=replace(first.item, original_text='different')),
+                                             *source.records[1:])),
+                    replace(source, records=(replace(first, issues=(*first.issues, 'invented_issue')), *source.records[1:])),
+                )
+                for index, changed in enumerate(altered):
+                    with self.subTest(changed_field=index):
+                        with self.assertRaisesRegex(SafeError, '^staged_capture_mismatch$'):
+                            repository.commit_export(changed, allow_partial=True)
+                        self.assertEqual(self.snapshot(repository), before)
+                        self.assertFalse(repository.connection.in_transaction)
+
+    def test_replay_after_another_writer_completes_valid_empty_and_nonempty_exports(self):
+        repository = self.repository('completed-between-transactions')
+        for source in (read_export(self.export(envelope())), self.source):
+            with self.subTest(count=len(source.records)):
+                completed = []
+
+                def finish():
+                    with Repository(repository.path) as other:
+                        completed.append(other.commit_export(source).to_dict())
+
+                with patch.object(repository, '_after_stage', side_effect=finish):
+                    result = repository.commit_export(source)
+                self.assertEqual(result.to_dict(), {**completed[0], 'status': 'replayed'})
+                before = self.snapshot(repository)
+                self.assertEqual(repository.commit_export(source).to_dict(), result.to_dict())
+                self.assertEqual(self.snapshot(repository), before)
+        self.assertEqual(repository.connection.execute('SELECT count(*) FROM items').fetchone()[0], 2)
+
+    def test_current_revision_guard_preserves_run_first_owner_erasure_and_rollback(self):
+        repository = self.repository('erasure-order')
+        for owner in ('owner-a', 'owner-b'):
+            repository.commit_export(self.source, owner_id=owner)
+        later = read_export(self.export(envelope(record(enriched=True)), name='richer.json'))
+        self.assertEqual(repository.commit_export(later, owner_id='owner-a').effects['promoted'], 1)
+        db = repository.connection
+        before = self.snapshot(repository)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, '^current_revision_required$'):
+            with repository.transaction():
+                db.execute("DELETE FROM import_runs WHERE owner_id='owner-a' AND file_digest=?", (self.source.file_digest,))
+                db.execute("DELETE FROM current_item_observations WHERE owner_id='owner-a'")
+                # One run still references the promoted item: erasure cannot clear it yet.
+                db.execute("UPDATE items SET current_revision_id=NULL WHERE owner_id='owner-a'")
+        self.assertEqual(self.snapshot(repository), before)
+        with repository.transaction():
+            db.execute("DELETE FROM import_runs WHERE owner_id='owner-a'")
+            db.execute("DELETE FROM collection_items WHERE owner_id='owner-a'")
+            db.execute("UPDATE items SET current_revision_id=NULL WHERE owner_id='owner-a'")
+            db.execute("DELETE FROM item_revisions WHERE owner_id='owner-a'")
+            db.execute("DELETE FROM items WHERE owner_id='owner-a'")
+            db.execute("DELETE FROM collections WHERE owner_id='owner-a'")
+        for table, rows in before.items():
+            expected = [row for row in rows if 'owner-b' in row]
+            self.assertEqual(self.snapshot(repository)[table], expected)
+        self.assertEqual(db.execute('SELECT count(*) FROM import_capture_seals WHERE owner_id=?', ('owner-a',)).fetchone()[0], 0)
+        self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+        self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+
+    def test_populated_0001b_through_0001f_upgrade_preserves_replay_and_recovery(self):
+        migrations = migration_files()
+        self.assertEqual(migrations[-1][0], '0001g_current_revision_required')
+        later = read_export(self.export(envelope(record(text='changed invented note'), record(3)), name='later.json'))
+        for count in range(3, 8):
+            with self.subTest(previous=migrations[count - 1][0]):
+                with patch('chitragupta.storage.migration_files', return_value=migrations[:count]):
+                    repository = self.repository(f'upgrade-{count}')
+                    repository.commit_export(self.source)
+                    with patch.object(repository, '_after_stage', side_effect=RuntimeError('interrupted')):
+                        with self.assertRaises(RuntimeError):
+                            repository.commit_export(later)
+                db = repository.connection
+                before = self.snapshot(repository)
+                ledger = [tuple(row) for row in db.execute('SELECT * FROM schema_migrations ORDER BY version')]
+                repository.migrate()
+                repository.verify()
+                self.assertEqual(self.snapshot(repository), before)
+                self.assertEqual([tuple(row) for row in db.execute('SELECT * FROM schema_migrations ORDER BY version')][:count], ledger)
+                upgraded = repository.path.read_bytes()
+                repository.migrate()
+                self.assertEqual(repository.path.read_bytes(), upgraded)
+                self.assertEqual(repository.commit_export(self.source).status, 'replayed')
+                result = repository.commit_export(later)
+                self.assertEqual((result.effects['conflict'], result.effects['inserted']), (1, 1))
+                self.assertEqual(repository.commit_export(later).to_dict(), {**result.to_dict(), 'status': 'replayed'})
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+                self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+
+    def test_invalid_legacy_selection_and_interrupted_upgrade_roll_back_atomically(self):
+        migrations = migration_files()
+        self.assertEqual(migrations[-1][0], '0001g_current_revision_required')
+        for foreign_keys in (False, True):
+            for count in (3, 7):
+                with self.subTest(foreign_keys=foreign_keys, previous=migrations[count - 1][0]):
+                    with patch('chitragupta.storage.migration_files', return_value=migrations[:count]):
+                        repository = self.repository(f'invalid-upgrade-{foreign_keys}-{count}')
+                        repository.commit_export(self.source)
+                    db = repository.connection
+                    db.execute(f'PRAGMA foreign_keys={int(foreign_keys)}')
+                    db.execute('DELETE FROM current_item_observations')
+                    db.execute('UPDATE items SET current_revision_id=NULL')
+                    before = repository.path.read_bytes()
+                    with self.assertRaisesRegex(SafeError, '^current_revision_required$'):
+                        repository.migrate()
+                    self.assertEqual(repository.path.read_bytes(), before)
+                    self.assertFalse(db.in_transaction)
+                    self.assertEqual(db.execute('SELECT count(*) FROM schema_migrations').fetchone()[0], count)
+                    self.assertIsNone(db.execute("SELECT name FROM sqlite_master WHERE name='current_revision_required'").fetchone())
+
+        with patch('chitragupta.storage.migration_files', return_value=migrations[:7]):
+            repository = self.repository('interrupted-upgrade')
+            repository.commit_export(self.source)
+        before = repository.path.read_bytes()
+        # Fail between new trigger/legacy validation and recording its ledger row.
+        with patch('chitragupta.storage.now', side_effect=RuntimeError('interrupted migration')):
+            with self.assertRaisesRegex(RuntimeError, 'interrupted migration'):
+                repository.migrate()
+        self.assertEqual(repository.path.read_bytes(), before)
+        self.assertFalse(repository.connection.in_transaction)
+        repository.migrate()
+        repository.verify()
+        self.assertEqual(repository.commit_export(self.source).status, 'replayed')
+
     def test_damaged_legacy_captures_refuse_without_publishing_or_rewriting_evidence(self):
         cases = {
             'missing': (None, "DELETE FROM import_records WHERE ordinal=0"),

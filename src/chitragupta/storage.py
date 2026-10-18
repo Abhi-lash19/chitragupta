@@ -140,6 +140,12 @@ class Repository:
                     if name not in applied:
                         for statement in statements(sql):
                             self.connection.execute(statement)
+                        if name == "0001g_current_revision_required":
+                            if self.connection.execute(
+                                    "SELECT 1 FROM items i WHERE i.current_revision_id IS NULL AND EXISTS ("
+                                    "SELECT 1 FROM import_records r WHERE r.owner_id=i.owner_id AND r.item_id=i.id) "
+                                    "LIMIT 1").fetchone():
+                                raise SafeError("current_revision_required")
                         self.connection.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)",
                                                 (name, expected[name], now()))
                         if name == "0001a_observation_integrity":
@@ -226,8 +232,8 @@ class Repository:
     def _capture(self, owner_id, run_id, envelope=None, *, require_seal=True):
         """Refuse incomplete/inconsistent captures; never repair or re-normalize them.
 
-        Recovery also compares source observations with the supplied same-version
-        input. Legacy migration can validate structure, not historical authenticity.
+        Recovery and completed replay compare source observations with the supplied
+        same-version input. Legacy migration validates structure, not authenticity.
         Call only under the migration/staging/finalization write transaction.
         """
         run = self.connection.execute("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id)).fetchone()
@@ -254,14 +260,20 @@ class Repository:
                     raise SafeError("staged_capture_mismatch")
                 for i, (row, source) in enumerate(zip(rows, envelope.records)):
                     normalized = source.item.to_dict() if source.item else None
+                    captured = json.loads(row["normalized_json"], parse_float=Decimal) if row["normalized_json"] is not None else None
+                    # Completed result issues can include revision_conflict or
+                    # poorer_observation. Initial issues remain in the immutable
+                    # normalized snapshot; quarantined rows have only source issues.
+                    initial_issues = (captured["quality"]["issues"]
+                                      if run["status"] == "completed" and captured is not None
+                                      else json.loads(row["issues_json"]))
                     if (type(source.ordinal) is not int or source.ordinal != i
                             or canonical(json.loads(row["raw_json"], parse_float=Decimal)) != canonical(source.raw)
                             or (row["normalized_json"] is None) != (source.item is None)
-                            or canonical(json.loads(row["normalized_json"], parse_float=Decimal) if row["normalized_json"] is not None else None)
-                            != canonical(normalized)
-                            or canonical(json.loads(row["issues_json"])) != canonical(source.issues)):
+                            or canonical(captured) != canonical(normalized)
+                            or canonical(initial_issues) != canonical(source.issues)):
                         raise SafeError("staged_capture_mismatch")
-        except (ValueError, TypeError, AttributeError, RecursionError, OverflowError):
+        except (ValueError, TypeError, AttributeError, KeyError, RecursionError, OverflowError):
             raise SafeError("staged_capture_mismatch") from None
         return run, rows
 
@@ -292,6 +304,7 @@ class Repository:
                 "SELECT * FROM import_runs WHERE owner_id=? AND collection_id=? AND adapter=? "
                 "AND adapter_version=? AND normalizer_version=? AND file_digest=?", replay_key).fetchone()
             if run and run["status"] == "completed":
+                self._capture(owner_id, run["id"], envelope)
                 result = ImportSummary(**json.loads(run["summary_json"]))
                 result.status = "replayed"
                 return result
@@ -318,11 +331,11 @@ class Repository:
             run = self.connection.execute("SELECT * FROM import_runs WHERE owner_id=? AND id=?", (owner_id, run_id)).fetchone()
             if run is None:
                 raise SafeError("staged_capture_missing")
+            run, rows = self._capture(owner_id, run_id, envelope)
             if run["status"] == "completed":
                 result = ImportSummary(**json.loads(run["summary_json"]))
                 result.status = "replayed"
                 return result
-            run, rows = self._capture(owner_id, run_id, envelope)
             records = tuple(SourceRecord(r["ordinal"], json.loads(r["raw_json"], parse_float=Decimal),
                 NormalizedItemV1.from_dict(json.loads(r["normalized_json"])) if r["normalized_json"] else None,
                 tuple(json.loads(r["issues_json"]))) for r in rows)

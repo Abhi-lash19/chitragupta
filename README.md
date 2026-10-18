@@ -58,9 +58,9 @@ Read the proposal in this order:
 3. [Ingestion, Turso data model, and migrations](docs/data-and-ingestion.md): contracts, identity, provenance, failure handling, and persistence design.
 4. [Decisions, progress, and open questions](docs/decisions-and-progress.md): proposed decisions, evidence, status, and outstanding approvals.
 
-**Phase 1A only is approved and implemented.** Published Linux evidence records the earlier 92-test pass. The current repaired native-Windows source-tree run executes 95 tests: 94 pass and real symlink construction is explicitly skipped because this host lacks the required privilege; deterministic reparse and ACL regressions pass. The historical private local acceptance covered 620 records; it was not rerun on Windows because no authorized export path was available. Independent re-review of the sealing and portability changes remains pending. Phase 1B has only a [local readiness plan](docs/phase1b-readiness.md); live compatibility validation against `chitragupta-dev` remains separately gated and synthetic-only. No live database access is authorized now. Never access `chitragupta-personal` without separate explicit authorization. Merge, PR creation, deployment, Turso access and Phase 1B execution remain excluded.
+**Phase 1A PASS; Phase 1B offline PASS; live Phase 1B BLOCKED.** Owner-executed P1-08 records 133 installed tests / 131 passed / two expected skips, eight migrations, synthetic CLI/integrity and validated cleanup PASS. This closes the remaining artifact gate alongside independent D-33/D-34 review and private P1-02 acceptance. See [final evidence reconciliation](docs/phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Live D1-01–D1-06, Phase 2 and publication remain separately gated.
 
-Official X API ingestion is a later, independently gated adapter. Before any live request, verify OAuth user authorization, current permissions, pricing, an explicit cost limit, pagination, refresh-token handling, rate limits, and actual usage costs. File import does not demonstrate official API feasibility and does not authorize session-cookie scraping or authenticated automation.
+Official X API ingestion is a later, independently gated adapter to the same source-independent normalization and trusted repository write boundary; it is not a second database path. Before any live request, verify OAuth user authorization, current permissions/terms, pricing and an explicit cost limit, pagination/cursor recovery, refresh-token rotation, rate limits, retention and actual usage costs. File import does not demonstrate official API feasibility and does not authorize session-cookie scraping or authenticated automation.
 
 ## Selected MVP1 architecture
 
@@ -112,9 +112,9 @@ This is the selected planning architecture, not a working integration or permiss
 | Phase | Outcome | Status |
 | --- | --- | --- |
 | 0 — Review and design | Full private export audit and architecture/batch/UI/dev-gate plan | Baseline documented |
-| 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | Implemented; historical Linux pass and current Windows 94/95 pass with one explicit fixture skip; independent re-review pending |
-| 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | After passing 1A tests and review; separate access approval required |
-| 2 — Private mobile library | FastAPI API, Next.js/TypeScript/Tailwind UI, search and manual triage | Not approved; follows reviewed dev gate |
+| 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | **PASS:** independent review, private acceptance and owner-executed P1-08 reconciled |
+| 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | Offline **PASS**; live D1-01–D1-06 **BLOCKED**, separately gated |
+| 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage | Draft only; E1–E7 and explicit approval required; mock UI development later needs no live DB |
 | 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
 | 4 — Operational readiness | Authenticated routing, backup/restore, erasure, safe startup | Not approved; personal access and deployment separately gated |
 | Later | Official X API, feeds, user-initiated deep research, cross-library answers, digests | Outside MVP1 |
@@ -132,7 +132,7 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
-**Phase 1A staged-capture and native-Windows repairs pass the current offline source-tree suite.** Windows 11/Python 3.12.0/SQLite 3.42.0 runs 95 tests: 94 pass and actual symlink construction is explicitly skipped with Windows error 1314. Deterministic reparse refusal, protected and broad DACL behavior, AppContainer and non-AppContainer descriptor paths, transient journal privacy, UTF-8 byte bounds, nonregular inputs, all three migrations, and sealing/recovery regressions pass. The migrations are unchanged. The private 620-record acceptance and an isolated Windows wheel were not rerun. Independent external re-review is still required; the same-workspace adversarial pass is not that sign-off. See [Phase 1B readiness](docs/phase1b-readiness.md) for remaining gates. Turso access, paid calls, later features, merge and deployment are not authorized.
+**Phase 1A local closure and Phase 1B offline readiness PASS.** Recorded project tests: 133 run / 132 passed / one accepted skip; owner installed-wheel tests: 133 run / 131 passed / two expected skips. Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation. Accepted platform risks remain explicit. No live Turso compatibility, Phase 2, publication or deployment is approved.
 
 ## Working with Codex
 
