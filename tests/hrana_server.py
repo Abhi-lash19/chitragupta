@@ -53,10 +53,17 @@ def _decode(value):
 
 
 class HranaTestServer:
-    def __init__(self, database: Path, *, fault=None, error_marker: str = ""):
+    def __init__(self, database: Path, *, fault=None, error_marker: str = "", idle_close_after: int | None = None):
         self.database = str(database)
         self.fault = fault or (lambda index, request: None)
         self.error_marker = error_marker
+        # Turso-like: close a stream (null baton) once it has answered this many
+        # pipelines and holds no transaction. New streams start with foreign
+        # keys off, like any fresh SQLite connection.
+        self.idle_close_after = idle_close_after
+        self.served: dict[int, int] = {}
+        # A server whose connections cannot enable foreign keys.
+        self.ignore_foreign_keys_on = False
         self.requests: list[dict] = []
         self.tls_failures = 0
         self.streams: dict[str, sqlite3.Connection] = {}
@@ -110,6 +117,40 @@ class HranaTestServer:
 
     # -- request handling ----------------------------------------------------
 
+    def _run(self, connection, stmt):
+        if self.ignore_foreign_keys_on and stmt["sql"] == "PRAGMA foreign_keys = ON":
+            return {"cols": [], "rows": [], "affected_row_count": 0, "last_insert_rowid": None,
+                    "rows_read": 0, "rows_written": 0, "query_duration_ms": 0.0}, None
+        try:
+            cursor = connection.execute(stmt["sql"], [_decode(v) for v in stmt.get("args", [])])
+            cols = [{"name": d[0], "decltype": None} for d in cursor.description or ()]
+            rows = [[_encode(v) for v in row] for row in cursor.fetchall()]
+            return {"cols": cols, "rows": rows,
+                    "affected_row_count": max(cursor.rowcount, 0) if not cols else 0,
+                    "last_insert_rowid": None if cursor.lastrowid is None else str(cursor.lastrowid),
+                    "rows_read": 0, "rows_written": 0, "query_duration_ms": 0.0}, None
+        except sqlite3.Error as error:
+            return None, {"message": f"{error} {self.error_marker}", "code": "SQLITE_ERROR"}
+
+    def _holds(self, condition, outcomes, errors, connection) -> bool:
+        """Hrana 3 BatchCond, evaluated like the server: a skipped step is neither ok nor error."""
+        if condition is None:
+            return True
+        kind = condition["type"]
+        if kind == "ok":
+            return outcomes[condition["step"]] is not None
+        if kind == "error":
+            return errors[condition["step"]] is not None
+        if kind == "not":
+            return not self._holds(condition["cond"], outcomes, errors, connection)
+        if kind == "and":
+            return all(self._holds(c, outcomes, errors, connection) for c in condition["conds"])
+        if kind == "or":
+            return any(self._holds(c, outcomes, errors, connection) for c in condition["conds"])
+        if kind == "is_autocommit":
+            return not connection.in_transaction
+        raise ValueError(kind)
+
     def _send(self, handler, status, body: bytes, content_type="application/json", extra=()):
         handler.send_response(status)
         handler.send_header("Content-Type", content_type)
@@ -123,13 +164,18 @@ class HranaTestServer:
         length = int(handler.headers.get("Content-Length", "0"))
         payload = json.loads(handler.rfile.read(length)) if length else {}
         requests = payload.get("requests", [])
+        steps = [s for r in requests if r.get("type") == "batch" for s in r["batch"]["steps"]]
         entry = {
             "path": handler.path,
             "host": handler.headers.get("Host"),
             "authorization": handler.headers.get("Authorization"),
             "baton": payload.get("baton"),
+            "bytes": length,
             "types": [r.get("type") for r in requests],
-            "sql": [r["stmt"]["sql"] for r in requests if r.get("type") == "execute"],
+            # Every statement the request carries, batch steps included.
+            "sql": [r["stmt"]["sql"] for r in requests if r.get("type") == "execute"]
+                   + [s["stmt"]["sql"] for s in steps],
+            "conditions": [s.get("condition") for s in steps],
         }
         with self.lock:
             self.requests.append(entry)
@@ -188,6 +234,10 @@ class HranaTestServer:
         if connection is None:
             self._send(handler, 400, json.dumps({"message": "stream expired " + self.error_marker}).encode())
             return
+        if action.get("end_transaction") and connection.in_transaction:
+            # The server ends the stream's transaction (as a timeout or lock
+            # steal would) before this request runs.
+            connection.execute("ROLLBACK")
         results, closed = [], False
         for request in requests:
             kind = request.get("type")
@@ -196,19 +246,23 @@ class HranaTestServer:
                 closed = True
                 results.append({"type": "ok", "response": {"type": "close"}})
                 continue
-            stmt = request["stmt"]
-            try:
-                cursor = connection.execute(stmt["sql"], [_decode(v) for v in stmt.get("args", [])])
-                cols = [{"name": d[0], "decltype": None} for d in cursor.description or ()]
-                rows = [[_encode(v) for v in row] for row in cursor.fetchall()]
-                result = {"cols": cols, "rows": rows,
-                          "affected_row_count": max(cursor.rowcount, 0) if not cols else 0,
-                          "last_insert_rowid": None if cursor.lastrowid is None else str(cursor.lastrowid),
-                          "rows_read": 0, "rows_written": 0, "query_duration_ms": 0.0}
+            if kind == "batch":
+                outcomes, errors = [], []
+                for step in request["batch"]["steps"]:
+                    if self._holds(step.get("condition"), outcomes, errors, connection):
+                        result, error = self._run(connection, step["stmt"])
+                    else:
+                        result = error = None  # Skipped.
+                    outcomes.append(result)
+                    errors.append(error)
+                results.append({"type": "ok", "response": {"type": "batch", "result": {
+                    "step_results": outcomes, "step_errors": errors}}})
+                continue
+            result, error = self._run(connection, request["stmt"])
+            if error is None:
                 results.append({"type": "ok", "response": {"type": "execute", "result": result}})
-            except sqlite3.Error as error:
-                results.append({"type": "error", "error": {
-                    "message": f"{error} {self.error_marker}", "code": "SQLITE_ERROR"}})
+            else:
+                results.append({"type": "error", "error": error})
         if action.get("drop_response"):
             # The work is applied but the reply is lost: close the socket.
             with self.lock:
@@ -216,6 +270,13 @@ class HranaTestServer:
             handler.close_connection = True
             handler.connection.shutdown(socket.SHUT_RDWR)
             return
+        if not closed and self.idle_close_after is not None:
+            served = self.served.pop(id(connection), 0) + 1
+            if served >= self.idle_close_after and not connection.in_transaction:
+                connection.close()
+                closed = True
+            else:
+                self.served[id(connection)] = served
         baton = None if closed else secrets.token_urlsafe(24)
         if not closed:
             with self.lock:

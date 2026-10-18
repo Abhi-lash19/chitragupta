@@ -1,8 +1,10 @@
 """Minimal, bounded Hrana 3 over HTTP client for the Phase 1B dev gate.
 
-Implements only what Repository needs: one ``execute`` per JSON pipeline
-request on a single stream, positional arguments, typed result decoding and
-``close``. Every request opens a fresh TLS connection to the exact approved
+Implements only what Repository needs: one ``execute`` or one fail-stop
+conditional ``batch`` per JSON pipeline request on a single stream, positional
+arguments, typed result decoding and ``close``. Plain multi-request pipelines
+are never sent: the server runs every request in them even after an error.
+Every request opens a fresh TLS connection to the exact approved
 host on port 443 (no keep-alive, redirects, proxies or retries), so the HTTP
 request count is exact. Each read/write is limited to the time remaining
 before the session deadline, and request/response bodies are capped before
@@ -10,9 +12,17 @@ they are buffered.
 
 Fail-closed rules: a 4xx/5xx/3xx status, malformed reply, deadline, cap or
 socket failure ends the session (the stream is no longer known). A response
-that closes the stream (null baton), returns a malformed baton, or names a
-``base_url`` other than the same https origin is still delivered, but every
-later request is refused, so the token never leaves the approved host.
+that returns a malformed baton, or names a ``base_url`` other than the same
+https origin, is still delivered, but every later request is refused, so the
+token never leaves the approved host.
+
+Stream closure (Hrana 3: a null response baton means the server closed the
+stream). It ends the session when the caller holds the stream, i.e. while a
+transaction is open, including the BEGIN reply itself. Otherwise (autocommit
+work, a completed COMMIT/ROLLBACK) the authoritative reply is kept and the
+next request opens a new stream on the pinned origin. Nothing is resent.
+Per-connection state does not survive that, so each BEGIN travels in one
+fixed batch that sets and reads ``foreign_keys`` on the transaction's stream.
 Diagnostics are fixed codes; server messages and SQL text are discarded.
 """
 from __future__ import annotations
@@ -31,12 +41,15 @@ import time
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from .contracts import SafeError
+from .contracts import TRANSACTION_CONTROL, SafeError, sql_command
 
 MAX_REQUEST_BYTES = 1 << 20
-MAX_RESPONSE_BYTES = 4 << 20  # Proposed Phase 1B ceiling pending owner agreement.
+MAX_RESPONSE_BYTES = 4 << 20  # Owner-approved Phase 1B ceiling (D-30).
 HEADER_ALLOWANCE = 64 << 10  # Status line, headers and chunk framing.
 MAX_BATON_CHARS = 4096
+# Hrana sets no step limit; this bounds the rows one read batch can return.
+MAX_BATCH_STEPS = 500
+_ENVELOPE_ALLOWANCE = MAX_BATON_CHARS + 512  # Pipeline body around the steps.
 PORT = 443
 INT64 = (-(1 << 63), (1 << 63) - 1)
 _INTEGER = re.compile(r"-?[0-9]{1,19}\Z")
@@ -123,6 +136,90 @@ def _decode_value(value: Any) -> Any:
         encoded = value["base64"]
         return base64.b64decode(encoded + "=" * (-len(encoded) % 4), validate=True)
     raise ValueError("value")
+
+
+def _statement(statement: str, parameters: Sequence[Any]) -> dict:
+    if not isinstance(statement, str) or not statement.strip():
+        raise SafeError("invalid_remote_operation")
+    if isinstance(parameters, (str, bytes, dict)) or not isinstance(parameters, Sequence):
+        raise SafeError("invalid_remote_operation")
+    return {"sql": statement, "args": [_encode_value(value) for value in parameters], "want_rows": True}
+
+
+def _condition(index: int, in_transaction: bool) -> dict | None:
+    """Fail-stop: a step runs only after its predecessor succeeded and, inside a
+    transaction, only while the stream is still in it (never as autocommit)."""
+    conditions = [{"type": "ok", "step": index - 1}] if index else []
+    if in_transaction:
+        conditions.append({"type": "not", "cond": {"type": "is_autocommit"}})
+    if not conditions:
+        return None
+    return conditions[0] if len(conditions) == 1 else {"type": "and", "conds": conditions}
+
+
+def _step_size(statement: str, parameters: Sequence[Any], in_transaction: bool) -> int:
+    step = {"condition": _condition(MAX_BATCH_STEPS, in_transaction), "stmt": _statement(statement, parameters)}
+    size = None
+    try:
+        size = len(json.dumps(step, ensure_ascii=False, allow_nan=False).encode("utf-8")) + 2
+    except (ValueError, UnicodeEncodeError):
+        pass
+    if size is None:
+        raise SafeError("invalid_remote_operation")
+    return size
+
+
+def batch_chunks(statements: Sequence[tuple[str, Sequence[Any]]], *, in_transaction: bool,
+                 max_steps: int = MAX_BATCH_STEPS, max_bytes: int = MAX_REQUEST_BYTES) -> list[list]:
+    """Split statements, in order, into batches that each fit one bounded request.
+
+    Sizes are the exact encoded steps (with worst-case conditions) plus an
+    allowance for the pipeline envelope and baton. A statement that cannot fit
+    on its own is refused before anything is sent.
+    """
+    chunks, current, size = [], [], 0
+    budget = max_bytes - _ENVELOPE_ALLOWANCE
+    for statement, parameters in statements:
+        step = _step_size(statement, parameters, in_transaction)
+        if step > budget:
+            raise SafeError("remote_request_too_large")
+        if current and (len(current) >= max_steps or size + step > budget):
+            chunks.append(current)
+            current, size = [], 0
+        current.append((statement, parameters))
+        size += step
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+_FOREIGN_KEYS_ON = "PRAGMA foreign_keys = ON"
+_FOREIGN_KEYS = "PRAGMA foreign_keys"
+_IN_TRANSACTION = {"type": "not", "cond": {"type": "is_autocommit"}}
+
+
+def _batch_outcome(result: Any, count: int) -> tuple[list, str | None]:
+    """Strictly decode a fail-stop BatchResult: ``ok`` steps, then at most one
+    failed or skipped step, then only skipped steps. Anything else is malformed."""
+    if not isinstance(result, dict):
+        raise ValueError("batch")
+    outcomes, errors = result.get("step_results"), result.get("step_errors")
+    if (not isinstance(outcomes, list) or not isinstance(errors, list)
+            or len(outcomes) != count or len(errors) != count):
+        raise ValueError("batch")
+    cursors = []
+    for index, (outcome, error) in enumerate(zip(outcomes, errors)):
+        if outcome is not None:
+            if error is not None:
+                raise ValueError("step")
+            cursors.append(HranaCursor(outcome))
+            continue
+        if error is not None and not isinstance(error, dict):
+            raise ValueError("error")
+        if any(o is not None or e is not None for o, e in zip(outcomes[index + 1:], errors[index + 1:])):
+            raise ValueError("step after stop")
+        return cursors, "failed" if error is not None else "skipped"
+    return cursors, None
 
 
 class HranaCursor:
@@ -274,19 +371,17 @@ class HranaHttpConnection:
         self._closed = False
         self._busy = threading.Lock()
         self.request_count = 0
+        self.server_closures = 0  # Streams the server closed outside a transaction.
 
     def __repr__(self) -> str:
         return f"HranaHttpConnection(requests={self.request_count})"
 
     # -- public DB-API subset used by LibsqlConnectionAdapter ---------------
 
-    def execute(self, statement: str, parameters: Sequence[Any] = ()) -> HranaCursor:
-        if not isinstance(statement, str) or not statement.strip():
-            raise SafeError("invalid_remote_operation")
-        if isinstance(parameters, (str, bytes, dict)) or not isinstance(parameters, Sequence):
-            raise SafeError("invalid_remote_operation")
-        stmt = {"sql": statement, "args": [_encode_value(value) for value in parameters], "want_rows": True}
-        result = self._pipeline({"type": "execute", "stmt": stmt}, "execute")
+    def execute(self, statement: str, parameters: Sequence[Any] = (), *, hold_stream: bool = True) -> HranaCursor:
+        """``hold_stream=False`` only when no transaction is open after this statement."""
+        stmt = _statement(statement, parameters)
+        result = self._pipeline({"type": "execute", "stmt": stmt}, "execute", hold_stream=hold_stream)
         if result is None:
             raise HranaStatementError()
         cursor = None
@@ -297,6 +392,70 @@ class HranaHttpConnection:
         if cursor is None:
             self._fail("remote_protocol_error")
         return cursor
+
+    def batch(self, statements: Sequence[tuple[str, Sequence[Any]]], *, in_transaction: bool) -> list[HranaCursor]:
+        """Run one fail-stop conditional batch as a single pipeline request.
+
+        A failed step raises HranaStatementError: later steps were skipped and
+        the stream (with any open transaction) remains for the caller's
+        ROLLBACK. Steps skipped without an error mean the transaction ended on
+        the server, which ends the session. Transaction control is refused.
+        """
+        if not isinstance(statements, Sequence) or not 1 <= len(statements) <= MAX_BATCH_STEPS:
+            raise SafeError("invalid_remote_operation")
+        steps = []
+        for index, item in enumerate(statements):
+            if not isinstance(item, tuple) or len(item) != 2:
+                raise SafeError("invalid_remote_operation")
+            stmt = _statement(*item)
+            if sql_command(item[0]) in TRANSACTION_CONTROL:
+                raise SafeError("invalid_remote_operation")
+            steps.append({"condition": _condition(index, in_transaction), "stmt": stmt})
+        return self._run_batch(steps, in_transaction)
+
+    def begin(self, statement: str) -> int | None:
+        """Open a transaction and return ``foreign_keys`` as read inside it.
+
+        One fixed fail-stop batch sets the pragma, begins and reads it back on
+        the same stream, so a stream the server replaced after earlier
+        autocommit work still enforces foreign keys before any write.
+        """
+        if sql_command(statement) != "BEGIN":
+            raise SafeError("invalid_remote_operation")
+        steps = [{"condition": None, "stmt": _statement(_FOREIGN_KEYS_ON, ())},
+                 {"condition": {"type": "ok", "step": 0}, "stmt": _statement(statement, ())},
+                 {"condition": {"type": "and", "conds": [{"type": "ok", "step": 1}, _IN_TRANSACTION]},
+                  "stmt": _statement(_FOREIGN_KEYS, ())}]
+        return self._single_value(self._run_batch(steps, True)[2])
+
+    def foreign_keys(self) -> int | None:
+        """Set and read ``foreign_keys`` on one stream (session check, autocommit)."""
+        steps = [{"condition": None, "stmt": _statement(_FOREIGN_KEYS_ON, ())},
+                 {"condition": {"type": "ok", "step": 0}, "stmt": _statement(_FOREIGN_KEYS, ())}]
+        return self._single_value(self._run_batch(steps, False)[1])
+
+    @staticmethod
+    def _single_value(cursor: "HranaCursor") -> Any:
+        rows = cursor.fetchall()
+        return rows[0][0] if len(rows) == 1 and len(rows[0]) == 1 else None
+
+    def _run_batch(self, steps: list, hold_stream: bool) -> list["HranaCursor"]:
+        response = self._pipeline({"type": "batch", "batch": {"steps": steps}}, "batch", hold_stream=hold_stream)
+        if response is None:
+            # A request-level error does not say which steps ran.
+            self._fail("remote_batch_rejected")
+        cursors, outcome = [], "malformed"
+        try:
+            cursors, outcome = _batch_outcome(response.get("result"), len(steps))
+        except (ValueError, TypeError, AttributeError, OverflowError):
+            pass  # Fail outside the handler: no chained server data.
+        if outcome == "malformed":
+            self._fail("remote_protocol_error")
+        if outcome == "skipped":
+            self._fail("remote_transaction_lost" if hold_stream else "remote_protocol_error")
+        if outcome == "failed":
+            raise HranaStatementError()
+        return cursors
 
     def close(self) -> None:
         if self._closed:
@@ -316,7 +475,7 @@ class HranaHttpConnection:
         self._failure = code
         raise HranaTransportError(code) from None
 
-    def _pipeline(self, request: dict, kind: str, *, closing: bool = False) -> dict | None:
+    def _pipeline(self, request: dict, kind: str, *, closing: bool = False, hold_stream: bool = True) -> dict | None:
         if not self._busy.acquire(blocking=False):
             raise HranaTransportError("remote_concurrent_use")
         try:
@@ -340,7 +499,7 @@ class HranaHttpConnection:
                 self._fail("remote_time_limit")
             self.request_count += 1
             status, payload = self._post(urljoin(self._url, "v3/pipeline"), body)
-            return self._interpret(status, payload, kind, closing)
+            return self._interpret(status, payload, kind, closing, hold_stream)
         finally:
             self._busy.release()
 
@@ -407,7 +566,7 @@ class HranaHttpConnection:
                     pass
         self._fail(code)
 
-    def _interpret(self, status: int, payload: bytes, kind: str, closing: bool) -> dict | None:
+    def _interpret(self, status: int, payload: bytes, kind: str, closing: bool, hold_stream: bool) -> dict | None:
         if status != 200:
             # Hrana: any non-2xx status invalidates the stream. Redirects are
             # never followed and error bodies are never read into diagnostics.
@@ -439,20 +598,28 @@ class HranaHttpConnection:
 
         # The reply came from the approved host over verified TLS, so its
         # result is authoritative. Stream-level anomalies only stop later use.
-        later = None
+        later, replaced = None, False
         if baton is None:
             self._baton, self._stream_open = None, False
-            if not closing:
-                later = "remote_stream_lost"
+            if closing:
+                pass
+            elif hold_stream:
+                later = "remote_stream_lost"  # The open transaction went with the stream.
+            else:
+                replaced = True  # Supported closure; the next request opens a new stream.
         elif not isinstance(baton, str) or len(baton) > MAX_BATON_CHARS or not _BATON.match(baton) \
                 or baton == self._baton:
             later = "remote_protocol_error"
         else:
             self._baton, self._stream_open = baton, True
         if base_url is not None and later is None:
-            later = self._route(base_url)
+            later = self._route(base_url)  # Still validated, even for a closed stream.
         if later is not None:
             self._failure = later
+        elif replaced:
+            # base_url is per stream; a new stream starts at the pinned origin.
+            self._url = self._origin
+            self.server_closures += 1
         return response
 
     def _route(self, base_url: Any) -> str | None:

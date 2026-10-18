@@ -19,14 +19,17 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from .contracts import SafeError
-from .hrana_http import HranaHttpConnection, HranaTransportError
+from .contracts import READ_COMMANDS, TRANSACTION_CONTROL, SafeError, sql_command
+from .hrana_http import HranaHttpConnection, HranaTransportError, batch_chunks
 from .storage import Repository
 
 
 MAX_SECONDS = 900
 MAX_REQUESTS = 200
 REMOTE_OPT_IN = "YES_PHASE1B_DEV_ONLY"
+# Only these forms end the transaction. ROLLBACK TO keeps it open, and any
+# other spelling is treated as not ending it, which fails closed.
+_COMPLETION = re.compile(r"\s*(COMMIT|ROLLBACK)(?:\s+TRANSACTION)?\s*;?\s*\Z", re.I)
 
 _HOST = re.compile(
     r"(?=.{1,253}\Z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
@@ -286,6 +289,20 @@ class LibsqlConnectionAdapter:
     def request_count(self) -> int:
         return self._requests
 
+    @property
+    def transport_request_count(self) -> int | None:
+        """Exact HTTP requests (including close) sent by the Hrana transport."""
+        if isinstance(self._connection, HranaHttpConnection):
+            return self._connection.request_count
+        return None
+
+    @property
+    def transport_server_closures(self) -> int | None:
+        """Streams the server closed outside a transaction (each replaced by a new one)."""
+        if isinstance(self._connection, HranaHttpConnection):
+            return self._connection.server_closures
+        return None
+
     def _ensure_usable(self) -> None:
         if self._terminal_error is not None:
             raise SafeError(self._terminal_error)
@@ -313,14 +330,13 @@ class LibsqlConnectionAdapter:
                 self._stop("remote_transaction_unknown")
             self._stop("remote_time_limit")
 
-    def _consume(self, command: str) -> None:
+    def _consume(self, command: str, ends: bool = False) -> None:
         self._ensure_usable()
         self._check_deadline()
-        # BEGIN and transaction-body statements must leave one slot for COMMIT
-        # or ROLLBACK. Failed dispatches count, and no rollback bypasses the cap.
-        reserve = int(command == "BEGIN" or (
-            self._in_transaction and command not in {"COMMIT", "ROLLBACK"}
-        ))
+        # BEGIN and transaction-body statements (ROLLBACK TO included) must
+        # leave one slot for COMMIT or ROLLBACK. Failed dispatches count, and
+        # no rollback bypasses the cap.
+        reserve = int(command == "BEGIN" or (self._in_transaction and not ends))
         if self._requests + 1 + reserve > self._config.max_requests:
             raise SafeError("remote_request_limit")
         self._requests += 1
@@ -354,9 +370,23 @@ class LibsqlConnectionAdapter:
         if not isinstance(statement, str) or not statement.strip():
             raise SafeError("invalid_remote_operation")
         command = statement.lstrip().split(None, 1)[0].rstrip(";").upper()
-        self._consume(command)
+        remote = isinstance(self._connection, HranaHttpConnection)
+        if remote and command == "BEGIN":
+            return self._begin(statement)
+        completion = _COMPLETION.match(statement)
+        ends = completion is not None and completion.group(1).upper() == command
+        self._consume(command, ends)
         try:
-            cursor = self._connection.execute(statement, parameters)
+            if remote:
+                # The server may close the stream only when no transaction is
+                # open after this statement; anywhere else that is terminal.
+                # Other transaction control (SAVEPOINT, END, ROLLBACK TO...)
+                # always holds it.
+                keyword = sql_command(statement)
+                hold = not ends and (self._in_transaction or keyword in TRANSACTION_CONTROL)
+                cursor = self._connection.execute(statement, parameters, hold_stream=hold)
+            else:
+                cursor = self._connection.execute(statement, parameters)
         except HranaTransportError as error:
             # Fixed transport codes are safe to keep; nothing else is.
             self._client_failure(command, "remote_operation_failed", error.code)
@@ -364,10 +394,84 @@ class LibsqlConnectionAdapter:
             self._client_failure(command, "remote_operation_failed")
         if command == "BEGIN":
             self._in_transaction = True
-        elif command in {"COMMIT", "ROLLBACK"}:
+        elif ends:
             self._in_transaction = False
         self._check_deadline(command)
         return CompatResult(cursor, self, command)
+
+    def _begin(self, statement: str) -> None:
+        """BEGIN over Hrana: one fixed batch sets and reads ``foreign_keys`` on
+        the transaction's own stream. Failure handling matches ``execute``;
+        without enforcement the transaction is rolled back before any write."""
+        self._consume("BEGIN")
+        enabled = None
+        try:
+            enabled = self._connection.begin(statement)
+        except HranaTransportError as error:
+            self._client_failure("BEGIN", "remote_operation_failed", error.code)
+        except BaseException:
+            self._client_failure("BEGIN", "remote_operation_failed")
+        self._in_transaction = True
+        self._check_deadline("BEGIN")
+        if enabled != 1:
+            self.execute("ROLLBACK")
+            self._stop("foreign_keys_unavailable")
+
+    def foreign_keys_enabled(self) -> bool:
+        """Enable and check ``foreign_keys``; over Hrana as one request on one stream."""
+        if not isinstance(self._connection, HranaHttpConnection):
+            self.execute("PRAGMA foreign_keys = ON")
+            enabled = self.execute("PRAGMA foreign_keys").fetchone()
+            return enabled is not None and enabled[0] == 1
+        self._consume("PRAGMA")
+        enabled = None
+        try:
+            enabled = self._connection.foreign_keys()
+        except HranaTransportError as error:
+            self._client_failure("PRAGMA", "remote_operation_failed", error.code)
+        except BaseException:
+            self._client_failure("PRAGMA", "remote_operation_failed")
+        self._check_deadline("PRAGMA")
+        return enabled == 1
+
+    def batch(self, statements: Sequence[tuple[str, Sequence[Any]]]) -> list[list[CompatRow]]:
+        """Run statements in order, fail-stop, and return each statement's rows.
+
+        Over Hrana each bounded chunk is one conditional batch request on the
+        session stream, charged and deadline-checked like one statement (and,
+        inside a transaction, leaving the termination slot). Every failure is
+        classified exactly as for ``execute``. Writes are accepted only inside a
+        transaction, so a multi-request batch is still one atomic unit; offline
+        doubles run the same statements one by one.
+        """
+        self._ensure_usable()
+        items = list(statements) if isinstance(statements, (list, tuple)) else []
+        if not items or any(not isinstance(item, tuple) or len(item) != 2 or not isinstance(item[0], str)
+                            for item in items):
+            raise SafeError("invalid_remote_operation")
+        commands = [sql_command(statement) for statement, _parameters in items]
+        if (any(command in TRANSACTION_CONTROL for command in commands)
+                or (not self._in_transaction and any(command not in READ_COMMANDS for command in commands))):
+            raise SafeError("invalid_remote_operation")
+        if not isinstance(self._connection, HranaHttpConnection):
+            results = []
+            for (statement, parameters), command in zip(items, commands):
+                result = self.execute(statement, parameters)
+                # Only reads return rows; native libsql cursors refuse fetches after writes.
+                results.append(result.fetchall() if command in READ_COMMANDS else [])
+            return results
+        rows: list[list[CompatRow]] = []
+        for chunk in batch_chunks(items, in_transaction=self._in_transaction):  # Sizes refused before sending.
+            self._consume("BATCH")
+            try:
+                cursors = self._connection.batch(chunk, in_transaction=self._in_transaction)
+            except HranaTransportError as error:
+                self._client_failure("BATCH", "remote_operation_failed", error.code)
+            except BaseException:
+                self._client_failure("BATCH", "remote_operation_failed")
+            self._check_deadline("BATCH")
+            rows.extend(CompatResult(cursor, self, "BATCH").fetchall() for cursor in cursors)
+        return rows
 
     def close(self) -> None:
         if self._closed:
@@ -410,9 +514,7 @@ class LibsqlRepository(Repository):
         self.readonly = False
         self.connection = LibsqlConnectionAdapter(connection, config, clock=clock, started=started)
         try:
-            self.connection.execute("PRAGMA foreign_keys = ON")
-            enabled = self.connection.execute("PRAGMA foreign_keys").fetchone()
-            if enabled is None or enabled[0] != 1:
+            if not self.connection.foreign_keys_enabled():
                 raise SafeError("foreign_keys_unavailable")
         except BaseException:
             try:
@@ -420,6 +522,9 @@ class LibsqlRepository(Repository):
             except SafeError:
                 pass
             raise
+
+    def _execute_batch(self, steps):
+        return self.connection.batch(steps)
 
     def __exit__(self, exc_type, _exc, _traceback):
         try:

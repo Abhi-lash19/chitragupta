@@ -4,11 +4,20 @@ from decimal import Decimal
 import hashlib
 import json
 import math
+import re
 
 ADAPTER = "xutil_json"
 ADAPTER_VERSION = "1"
 NORMALIZER_VERSION = "2"
 SCHEMA_VERSION = "1"
+
+# Batches never carry transaction control: BEGIN/COMMIT/ROLLBACK stay
+# explicit requests so commit uncertainty keeps its one well-defined boundary.
+TRANSACTION_CONTROL = frozenset({"BEGIN", "COMMIT", "END", "ROLLBACK", "SAVEPOINT", "RELEASE"})
+# Only SELECT may be batched outside a transaction; a PRAGMA can write.
+READ_COMMANDS = frozenset({"SELECT"})
+_LEADING_COMMENT = re.compile(r"\s*(?:--[^\n]*(?:\n|\Z)|/\*.*?\*/)", re.S)
+_KEYWORD = re.compile(r"\s*([A-Za-z]+)")
 
 
 class SafeError(Exception):
@@ -17,6 +26,19 @@ class SafeError(Exception):
     def __init__(self, code: str):
         self.code = code
         super().__init__(code)
+
+
+def sql_command(statement: str) -> str:
+    """Upper-case first keyword of one statement, skipping leading comments.
+
+    Only letters count, so ``COMMIT--x`` or ``BEGIN/**/`` still read as the
+    keyword SQLite executes.
+    """
+    position = 0
+    while (match := _LEADING_COMMENT.match(statement, position)) is not None and match.end() > position:
+        position = match.end()
+    keyword = _KEYWORD.match(statement, position)
+    return keyword.group(1).upper() if keyword else ""
 
 
 @dataclass(frozen=True)

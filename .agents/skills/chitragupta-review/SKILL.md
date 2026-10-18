@@ -63,6 +63,13 @@ Do not classify every untested scenario as blocking. Explain which documented ac
 
 Close a confirmed defect only after its original reproduction passes, a necessary nonredundant regression passes, relevant broader tests pass, and the diff is reviewed. Close missing verification only with the exact required run or artifact, including environment/version and aggregate result. Close accepted risk only through explicit owner acceptance recorded in project decisions. When independent review is required, record a reviewer other than the implementer; self-review remains self-review.
 
+## Reviewer independence and continuity
+
+- **Independent** means the reviewer authored none of the changes under review. Same-session or implementer-spawned subagent review is self-review and must be labeled so.
+- Independent review is mandatory at milestone gates: phase or evidence-gate acceptance, before any live, destructive or publication step, and to close a FAIL. Within an approved milestone, internal correction uses self-review.
+- Reuse the reviewer: an independent reviewer session may be resumed to re-verify the repairs of defects it reported and to review later milestones, as long as it never implements changes. Open a new reviewer session only if it implemented something under review, lost its context, or the owner asks.
+- Review small repairs from one milestone together at its gate, not one session per repair. Record the reviewer session and the exact diff or milestone reviewed.
+
 Once all approved acceptance criteria pass, stop reviewing. Do not introduce new acceptance requirements or request additional tests without a specific, evidence-backed defect or newly approved scope.
 
 ## Report
