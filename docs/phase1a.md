@@ -2,6 +2,8 @@
 
 Published baseline evidence: 2026-10-15. Current staged-capture repair: 2026-10-16 (Asia/Calcutta). Implementation and review initially required working-tree-only changes. Following the same-workspace review PASS, the user explicitly authorized commit/push of all reviewed changes; no later-phase or live access is included. Scope is local ingestion only: no Turso client, live database operation, paid API, UI, search, learning queue, merge, or deployment.
 
+**Current closure status (2026-10-18): PASS.** Independent D-33/D-34 review and private P1-01/P1-02 PASS are reconciled with owner-executed P1-08: eight migrations, 133/131/two expected skips, synthetic CLI/integrity and validated cleanup PASS. P1-07 risks remain accepted for local closure only. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Historical results below retain their original checkpoint scope; no test rerun occurred in this reconciliation.
+
 ## Implemented behavior
 
 The `chitragupta` package has no third-party runtime dependencies. Bounded regular-file XUtil parsing feeds versioned source-independent dataclasses, conservative revision planning, and a local SQLite repository. `0001_import_foundation` creates the migration ledger, collections, import runs/records, canonical items, immutable revisions, and memberships. It enforces checksums, owner/item composite references, non-null identities, and matched item/revision references.

@@ -1,6 +1,6 @@
 # Phase 1A evidence-closure checklist
 
-Status: the [independent review of `0001d`–`0001f`](#independent-review-of-0001d0001f-2026-10-18) (2026-10-18, first review by a session that implemented none of them) **FAILED**. Two high defects remain. (A) An empty `staged` run can still be moved to `committing` and then `completed`, so the D-30 forged-replay end state is reachable without a completed INSERT. (B) Deleting the observation and setting the current revision to NULL makes the next conflicting import select its body. Both work with the FK pragma on. P1-08 stays **BLOCKED**. Earlier: the [final offline closure review](#final-offline-closure-review-2026-10-18) (2026-10-18) **FAILED**. It found two new confirmed high defects: completion forged by inserting a `completed` run, and item identity rebound through `INSERT OR REPLACE`. Both, plus the matching DELETE paths, are now [repaired by additive `0001f`](#insertreplacedelete-guard-repair-2026-10-18). Review by a session that implemented none of `0001d`–`0001f` is pending, and P1-08 is still **BLOCKED**. Its review of `0001d`/`0001e` is same-session self-review. P1-08 is **BLOCKED** because the guard-exception edit was denied. Earlier: the independent closure review **FAILED** on two confirmed defects: a high-severity sealing bypass (P1-06) and a low-severity Windows owner check (P1-07). Both were [repaired with regressions](#repairs-after-independent-review-2026-10-18). The [independent re-review](#independent-re-review-of-the-repairs-2026-10-18) **FAILED**: the P1-07 repair passes, but a four-statement forged completion remains for P1-06 (high). That residual is now [repaired by additive `0001d`](#p1-06-residual-repair-2026-10-18). A later investigation confirmed a high current-selection binding defect that applies when a writer leaves foreign keys off; it is [repaired by additive `0001e`](#current-selection-binding-repair-2026-10-18). **Independent review of both is pending.** The P1-08 rerun is **BLOCKED** by the local guard hook. The earlier wheel evidence (`d77beb04…`/`31831bb9…`) no longer matches the tree. P1-07 carries two explicitly accepted verification risks. **Phase 1A is not closed.** Prepared 2026-10-16; updated 2026-10-18 (Asia/Calcutta). This checklist closes only P1-01, P1-02, P1-07, and P1-08 for the current Phase 1A tree. It does not authorize Turso, Phase 1B, real remote data, dependency downloads, publication, security weakening, or deployment.
+Status (2026-10-18): Phase 1A **PASS**; Phase 1B offline **PASS**; Phase 1B live **BLOCKED**. Owner-reported P1-08 evidence records 133 installed tests / 131 passed / two expected skips, eight migrations through `0001g`, synthetic CLI/integrity PASS and validated disposable cleanup PASS. It closes the former artifact blocker alongside the recorded independent D-33/D-34 review and private P1-02 acceptance. No tests were rerun for this documentation reconciliation. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Live D1-01–D1-06 require separate approval and evidence; Phase 2 and publication remain unapproved.
 
 Use the repository-local [`chitragupta-review`](../.agents/skills/chitragupta-review/SKILL.md) skill for the closure review. Identify the reviewed source exactly by commit plus working-tree status or by a local SHA-256 manifest that includes untracked implementation files. If implementation changes after a result, rerun every affected item.
 
@@ -217,12 +217,12 @@ pending the final independent review below.
 
 ## Final review closure
 
-- [ ] A reviewer other than the implementer inspects the identified final diff and the new P1-01/P1-02/P1-07/P1-08 evidence using `chitragupta-review`.
-- [ ] Every P1 criterion is PASS; no confirmed defect, mandatory skip, or unverified artifact remains.
-- [ ] Accepted risks, if any, have explicit owner approval in `docs/decisions-and-progress.md`.
-- [ ] Progress documents report exact evidence and do not imply Phase 1B or publication approval.
+- [x] A reviewer other than the implementer inspects the identified final diff and the new P1-01/P1-02/P1-07/P1-08 evidence using `chitragupta-review`.
+- [x] Every P1 criterion is PASS; no confirmed defect, mandatory skip, or unverified artifact remains.
+- [x] Accepted risks, if any, have explicit owner approval in `docs/decisions-and-progress.md`.
+- [x] Progress documents report exact evidence and do not imply Phase 1B or publication approval.
 
-Only then may Phase 1A be recorded PASS. Phase 1B still requires its own explicit approval.
+Phase 1A is now recorded PASS based on the final reconciliation below. Phase 1B offline disposition does not authorize live Phase 1B.
 
 ### Independent closure review (2026-10-18)
 
@@ -984,3 +984,289 @@ empty run.
 1. Approved repairs of A and B, with regressions.
 2. Their review by a session that did not implement them.
 3. The P1-08 rerun on the final tree.
+
+### Proposed D-32 repair, verification and closure plan (2026-10-18)
+
+**Historical proposal, now approved only for the two repairs and offline verification.** The owner's subsequent instruction authorized D-33/D-34 implementation, preserved existing work and required a stop before independent review. The implementation evidence follows below. Private acceptance, environment creation/build/install, live access, publication and later phases remain separately gated.
+
+#### Proposed bounded corrections
+
+1. **D-32(A), completed replay authenticity:** before both completed-run return paths in `commit_export` parse or return the stored summary, call the existing `_capture(owner_id, run_id, envelope)` verification under the current transaction. It must compare the supplied same-version envelope with the immutable sealed capture. On mismatch, return the existing fixed safe integrity failure, publish no item change, and do not auto-delete or rewrite the run. A genuine non-empty replay and a genuine zero-record replay remain valid.
+2. **D-32(B), current revision required:** add only a forward migration `0001g_current_revision_required`. Its trigger refuses `OLD.current_revision_id IS NOT NULL` to `NEW.current_revision_id IS NULL` while an `import_records` row references that owner/item, with the FK pragma on or off. A migration hook checks legacy rows in the same transaction and aborts the whole upgrade if the invalid state already exists; it never chooses a revision. `0001`–`0001f` and their checksums remain byte-identical.
+
+The trigger condition intentionally uses import-record references rather than any revision. This preserves the documented owner-wide erasure order: delete owning runs so records, seals and selected observations cascade; delete membership; clear the selection; then delete revisions/items. It also leaves the initial item-NULL → revision → selection transaction valid. Deleting only a selected observation remains the previously accepted same-item limitation; with the current revision retained, later conflicting input must still match the control and remain `conflict`.
+
+#### Red/green and migration evidence
+
+- Preserve the independent review's original invented-data reproductions before the fix. Add one focused behavioral regression for forged empty completion/replay (including a zero-count forged seal) and one for observation deletion plus revision deselection. Exercise the relevant attack with foreign keys both enabled and disabled without duplicating every existing bypass case.
+- Required controls: genuine zero-record and non-empty replay; interruption/resume; first revision, strict additive promotion and conflict; same-item explicit selection; whole-run cleanup/erasure ordering; two owners; exact replay with unchanged counts.
+- Required migration cases: fresh schema; populated `0001b`, `0001c`, `0001d`, `0001e` and `0001f` upgrades; invalid pre-upgrade NULL selection rolls back with the prior ledger/data intact; injected migration failure; repeated migration; checksum drift, history gap and unknown future version; `integrity_check` and `foreign_key_check`.
+- Use only `C:\task\chitragupta\.venv\Scripts\python.exe`, first for the focused Phase 1A tests, then the Phase 1B native/Hrana repository contracts carrying the additional migration, then the full offline suite. Record interpreter/Python/SQLite/pinned package versions and pass/fail/skip/error totals. Loopback Hrana remains offline test infrastructure; record its per-session request count and keep the existing 200-request ceiling.
+- A session that implemented none of the repair must inspect the exact source identity/diff, rerun the original reproductions and necessary regressions, review legacy refusal/recovery and the erasure order, and apply the `chitragupta-review` disposition rules. A broad passing suite cannot close a still-failing original reproduction.
+
+#### Affected acceptance and P1-08
+
+- P1-01 parsing is not affected unless review identifies an ingestion-path change. P1-02 replay/provenance and P1-05/P1-06 selection/migration behavior are affected and require current-tree evidence. Any repeat of the private P1-02 acceptance needs separate explicit authorization and an available private export path; it uses a new disposable local database, outbound denial and aggregate-only reporting, with no path, digest, identifier or excerpt retained.
+- The previous P1-08 wheel remains historical evidence for its identified source only. After the repair is accepted and the tree is stable, obtain a new explicit one-time authorization for disposable build/install environments outside the repository. Use only the hash-verified cached `setuptools==80.9.0` artifact, `--no-index`, `--no-deps`, `--require-hashes` and the documented project source manifest; no download or global/user installation.
+- Inspect the final wheel for application modules, Windows security, Hrana/libSQL adapters, and the complete approved migration chain (eight files if proposed `0001g` is approved). Exclude tests, private data, credentials, databases and caches. Install into a fresh offline environment, run the full suite outside the source tree, and exercise installed `--help`, invented preview/commit/replay/cleanup and migration-resource loading. Record hashes/versions/aggregates and remove only the verified disposable directory unless an explicit retention path is approved.
+
+#### Closure sequence and dispositions
+
+1. Owner approves or revises D-33/D-34 and the exact repair scope.
+2. Implementer records red→green focused evidence and broader offline results; status becomes **BLOCKED**, not PASS, while independent review is pending.
+3. Non-implementer review closes or reopens each confirmed defect.
+4. Separately approved affected private P1-02 and final-tree P1-08 evidence are produced and independently checked.
+5. Final closure assigns every P1 criterion PASS/BLOCKED/FAIL and records the accepted P1-07 risks without relabelling their unrun checks as passes. Phase 1A becomes PASS only if no confirmed defect or mandatory missing evidence remains.
+6. Only then may Phase 1B offline receive its own final disposition. Live D1-01–D1-06, personal access, Phase 2, publication and deployment remain separate approvals.
+
+### D-33/D-34 approved repair evidence (2026-10-18)
+
+**Implementation checks: PASS. Phase 1A closure: BLOCKED. Phase 1B offline/live: BLOCKED.**
+This is implementer evidence and self-check only; the owner explicitly required stopping before independent review.
+
+**Authority and source identity.** The owner approved exactly the two D-32 repairs, failing regressions first,
+offline verification using the project `.venv`, and documentation updates. Work stayed on
+`phase1b/libsql-compatibility` at `92e4f7ff43ce`; all eight pre-existing documentation edits were preserved.
+The only implementation changes are `storage.py`, new `0001g_current_revision_required.sql`, and three test files.
+`0001`–`0001f` have no diff from HEAD. All work is unstaged and uncommitted.
+
+- Source manifest: `f74bcc66fb76051a98de18f7dedb8f0572e0a2e145a4309b21e3e3faa83295ac`,
+  32 files using the P1-08 method above (including untracked `0001g`; paths sorted, per-file SHA-256 lines joined
+  with LF and no trailing newline). This identifies source/test/build inputs, not a built wheel.
+- New migration SHA-256: `301301940dbe786547e357652d12a1d7cbc743250f26ae6288035dc6a31c9275`.
+- Verified interpreter: `C:\task\chitragupta\.venv\Scripts\python.exe`; Python 3.12.0, SQLite 3.42.0,
+  libsql 0.1.11, setuptools 80.9.0 and pip 26.2.1. No dependency or environment was installed or created.
+
+**D-33.** Both completed-run return paths call existing `_capture` verification while holding the transaction,
+before parsing or returning the stored summary. A mismatch raises fixed `staged_capture_mismatch`, leaves stored
+evidence and seals unchanged, publishes no items and exits the transaction. No automatic deletion or repair occurs.
+The existing verifier needed one compatibility detail: completed `issues_json` includes operational
+`revision_conflict`/`poorer_observation` warnings. Initial source issues are therefore compared with the immutable
+normalized snapshot's `quality.issues`; quarantined records still compare their unchanged `issues_json`.
+Staging/recovery retain the existing initial-issue comparison. Malformed captured quality fails with the same safe code.
+Raw and normalized payloads, ordinals, envelope, versions, digest, count and seal remain checked.
+
+**D-34.** Additive `0001g` refuses non-NULL→NULL current selection while an import record references the owner/item,
+regardless of the writer's FK pragma. Its runner hook refuses an already-invalid NULL selection in the same upgrade
+transaction before adding the ledger row; schema, data and ledger roll back together without choosing a revision.
+Initial creation, additive promotion, conflicting evidence, same-item selection and staged recovery still work.
+Owner erasure deletes owning runs/evidence first, then membership, selection, revisions/items and collection.
+Clearing selection while a second run still references the item fails and rolls back earlier deletes; complete erasure
+preserves the other owner's rows. No new erasure API or Phase 2 revision pin was implemented.
+
+| Verification | Actual result |
+| --- | --- |
+| Before implementation: the two new D-32 regressions | **FAIL: 2 methods, 10 failing subcases, 0 errors.** Forged empty completion was accepted on both replay paths, without a seal and with a zero-count seal, with FKs off/on. Revision deselection was accepted with FKs off/on. |
+| The same regressions after repair | **PASS**, including unchanged evidence and no open transaction on refusal; observation deletion alone still leaves the next changed input as `conflict`. |
+| Valid replay and capture controls | **PASS:** empty/non-empty exports on both replay paths (including another writer completing between transactions), partial/quarantined, conflict and poorer-observation replay; changed metadata, ordinal, raw payload, normalized payload and initial issues refused. |
+| Migration/transaction controls | **PASS:** fresh schema; populated `0001b`–`0001f` upgrades with interrupted-stage recovery and exact replay; repeated migration is a byte-identical no-op; invalid legacy selections with FKs off/on leave database bytes unchanged; injected failure between validation and ledger insertion rolls back; checksum drift, history gap and unknown future version refused. |
+| Selection and erasure controls | **PASS:** creation, promotion, conflict, same-item selection, owner isolation, record/finalize rollback, run-first erasure and partial-erasure rollback; `foreign_key_check` empty and `integrity_check` `ok`. |
+| Focused Phase 1A: `tests.test_staged_integrity tests.test_review_fixes tests.test_storage tests.test_ingestion` | **109 run, 108 pass, 1 existing real-symlink skip**. |
+| Focused Phase 1B: `tests.test_libsql_compat tests.test_hrana_http` | **24 run, 24 pass**; native in-memory libSQL and loopback Hrana both carry the new migration/replay contract. |
+| Final full offline suite | **133 run, 132 pass, 1 existing real-symlink skip**; 0 failures/errors. Hrana sessions: **64, 68, 68, 56** HTTP requests, below the unchanged 200 cap. |
+
+Commands used `$env:PYTHONPATH='src'` and the explicit project interpreter with `-B -m unittest`.
+The initial red run named the two new regression methods in `tests.test_staged_integrity` with `-v`;
+focused commands used the module lists above with `-q`; full used `-B -m unittest discover -q`.
+Eight behavioral test methods were added in total; the adapter's explicit expected migration list now includes `0001g`.
+
+**Environment failure, resolved for this run.** The initial sandbox Phase 1B attempt ran 24 methods but reported
+15 failing subcases and 18 error subcases at loopback connection setup (`remote_connect_failed`). It is not a passing
+run. The owner approved running the same offline commands outside the sandbox; the focused and full reruns passed.
+The test sentinels deny non-loopback sockets, and only invented data/test TLS fixtures were used. No transport code,
+TLS verification, request limit or test assertion was weakened.
+
+**Remaining gates.** A different session must independently review this identified repair, including the completed
+initial-issue comparison, original reproductions, populated upgrade refusal and erasure order. Then separately authorize
+affected aggregate-only private P1-02 acceptance and a new final-tree P1-08 build/install/artifact check. Existing P1-07
+accepted risks are unchanged. Final Phase 1A closure and Phase 1B offline disposition follow those results; live D1-01–D1-06
+remain separately gated. No real data, live Turso, credentials, installs, Phase 2 code, branch switch, staging, publication
+or deployment occurred. This session stops here before independent review.
+
+### Same-session verification and independent-review blocker (2026-10-18)
+
+**No findings. Overall requested independent closure: BLOCKED, not PASS.**
+The owner requested independent review with `review-agent` and `chitragupta-review`, followed conditionally by
+affected private P1-02 and final-tree P1-08, and authorized evidence/documentation updates only. Both skills and
+`AGENTS.md` were read. This session implemented D-33/D-34, so it cannot satisfy D-30's non-implementer requirement.
+The repository review skill explicitly says self-review remains self-review; the named review-agent skill forbids
+delegating the review to another agent. No qualifying newer independent result was established from the repository
+evidence. No delegate was used and no implementation/test/migration file was changed in this review turn.
+
+**Reviewed identity.** Branch remains `phase1b/libsql-compatibility`, HEAD `92e4f7ff43ce201b4634b9c98a1d791b00a181d8`.
+The 32-file source/test/build manifest is still
+`f74bcc66fb76051a98de18f7dedb8f0572e0a2e145a4309b21e3e3faa83295ac`; `0001g` is still
+`301301940dbe786547e357652d12a1d7cbc743250f26ae6288035dc6a31c9275`.
+The complete working-tree diff, relevant ingestion/storage paths, migration chain and closure requirements were
+inspected. The earlier seven migration files have no diff. The project interpreter and versions were rechecked:
+Python 3.12.0, SQLite 3.42.0, libsql 0.1.11, setuptools 80.9.0, pip 26.2.1.
+
+**Current execution, invented fixtures only:**
+
+| Check | Result |
+| --- | --- |
+| Original D-32 regressions against pre-repair HEAD | **Expected FAIL:** 2 methods, 10 failing subcases, 0 errors/skips. HEAD `storage.py` was loaded in memory with migrations through `0001f`; the working tree was never reverted. |
+| Same regressions against current tree | **PASS:** 2 methods, 0 failures/errors/skips. The eight replay cases cover both return paths, with/without a zero-count seal and FKs off/on; the two deselection cases cover FKs off/on. |
+| D-33 controls | **PASS:** genuine empty/non-empty and concurrent-completion replay, conflict/poorer-observation/quarantine replay, altered capture refusal, unchanged evidence and closed transactions on refusal. |
+| D-34 controls | **PASS:** creation, promotion, conflict, same-item selection, owner isolation, recovery, finalization rollback, ordered owner erasure and partial-erasure rollback. Populated `0001b`–`0001f` upgrades, invalid-legacy refusal, injected failure, no-op migration, checksum/history/version refusal and integrity checks pass. |
+| Focused Phase 1A | **109 run / 108 pass / 1 existing real-symlink skip**, 0 failures/errors. |
+| Focused Phase 1B | **24 run / 24 pass**, 0 failures/errors/skips. |
+| Full offline suite | **133 run / 132 pass / 1 existing real-symlink skip**, 0 failures/errors. Hrana HTTP requests per session: **64, 68, 68, 56**, below the unchanged 200 ceiling. |
+
+Commands used `$env:PYTHONPATH='src'` and
+`C:\task\chitragupta\.venv\Scripts\python.exe -B -m unittest`, with focused module lists
+`tests.test_ingestion tests.test_storage tests.test_staged_integrity tests.test_review_fixes -q` and
+`tests.test_libsql_compat tests.test_hrana_http -q`, then `discover -q`.
+The first focused command mistakenly named nonexistent `tests.test_review` and `tests.test_file_safety`:
+86 entries ran, with 2 loader errors and 1 skip. It is not passing evidence; the corrected 109-test run above
+replaces it. The Phase 1B/full commands used the approved outside-sandbox loopback execution path with test network
+sentinels unchanged. No external network access, private export access, credential access or live database operation occurred.
+
+| Requested verdict | Disposition |
+| --- | --- |
+| D-33 repair acceptance | **BLOCKED:** functional verification PASS; required non-implementer review absent. |
+| D-34 repair acceptance | **BLOCKED:** functional verification PASS; required non-implementer review absent. |
+| P1-02 affected private acceptance | **BLOCKED / not run:** owner authorization is conditional on independent PASS, not established here. No private input was opened or searched for. |
+| P1-08 final-tree wheel | **BLOCKED / not run:** same prerequisite and ordered P1-02 step remain open. No environment creation, cache/artifact validation, install or build was attempted. Historical guard denials are not a newly observed permission denial in this turn. |
+| Phase 1A | **BLOCKED:** independent acceptance, affected P1-02 and exact-final-tree P1-08 remain mandatory. |
+| Phase 1B offline | **BLOCKED:** its 24 checks pass, but accepted shared-contract/Phase 1A closure remains missing. Live D1-01–D1-06 remain separately gated. |
+| Publication | **BLOCKED:** closure is incomplete and publication is explicitly outside authority. Nothing staged or committed. |
+
+**Next finite checkpoint:** an eligible session that implemented none of D-33/D-34 performs the requested independent
+review. Only after PASS may the conditionally approved aggregate-only private P1-02 and exact-final-tree cached,
+hash-verified offline P1-08 sequence proceed, subject to actual input availability and permission checks. Do not
+modify a guard, download dependencies or substitute an older wheel if that step is blocked. No new approval is
+invented as a prerequisite for the already conditionally authorized steps. P1-07 accepted risks, Phase 2 E1–E7,
+live-access boundaries and owner-controlled publication remain unchanged. All pre-existing changes are preserved.
+
+### Independent D-33/D-34 review and affected acceptance (2026-10-18)
+
+**No findings. D-33: PASS. D-34: PASS. P1-02: PASS. P1-08: BLOCKED. Final Phase 1A: BLOCKED.**
+Reviewer: Codex, this fresh review session, which implemented none of D-33/D-34 or the earlier repairs.
+No delegation, source/test/migration fix, guard edit, staging or publication occurred. Documentation updates
+are explicitly owner-authorized; all pre-existing changes were preserved. This satisfies D-30 reviewer separation.
+
+**Reviewed tree and environment.** Branch `phase1b/libsql-compatibility`, HEAD
+`92e4f7ff43ce201b4634b9c98a1d791b00a181d8`, plus the unstaged repair and untracked `0001g`.
+The pre-documentation 32-file raw-byte build-input manifest (documented sorted SHA-256 method, LF joins,
+no trailing newline) is `9ef2d202e58a43133f6069b47c200ea9d74250863b3ea233ef98c17b123252bd`.
+This freshly measured identity supersedes reliance on the earlier recorded `f74bcc66...` identity, which did
+not reproduce with that method. `0001g` remains SHA-256
+`301301940dbe786547e357652d12a1d7cbc743250f26ae6288035dc6a31c9275`; `0001`–`0001f` have no diff from HEAD.
+Windows 11 build 26300; explicit project `.venv` Python 3.12.0, SQLite 3.42.0,
+libsql 0.1.11, setuptools 80.9.0, pip 26.2.1. No dependency/environment was installed or created.
+
+| Criterion / failure scenario | Independent current evidence | Verdict |
+| --- | --- | --- |
+| D-33 / D-32(A): fabricated empty completed capture suppresses a nonempty import | Original two regression methods run against HEAD storage loaded in memory with migrations through `0001f`: expected 10 failing subcases, zero errors. Current tree: zero failures/errors. Both replay paths reject sealed/unsealed forgeries with FK off/on and preserve evidence. | PASS |
+| D-33 legitimate replay | Empty/nonempty and concurrent completion, conflict/poorer-observation/quarantine replay pass; altered envelope, ordinal, raw/normalized capture and initial issues fail closed. Initial issues match immutable normalized quality; operational warnings remain separate. | PASS |
+| D-34 / D-32(B): observation deletion plus NULL selection permits conflict replacement | NULL transition refused with FK off/on. Deleting the observation alone leaves the next changed body as conflict and preserves current revision. | PASS |
+| D-34 migration and recovery | Populated `0001b`–`0001f` upgrades preserve rows/ledger, recover interrupted staging and replay; invalid legacy state and injected migration failure roll back bytes/schema/ledger; repeat is a no-op; checksum/history/future-version refusals pass. | PASS |
+| D-34 legitimate writes and erasure | Initial creation, promotion, conflict, owner isolation, finalize rollback and ordered owner erasure pass; partial erasure rolls back when another run still references an item. Other owner survives; FK/integrity checks pass. | PASS |
+| Focused Phase 1A | 109 run / 108 pass / one accepted real-symlink skip; zero failures/errors. | PASS within D-19 scope |
+| Focused Phase 1B | 24 run / 24 pass. Native in-memory libSQL and loopback Hrana; sessions use 64/68/68/56 requests, below 200. | PASS offline checks |
+| Full offline suite | 133 run / 132 pass / one accepted real-symlink skip; zero test failures/errors. One loopback test-server thread logged TLS EOF during connection-failure testing; unittest completed successfully. | PASS within D-19 scope |
+
+Test commands used `$env:PYTHONPATH='src'` and
+`C:\task\chitragupta\.venv\Scripts\python.exe -B -m unittest` with
+`tests.test_ingestion tests.test_storage tests.test_staged_integrity tests.test_review_fixes -q`,
+`tests.test_libsql_compat tests.test_hrana_http -q`, then `discover -q`.
+All ran under the current sandbox; no escalation or external network access was needed.
+The two original regressions were also run directly against HEAD/current classes using an in-memory harness;
+no checkout or file replacement occurred.
+
+**Affected private P1-01/P1-02 acceptance: PASS.** After independent repair PASS, the owner supplied the
+approved external private input location. An ephemeral harness used the real `cli.main` with captured stdout/stderr:
+`import <private-export>`, `import <private-export> --database <new-private-disposable-db> --commit` twice,
+then preview against that DB. Socket creation, connection and DNS entry points were denied throughout.
+Dry-run, commit and replay reconcile 620 positions/identities: 618 text-bearing, 2 metadata-only, 220 enriched,
+400 base, zero quarantine. Fresh storage has 620 each of items, revisions, memberships, records and selected
+observations; one completed run, one 620-record seal and eight migration rows. All 620 raw/normalized snapshots
+and envelope metadata/versions match locally; duplicate groups and FK violations are zero, integrity is `ok`.
+Exact replay returns the original summary with only status changed; replay and preview preserve database bytes.
+Seven set/data/seal/REPLACE mutations fail with unchanged bytes. Socket calls: zero. Export unchanged.
+Connections closed; the resolved disposable path was checked under the temporary root before cleanup;
+database/sidecars/directory removal completed. No private path, filename, digest, identifier or excerpt is retained here.
+
+**P1-08: BLOCKED, missing verification rather than a code defect.** Conditional owner authorization is now
+satisfied; approval is not missing. Read-only inspection of the host pip cache found the 1,201,486-byte
+setuptools 80.9.0 wheel and verified SHA-256
+`062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922` against `requirements-build.lock`.
+The sandbox-local cache had no match; the host-profile cache did. Nothing was copied, downloaded or installed.
+Preflight through the unchanged local guard's `check_segment` rejects the documented `-m venv`, offline
+`-m pip ... install --no-index --no-deps --require-hashes`, and
+`-m pip ... wheel --no-index --no-deps --no-build-isolation` command shapes.
+Its reasons are environment creation prohibition and dependency installation requiring approval; the latter
+is a stale guard restriction despite the owner's current authorization. Guard SHA-256 remains
+`e00f3ffb837d57d97e009f28a1fbb5550450b53dc770edac2029062aacc54d8b`.
+No build/install was attempted past this preflight, no alternate invocation bypassed it, and no new automatic
+approval-review rejection is claimed. The older wheel cannot satisfy final-tree P1-08. Required next step:
+an owner-managed permitted execution path for the already approved exact-tree offline build/install and installed-wheel
+suite/CLI/resource inventory, or owner execution of those checks. Do not relax guards from this review.
+
+**Final dispositions:** P1-01/P1-02 PASS on the current tree; P1-03–P1-06 PASS from current offline execution;
+P1-07 PASS only within the existing D-19 accepted local-closure risk (real reparse and fresh POSIX remain unrun).
+D-32(A/B) are closed by the independent D-33/D-34 results. No unresolved confirmed defect was found.
+P1-08 BLOCKED, therefore Phase 1A BLOCKED and Phase 1B offline BLOCKED on Phase 1A closure.
+Phase 1B live D1-01–D1-06 remain BLOCKED on separate access/evidence; Phase 2 remains unapproved.
+No live credentials, personal database, paid service, download, implementation change or publication was accessed/executed.
+
+**Final preservation check.** All 31 source/test/build-lock/configuration inputs (excluding README) retain their
+pre-edit hashes, and the guard is unchanged. The 32-file build-input manifest after the README status update is
+`3cdc371a640d845a1cca2b5034e83b373cfda442509f80f81d132ad1ff181414`.
+The manifest change reflects README only; no code, tests or migrations changed during review. Remote opt-in is
+absent. `git diff --check` passes; existing changes remain unstaged/uncommitted on the same branch.
+
+### Owner-executed P1-08 and final disposition (2026-10-18)
+
+**P1-08 PASS. Phase 1A PASS. Phase 1B offline PASS. Phase 1B live BLOCKED.**
+Evidence provenance: the owner supplied the results of the manual Antigravity-terminal P1-08 run in this chat.
+Codex reconciled that owner report with the recorded independent review; it did not execute or rerun P1-08,
+inspect a retained wheel, or independently recompute the owner's wheel digest in this turn.
+The earlier agent-command blocker remains historical; owner execution supplies the missing acceptance evidence
+without requiring an agent guard change. No new installation, cleanup or guard operation was performed here.
+
+| Owner-supplied evidence | Recorded result |
+| --- | --- |
+| Reviewed source | HEAD `92e4f7ff43ce`, manifest `3cdc371a…`; matches the identifiers of the reviewed source used by the supplied manual procedure |
+| Wheel SHA-256 | `9d049974…`, an abbreviated digest supplied by the owner; the remaining characters are not available in this message and are not reconstructed |
+| Packaged migrations | Eight, `0001` through `0001g` |
+| Installed-package suite | 133 run / 131 passed / 2 expected skips |
+| Synthetic CLI and integrity | PASS |
+| Validated disposable cleanup | PASS |
+
+The full previously recorded source manifest is
+`3cdc371a640d845a1cca2b5034e83b373cfda442509f80f81d132ad1ff181414` and HEAD is
+`92e4f7ff43ce201b4634b9c98a1d791b00a181d8`; those full values come from prior repository evidence,
+not an expansion of an independently supplied full hash in this owner message. The wheel prefix identifies
+this reported run but is not a full cryptographic identifier. No wheel size or additional terminal output is invented.
+
+The two expected installed-suite skips are the unavailable real-Windows-symlink fixture and the optional native
+`libsql` comparison, which the documented core-only wheel installation deliberately leaves uninstalled.
+Neither skip is a pass. The native comparison already passed in the recorded project-venv offline review (24/24
+Phase 1B checks); the wheel skip does not replace that evidence. D-19's missing real-reparse and fresh-POSIX
+checks remain accepted risks only for local Phase 1A closure, not verified platform results or live approval.
+
+The owner procedure specified Python 3.12.0, bundled pip 23.2.1 and setuptools 80.9.0 installed only from the
+hash-verified offline wheel. The earlier read-only cache verification recorded its locked SHA-256
+`062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922`.
+These are the documented procedure and prerequisite evidence; this abbreviated owner result does not supply
+additional version output. The preceding independent review supplies environment versions and source-tree checks.
+
+| Gate | Final disposition and basis |
+| --- | --- |
+| P1-01 / P1-02 | PASS: recorded current private acceptance, 620 records, complete provenance, exact replay, integrity and cleanup; not rerun here |
+| P1-03–P1-06 | PASS: recorded independent regression review, original red/green reproductions and focused/full offline suites |
+| D-33 / D-34 | PASS: existing independent non-implementer acceptance closes D-32(A/B); no implementation changes in this turn |
+| P1-07 | PASS within explicit D-19 local-closure risk acceptance; real reparse/fresh POSIX remain skipped/unrun |
+| P1-08 | PASS: owner-executed installed-wheel, packaged migration, synthetic CLI/integrity and cleanup evidence above |
+| Phase 1A | PASS: all P1 criteria dispositioned, independent review recorded, remaining artifact evidence supplied |
+| Phase 1B offline | PASS: earlier independent adapter/cursor/transport review and re-review, D-30 decisions, latest 24/24 offline checks and now-closed shared Phase 1A contract |
+| Live D1-01–D1-06 | BLOCKED: exact-target access approval and live synthetic compatibility/cleanup/review evidence are still absent |
+| Phase 2 / publication / deployment | Not authorized; offline PASS does not advance these boundaries |
+
+No unresolved confirmed defect is recorded in the accepted offline scope. This is evidence reconciliation,
+not a new execution claim. Closure applies to the identified implementation; these subsequent status-only Markdown
+updates change the build-input manifest's README component, not package code, tests, migrations or packaging inputs.
+The recorded manifest remains the tested artifact's identity and must not be relabelled as a later working-tree digest.
+All pre-existing work is preserved, unstaged and uncommitted. No credentials, live databases, installs or tests were accessed/run.

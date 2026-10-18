@@ -216,6 +216,14 @@ class StorageTests(OfflineCase):
             self.repository.migrate()
         self.assertEqual(self.count("schema_migrations"), before + 1)
 
+    def test_migration_history_gap_refuses_without_writes(self):
+        self.repository.connection.execute("DELETE FROM schema_migrations WHERE version='0001e_current_selection_binding'")
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(SafeError, '^migration_history_gap$'):
+            self.repository.migrate()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertFalse(self.repository.connection.in_transaction)
+
     def test_failed_migration_rolls_back_all_new_schema(self):
         other = self.root / "new.sqlite3"
         with Repository(other) as repository:
