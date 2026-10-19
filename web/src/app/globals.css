@@ -1,0 +1,109 @@
+/* Token layer (plan section 9.1, V8): the only place raw color, type, radius and shadow values live. */
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-canvas: #f6f6f3;
+  --color-surface: #ffffff;
+  --color-subtle: #efefea;
+  --color-line: #e2e2dc;
+  --color-control: #8b8e94;
+  --color-ink: #1b1c1f;
+  --color-ink-2: #45484e;
+  --color-ink-3: #5f6268;
+  --color-accent: #4338ca;
+  --color-accent-strong: #3730a3;
+  --color-accent-soft: #eef0fe;
+  --color-on-accent: #ffffff;
+  --color-warn: #8a4b00;
+  --color-warn-soft: #fff4e0;
+  --color-danger: #b42318;
+  --color-danger-soft: #fef1f0;
+  --color-success: #12663f;
+  --color-success-soft: #e9f8ef;
+  --color-focus: #4338ca;
+
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.4286;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5556;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.3333;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 1.2667;
+
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-sm: 0 1px 2px rgb(27 28 31 / 0.06);
+  --shadow-md: 0 2px 8px rgb(27 28 31 / 0.08), 0 1px 2px rgb(27 28 31 / 0.05);
+  --shadow-lg: 0 16px 40px rgb(27 28 31 / 0.18);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    /* Keyboard focus is never hidden under the sticky header or the fixed bottom bar (WCAG 2.4.11). */
+    scroll-padding-top: 7.5rem;
+    scroll-padding-bottom: 6rem;
+  }
+  @media (min-width: 64rem) {
+    html {
+      scroll-padding-top: 1.5rem;
+      scroll-padding-bottom: 1.5rem;
+    }
+  }
+  body {
+    min-height: 100dvh;
+    font-size: var(--text-base);
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+  dialog::backdrop {
+    background: rgb(27 28 31 / 0.45);
+  }
+}
+
+@layer utilities {
+  .bidi-isolate {
+    unicode-bidi: isolate;
+  }
+  .wrap-anywhere {
+    overflow-wrap: anywhere;
+  }
+  .reading-measure {
+    max-width: 68ch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

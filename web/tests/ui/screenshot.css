@@ -1,0 +1,9 @@
+/* Screenshot-only: full-page capture keeps fixed/sticky bars at their first-screen position, which
+   misleads visual review. Bars are laid out in normal flow for the capture; V2/V4 run on the real layout. */
+body header,
+body nav {
+  position: static !important;
+}
+body nav.h-dvh {
+  height: auto !important;
+}

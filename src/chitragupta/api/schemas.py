@@ -1,0 +1,304 @@
+"""Request and response models for `/api/v1` (plan sections 7 and 8).
+
+Requests forbid unknown fields and carry explicit bounds. Responses expose only
+reviewed fields: never raw source JSON, envelopes, owner identifiers or paths.
+"""
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+ItemId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+Timestamp = Annotated[str, Field(description="UTC ISO 8601 timestamp")]
+Intent = Literal["learn", "research", "try", "opportunity", "reference"]
+WorkflowState = Literal["inbox", "in_progress", "archived"]
+BodyState = Literal["text_present", "metadata_only"]
+RunStatus = Literal["staged", "committing", "completed", "failed", "refused"]
+Outcome = Literal["accepted", "partial", "quarantined", "duplicate", "conflict"]
+Effect = Literal["inserted", "promoted", "unchanged", "duplicate", "conflict", "quarantined"]
+Topic = Annotated[str, StringConstraints(min_length=1, max_length=40)]
+
+ErrorCode = Literal[
+    "unauthenticated", "csrf_failed", "origin_rejected", "host_rejected", "not_found", "invalid_request",
+    "invalid_search_query", "version_mismatch", "revision_changed", "upload_changed", "import_in_progress",
+    "payload_too_large", "unsupported_media_type", "rate_limited", "migration_required",
+    "database_unavailable", "internal_error", "invalid_json", "invalid_envelope", "count_mismatch",
+    "input_too_large", "too_many_records", "invalid_record_container", "invalid_envelope_type",
+    "invalid_export_timestamp", "confirmation_mismatch",
+]
+
+
+class Response(BaseModel):
+    # Responses always carry every field, so defaults stay required in the exported contract.
+    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
+
+
+class Request(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class ErrorDetail(Response):
+    code: ErrorCode
+
+
+class ErrorBody(Response):
+    error: ErrorDetail
+
+
+class Health(Response):
+    status: Literal["ok", "migration_required"]
+
+
+class SessionState(Response):
+    authenticated: Literal[True] = True
+    csrf_token: Annotated[str, StringConstraints(min_length=32, max_length=128)]
+    expires_at: Timestamp
+
+
+class SessionRequest(Request):
+    launch_token: Annotated[str, StringConstraints(min_length=16, max_length=128)]
+
+
+class Annotation(Response):
+    user_title: str | None = None
+    intent_override_set: bool = False
+    intent: Intent | None = None
+    topics_override_set: bool = False
+    topics: list[Topic] = Field(default_factory=list, max_length=10)
+    workflow_state: WorkflowState = "inbox"
+    note: str = ""
+    version: int = Field(ge=0)
+    updated_at: Timestamp | None = None
+
+
+class AnnotationUpdate(Request):
+    user_title: Annotated[str, StringConstraints(min_length=1, max_length=120)] | None = None
+    intent_override_set: bool = False
+    intent: Intent | None = None
+    topics_override_set: bool = False
+    topics: list[Topic] = Field(default_factory=list, max_length=10)
+    workflow_state: WorkflowState = "inbox"
+    note: Annotated[str, StringConstraints(max_length=4000)] = ""
+
+
+class ItemSummary(Response):
+    id: ItemId
+    author_label: str | None
+    author_handle: str | None
+    published_at: Timestamp | None
+    imported_at: Timestamp
+    excerpt: Annotated[str, Field(max_length=280)]
+    body_state: BodyState
+    possible_truncation: bool
+    conflict_count: int = Field(ge=0)
+    intent: Intent | None
+    workflow_state: WorkflowState
+    user_title: str | None
+    topics: list[Topic]
+    removed: bool
+    link_count: int = Field(ge=0)
+    media_count: int = Field(ge=0)
+
+
+class ItemPage(Response):
+    items: list[ItemSummary]
+    total: int = Field(ge=0, description="Items matching the filters; at most 500 for search")
+    next_cursor: str | None
+
+
+class Link(Response):
+    url: str
+    origin: Literal["structured", "text_extracted", "relationship"]
+    transport: Literal["https", "http"]
+
+
+class Media(Response):
+    url: str
+    kind: str | None
+
+
+class Relationships(Response):
+    is_reply: bool | None
+    is_quote: bool | None
+    is_retweet: bool | None
+    in_reply_to_user: str | None
+    quoted_url: str | None
+
+
+class Quality(Response):
+    body_state: BodyState
+    possible_truncation: bool
+    enriched_reported: bool | None
+    issues: list[str]
+
+
+class Metrics(Response):
+    """Captured observations from the export, not verified engagement."""
+    replies: int | None
+    retweets: int | None
+    likes: int | None
+    bookmarks: int | None
+    views: int | None
+    quotes: int | None
+
+
+class Learning(Response):
+    state: Literal["not_enabled"] = "not_enabled"
+
+
+class ItemDetail(Response):
+    id: ItemId
+    canonical_url: str
+    text: str
+    author_label: str | None
+    author_handle: str | None
+    published_at: Timestamp | None
+    exported_at: Timestamp | None
+    imported_at: Timestamp
+    language: str | None
+    links: list[Link]
+    media: list[Media]
+    hashtags: list[str]
+    mentions: list[str]
+    relationships: Relationships
+    quality: Quality
+    metrics: Metrics
+    annotation: Annotation
+    current_revision_id: ItemId
+    conflict_count: int = Field(ge=0)
+    removed: bool
+    learning: Learning
+
+
+class RevisionSummary(Response):
+    id: ItemId
+    created_at: Timestamp
+    schema_version: str
+    is_current: bool
+    is_selected_by_user: bool
+
+
+class RevisionList(Response):
+    revisions: list[RevisionSummary]
+
+
+class RevisionDetail(Response):
+    id: ItemId
+    created_at: Timestamp
+    schema_version: str
+    text: str
+    author_label: str | None
+    published_at: Timestamp | None
+    links: list[Link]
+    media: list[Media]
+
+
+class CurrentRevisionRequest(Request):
+    revision_id: ItemId
+    expected_current_revision_id: ItemId
+
+
+class Observation(Response):
+    run_id: ItemId
+    ordinal: int = Field(ge=0)
+    adapter: str
+    adapter_version: str
+    normalizer_version: str
+    run_completed_at: Timestamp | None
+    outcome: Outcome
+    effect: Effect
+    issues: list[str]
+    link_origins: list[Literal["structured", "text_extracted", "relationship"]]
+    metrics: Metrics
+
+
+class Provenance(Response):
+    observations: list[Observation]
+
+
+class RemovalState(Response):
+    removed: bool
+
+
+class OutcomeCounts(Response):
+    accepted: int = Field(ge=0)
+    partial: int = Field(ge=0)
+    quarantined: int = Field(ge=0)
+    duplicate: int = Field(ge=0)
+    conflict: int = Field(ge=0)
+
+
+class EffectCounts(Response):
+    inserted: int = Field(ge=0)
+    promoted: int = Field(ge=0)
+    unchanged: int = Field(ge=0)
+    duplicate: int = Field(ge=0)
+    conflict: int = Field(ge=0)
+    quarantined: int = Field(ge=0)
+
+
+class QualityCounts(Response):
+    """Overlapping counters, unlike the exclusive outcome buckets."""
+    text_bearing: int = Field(ge=0)
+    metadata_only: int = Field(ge=0)
+    enriched: int = Field(ge=0)
+    not_enriched: int = Field(ge=0)
+    enrichment_unknown: int = Field(ge=0)
+
+
+class RecordOutcome(Response):
+    ordinal: int = Field(ge=0)
+    outcome: Outcome
+    effect: Effect | None
+    issues: list[str]
+    item_id: ItemId | None
+
+
+class ImportPreview(Response):
+    file_digest: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    total: int = Field(ge=0)
+    outcomes: OutcomeCounts
+    effects: EffectCounts
+    quality: QualityCounts
+    records: list[RecordOutcome]
+
+
+class ImportRun(Response):
+    id: ItemId
+    status: RunStatus
+    created_at: Timestamp
+    completed_at: Timestamp | None
+    total: int = Field(ge=0)
+    outcomes: OutcomeCounts
+    effects: EffectCounts
+
+
+class ImportRunPage(Response):
+    runs: list[ImportRun]
+    next_cursor: str | None
+
+
+class ImportRunDetail(Response):
+    run: ImportRun
+    records: list[RecordOutcome]
+    next_cursor: str | None
+
+
+class ErasurePreview(Response):
+    items: int = Field(ge=0)
+    revisions: int = Field(ge=0)
+    collections: int = Field(ge=0)
+    import_runs: int = Field(ge=0)
+    annotations: int = Field(ge=0)
+    confirmation_phrase: str
+
+
+class ErasureRequest(Request):
+    confirmation: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class ErasureResult(Response):
+    items: int = Field(ge=0)
+    revisions: int = Field(ge=0)
+    collections: int = Field(ge=0)
+    import_runs: int = Field(ge=0)
+    annotations: int = Field(ge=0)

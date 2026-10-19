@@ -1,0 +1,103 @@
+// V1 matrix: every route x required state at every viewport project, with V2-V4, V7, V12 and (via the
+// fixture) V13 checks. Mock-mode evidence is UI evidence only, never backend (P2-02/P2-05) evidence.
+import type { Page } from "@playwright/test";
+import { join } from "node:path";
+import { ITEMS, axeViolations, expect, overflowOffenders, ready, targetOffenders, test, typography } from "./support";
+
+type Cell = { name: string; path: string; state: string; dialog?: boolean; prepare?: (page: Page) => Promise<void> };
+
+// Screenshot-only: full-page capture keeps fixed/sticky bars at their first-screen position, which misleads
+// review. Bars are laid out in normal flow for the capture; V2/V4 above run on the real layout.
+const SCREENSHOT_CSS = join(__dirname, "screenshot.css");
+
+const ODD_EXPORT = { name: "synthetic-export.json", mimeType: "application/json", buffer: Buffer.from('{"tweets":[]}') };
+
+async function chooseExport(page: Page) {
+  await page.locator("input[type=file]").setInputFiles(ODD_EXPORT);
+}
+
+const item = (name: string, id: string, state = "ready"): Cell => ({ name, path: `/items/${id}`, state });
+
+export const CELLS: Cell[] = [
+  { name: "library-ready", path: "/", state: "ready" },
+  { name: "library-loading", path: "/?scenario=loading", state: "loading" },
+  { name: "library-empty", path: "/?scenario=empty", state: "empty" },
+  {
+    name: "library-no-results", path: "/", state: "no-results", prepare: async (page) => {
+      await ready(page, "ready");
+      await page.getByRole("searchbox", { name: "Search your library" }).fill("nonexistentsynthword");
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+    },
+  },
+  {
+    name: "library-filters", path: "/", state: "ready", dialog: true, prepare: async (page) => {
+      await ready(page, "ready");
+      const button = page.getByRole("button", { name: /^Filters/ });
+      if (await button.isVisible()) {
+        await button.click();
+        await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
+      }
+    },
+  },
+  { name: "library-unavailable", path: "/?scenario=unavailable", state: "error" },
+  { name: "library-session-ended", path: "/?scenario=unauthenticated", state: "error" },
+  { name: "library-rate-limited", path: "/?scenario=rate-limited", state: "error" },
+  item("item-typical", ITEMS.typical),
+  item("item-conflict", ITEMS.conflict),
+  item("item-metadata-only", ITEMS.metadataOnly),
+  item("item-long", ITEMS.long),
+  item("item-unbroken", ITEMS.unbroken),
+  item("item-rtl", ITEMS.rtl),
+  item("item-astral", ITEMS.astral),
+  item("item-bidi", ITEMS.bidi),
+  item("item-markup", ITEMS.markup),
+  item("item-instruction", ITEMS.instruction),
+  item("item-javascript-url", ITEMS.jsUrl),
+  item("item-not-found", ITEMS.otherOwner, "not-found"),
+  { name: "item-loading", path: `/items/${ITEMS.typical}?scenario=loading`, state: "loading" },
+  { name: "item-unavailable", path: `/items/${ITEMS.typical}?scenario=unavailable`, state: "error" },
+  { name: "import-ready", path: "/import", state: "ready" },
+  { name: "import-preview", path: "/import", state: "preview", prepare: async (page) => { await ready(page, "ready"); await chooseExport(page); } },
+  {
+    name: "import-completed", path: "/import", state: "completed", prepare: async (page) => {
+      await ready(page, "ready");
+      await chooseExport(page);
+      await page.getByRole("checkbox", { name: /skip 3 quarantined records/ }).check();
+      await page.getByRole("button", { name: /^Import \d/ }).click();
+    },
+  },
+  { name: "import-too-large", path: "/import?scenario=upload-too-large", state: "error", prepare: async (page) => { await ready(page, "ready"); await chooseExport(page); } },
+  { name: "learning", path: "/learning", state: "ready" },
+  { name: "data-ready", path: "/data-controls", state: "ready" },
+  {
+    name: "data-confirm", path: "/data-controls", state: "confirming", dialog: true, prepare: async (page) => {
+      await ready(page, "ready");
+      await page.getByRole("button", { name: "Erase library…" }).click();
+    },
+  },
+  { name: "data-unavailable", path: "/data-controls?scenario=unavailable", state: "error" },
+];
+
+for (const cell of CELLS) {
+  test(`${cell.name}`, async ({ page }) => {
+    await page.goto(cell.path);
+    if (cell.prepare) await cell.prepare(page);
+    await ready(page, cell.state);
+
+    expect(await overflowOffenders(page), "V2: horizontal overflow or clipped elements").toEqual([]);
+    expect(await axeViolations(page), "V3: axe WCAG A/AA violations").toEqual([]);
+    expect(await targetOffenders(page), "V4: target size and spacing").toEqual([]);
+    const type = await typography(page);
+    expect(type.body, "V7: body text size and line height").toEqual([]);
+    expect(type.sizes.length, `V7: font sizes in use ${type.sizes.join(", ")}`).toBeLessThanOrEqual(6);
+    expect(type.weights.length, `V7: font weights in use ${type.weights.join(", ")}`).toBeLessThanOrEqual(3);
+
+    if (cell.dialog) {
+      // Modal states are judged as the viewer sees them: the dialog over the current viewport.
+      await expect(page).toHaveScreenshot(`${cell.name}.png`);
+    } else {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page).toHaveScreenshot(`${cell.name}.png`, { fullPage: true, stylePath: SCREENSHOT_CSS });
+    }
+  });
+}

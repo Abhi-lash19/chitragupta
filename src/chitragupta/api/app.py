@@ -1,0 +1,62 @@
+"""Application factory. No import-time or construction-time I/O; no auto-migration."""
+from typing import Any
+
+from fastapi import FastAPI
+
+from .errors import install_handlers
+from .routes import router
+
+API_TITLE = "Chitragupta private library API"
+API_VERSION = "0.1.0"
+
+
+def create_app(service: Any = None, *, settings=None) -> FastAPI:
+    """Build the app. `service` is the owner-scoped library implementation (M3/M4); None in M1."""
+    if settings is not None:
+        from .service import LocalService
+        if service is not None:
+            raise ValueError("choose_settings_or_service")
+        service = LocalService(settings)
+    app = FastAPI(title=API_TITLE, version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None,
+                  redirect_slashes=False)
+    app.state.service = service
+    install_handlers(app)
+    app.include_router(router)
+    from .security import SecurityMiddleware
+    app.add_middleware(SecurityMiddleware, service=service)
+    app.openapi = lambda: contract_schema(app)
+    return app
+
+
+def contract_schema(app: FastAPI) -> dict:
+    """OpenAPI document that matches actual responses: validation failures are a fixed 400 envelope."""
+    if app.openapi_schema is None:
+        from fastapi.openapi.utils import get_openapi
+
+        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        for path in schema.get("paths", {}).values():
+            for operation in path.values():
+                if _is_default_422(operation):
+                    del operation["responses"]["422"]
+        components = schema.get("components", {}).get("schemas", {})
+        if not _references(schema, "HTTPValidationError"):
+            components.pop("HTTPValidationError", None)
+            components.pop("ValidationError", None)
+        app.openapi_schema = schema
+    return app.openapi_schema
+
+
+def _is_default_422(operation: dict) -> bool:
+    response = operation.get("responses", {}).get("422", {})
+    ref = response.get("content", {}).get("application/json", {}).get("schema", {}).get("$ref", "")
+    return ref.endswith("/HTTPValidationError")
+
+
+def _references(value: Any, name: str) -> bool:
+    if isinstance(value, dict):
+        if value.get("$ref", "").endswith("/" + name):
+            return True
+        return any(_references(v, name) for k, v in value.items() if k != "components")
+    if isinstance(value, list):
+        return any(_references(v, name) for v in value)
+    return False
