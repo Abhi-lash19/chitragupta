@@ -9,7 +9,8 @@ export const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900, mobile: false },
 ] as const;
 
-const PORT = 3000;
+// Keep automated runs separate from the owner's development server on port 3000.
+const PORT = 3100;
 const browserProjects: Project[] = VIEWPORTS.map((v) => ({
   name: v.name,
   testMatch: /ui\/.*\.spec\.ts/,
@@ -48,11 +49,11 @@ export default defineConfig({
     ...browserProjects,
   ],
   webServer: {
-    // Loopback only (reviewed npm script: next dev -H 127.0.0.1 -p 3000); mock client in development.
-    command: "npm run dev",
+    // Own the server and refuse an occupied port instead of testing an unknown process.
+    command: `node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p ${PORT}`,
     url: `http://127.0.0.1:${PORT}/learning`,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 120_000,
-    env: { NEXT_TELEMETRY_DISABLED: "1" },
+    env: { NEXT_TELEMETRY_DISABLED: "1", CHITRAGUPTA_E2E: "1" },
   },
 });

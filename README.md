@@ -132,8 +132,14 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
-**Phase 1A PASS; Phase 1B PASS (offline and live D1-01–D1-06, D-47).** Recorded project tests: 133 run / 132 passed / one accepted skip; owner installed-wheel tests: 133 run / 131 passed / two expected skips. Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation. Accepted platform risks remain explicit. The **Phase 2 plan is approved (D-48)** and starts at M0. Further live access, private P2-02 acceptance, Phase 3, publication and deployment are not approved.
+**Phase 1A PASS; Phase 1B PASS (offline and live D1-01–D1-06, D-47).** Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation; owner installed-wheel tests remain historical (133 run / 131 passed / two expected skips). Accepted platform risks remain explicit. The **Phase 2 plan is approved (D-48)** and M0–M4 are implemented with self-review PASS. Latest backend evidence: Python 201 run / 200 passed / one expected symlink skip; focused M3/M4 34/34; unchanged OpenAPI and passing typecheck. M2's historical browser evidence remains 193 passed / 40 viewport skips. **Stopped at mandatory independent M4 review**, pending a non-author reviewer; the browser still uses mocks until M5 integration. [M3/M4 evidence and limits](docs/phase2-m34-verification.md). Owner visual acceptance and later gates remain open. Further live access, private P2-02 acceptance, Phase 3, publication and deployment are not approved.
 
 ## Working with Codex and Claude Code
+
+Phase 2 M0–M4 are implemented on `phase2/private-library` (self-review,
+D-50–D-52), stopped for independent M4 review. To try the current synthetic-data UI, follow the
+[Windows PowerShell manual walkthrough](docs/phase2-m2-manual-verification.md).
+It explains startup/shutdown, every screen, phone layouts and the mock's lack
+of real persistence. The canonical handover records current evidence and gates.
 
 Read this README and [`AGENTS.md`](AGENTS.md) before making changes. Both tools follow its "Shared agent workflow". Resume from Git state and the tracked handover in [decisions and progress](docs/decisions-and-progress.md), then continue the approved milestone instead of re-planning. Implement only the approved phase, use invented data by default, run available tests, and keep changes reviewable. Do not create infrastructure or use real credentials without explicit authorization.

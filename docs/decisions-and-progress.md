@@ -1,6 +1,6 @@
 # MVP1 decisions, progress, and questions
 
-Updated: 2026-10-18 (Asia/Calcutta). Canonical repository handover, shared by Codex and Claude Code (D-49). Phase 1A **PASS**; Phase 1B offline **PASS**; Phase 1B live D1-01–D1-06 **PASS** (independent review, D-47). **Phase 2 plan approved (D-48)**, with D-42 accepted as a bounded limitation. Coding waits for M0: preserving these planning edits under Git rule 7, then exact pin and install approval. Earlier summary: Owner-reported P1-08 evidence records 133 installed tests / 131 passed / two expected skips, eight migrations through `0001g`, synthetic CLI/integrity PASS and validated disposable cleanup PASS. It closes the former artifact blocker alongside the recorded independent D-33/D-34 review and private P1-02 acceptance. No tests were rerun for this documentation reconciliation. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Live D1-01–D1-06 require separate approval and evidence; Phase 2 and publication remain unapproved.
+Updated: 2026-10-19 (Asia/Calcutta). Canonical repository handover, shared by Codex and Claude Code (D-49). Phase 1A **PASS**; Phase 1B offline **PASS**; Phase 1B live D1-01–D1-06 **PASS** (independent review, D-47). **Phase 2 plan approved (D-48)**, with D-42 accepted as a bounded limitation. M0–M2 are at `32f5bd2`; the unstaged tree preserves D-51 and adds M3/M4. Independent M4 review returned **FAIL** on three defects; the approved D-53 repairs have **self-review PASS** and stop for independent re-review. M5 is blocked. Further live access, private acceptance and publication remain separately gated. Earlier Phase 1 evidence remains in the [closure record](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18).
 
 ## Decision register
 
@@ -58,8 +58,13 @@ Updated: 2026-10-18 (Asia/Calcutta). Canonical repository handover, shared by Co
 | D-48 | **Phase 2 plan approved by the owner (2026-10-18)** | The owner approved [phase2-plan.md](phase2-plan.md) as the Phase 2 scope: O1–O7, O10 and every section 13 addition. O2–O4 approve the stacks and selection procedures. The exact versions, hashes, browser download and installs are approved separately at M0. D-35 is therefore approved as O10. D-42 is accepted as a bounded limitation: a much smaller remote re-import fails closed and never finalizes. It writes nothing partial, and Phase 2 is local-only, so no Phase 2 path uses it. The UI bar is now measurable: plan section 9.1 sets V1–V15, including Playwright screenshot/interaction checks, axe, overflow, target size, contrast, focus, motion, layout stability and an owner visual review. Section 9.2 sets the deterministic invented `synthetic-620` fixture. E1–E6 reconcile to PASS. E7 is open. FTS5 uses the probed default tokenizer. | O8 (private P2-02 acceptance) and O9 (`0002`/FTS on `chitragupta-dev`) stay separately gated. Revisit D-42 before any remote real-data import, O9 or Phase 4. The D-47 not-live-tested paths and the D-45 waiver remain as recorded. Independent review stays mandatory at M4 and M6. No installs, live access, Phase 3, publication or deployment. This planning update changed docs only. |
 | D-50 | **Phase 2 M0–M2 complete; self-review only (2026-10-19)** | **M0 pins:** Next/eslint-config-next 16.4.2 and React 19.3.1 take the O3 security exception (the Oct 14 RCE/DoS advisories affect Next ≤ 16.4.0); TypeScript 5.9.3 (`openapi-typescript` needs TS 5); ESLint 9.39.5 (the eslint-config-next plugins do not support ESLint 10; npm marks 9.x unsupported, dev-only); Tailwind 4.3.3; openapi-typescript 7.13.0; Playwright and `playwright-core` 1.63.0 (pinned so `@axe-core/playwright`'s open peer range cannot pull in 1.64.1; the cached Chromium build 1243 is reused, nothing downloaded); FastAPI 0.141.1, Starlette 1.6.0, Pydantic 2.13.5, uvicorn 0.53.0, httpx 0.28.1. `requirements-api.lock` is the 16-package hashed closure from `pip lock --uploaded-prior-to 2026-09-21`; `web/package-lock.json` has 470 entries, all from registry.npmjs.org with sha512, and one install-script package (unrs-resolver), installed with `npm ci --ignore-scripts`; `pip check` is clean. **M1:** a database-free FastAPI contract with 15 paths and no docs or schema routes; validation failures return a fixed `400 invalid_request` (FastAPI's echoing 422 is removed); byte-stable `web/openapi.json` and generated `schema.gen.ts`; a typed `ApiClient` with HTTP and mock implementations; the `synthetic-620` generator uses the real `normalize()`, reproduces the documented shapes, and its mock data validates against the Pydantic models. The production build carries neither the dataset sentinel nor mock code in client bundles. **M2:** a token-only responsive UI for Library, item detail (triage, revisions, removal, provenance), Import, Learning and Data controls. The route is `/data-controls` because a local settings read rule covers `data/` paths. The plan section 9.1 matrix (30 states × 5 viewports) passes, plus the V5, V6, V8, V9, V10 and 320 px checks. | Gaps: Node is still 22.14.0, and the owner must install 24.21.0 before M5/M6 acceptance; V14 is unmeasured until M5; V15 owner review is pending; transitive npm packages are not audited (the guard denies `npm audit`); Starlette warns that `httpx2` will replace httpx for its test client. Self-review fixed: 4 px target spacing, a `/search` query-model rejection, a 0.11 detail-page layout shift from skeleton reuse, a triage "Saved." confirmation lost on remount, and Next's auto-generated `web/AGENTS.md` (disabled with `agentRules: false`). Mock evidence is UI evidence only, never P2-02/P2-05 evidence. |
 | D-49 | **Shared Codex/Claude Code workflow (2026-10-18; owner-requested)** | Both tools follow one workflow in [AGENTS.md](../AGENTS.md) ("Shared agent workflow"). The tracked "Current handover" below is the single cross-tool handover. `CLAUDE.md` and `.claude/` stay local adapters with no extra authority. Agents resume from Git state and the handover, then continue the approved milestone without re-planning. One development session continues across self-review milestones. Every milestone ends with the same seven-item report. One independent reviewer session per phase is resumed for each gate (D-41). | A new development or reviewer session is opened only when context is lost, independence would be broken or the owner asks. Either tool may take over at a milestone boundary. Review gates and approval boundaries are unchanged. |
+| D-52 | **M3/M4 implemented; self-review PASS, independent M4 review pending (2026-10-19)** | Local-only `0002`, annotations, literal FTS, pins, import/removal/erasure and a session-protected FastAPI-to-SQLite service. Legacy compatibility stays on eight migrations; local `LibraryRepository` explicitly enables the ninth in the same ledger. | 34 focused tests pass; full offline suite 201 run / 200 passed / one expected symlink skip. OpenAPI/generated types and `0001*` unchanged; typecheck PASS. Stop before M5 for independent API/security review. [Evidence and limits](phase2-m34-verification.md). |
 
-### Current handover (2026-10-18)
+| D-53 | **Independent M4 FAIL; three approved repairs self-review PASS, re-review pending (2026-10-19)** | Guard revision-selection DELETE with owner-specific explicit erasure authority; compare actual evidence for conflict counts; align removal/detail/list membership scope. Three failing regressions reproduced the findings before implementation changes. Only unaccepted `0002` is amended; `0001*` remains unchanged. | Focused 41/41; full offline 208 run/207 passed/one expected skip, no failures/errors. Same independent reviewer must re-verify; no M5. [Repair evidence](phase2-m34-verification.md#independent-findings-and-approved-repairs-d-53-2026-10-19). |
+
+| D-54 | **Independent re-review FAIL on R1b; R2/R3 closed; R1b repair self-review PASS (2026-10-19)** | A non-author re-review closed R2, R3 and amended-`0002` upgrade/checksum behavior. It found R1b (high): explicit-rowid `INSERT OR REPLACE` removed a pin without firing the DELETE guard, so later imports promoted over it. The owner authorized only the narrow guard fix: `selection_insert_guard` now also refuses an existing `rowid`. Only unaccepted `0002` changed. New checksum `1c11572261e290bbda91a2a42aaa4d5aaaa9eefe5e230ad855ceb72ec79bab6c` (previous `599b8bf5…` databases fail closed). | Regression red→green; focused 42/42; full 209 run / 208 passed / one expected symlink skip. The re-review session implemented the fix, so a different non-author reviewer must verify R1b; M5 BLOCKED. Accepted `item_revisions` has an FK-off rowid-REPLACE gap, recorded for an owner decision. [Evidence](phase2-m34-verification.md#independent-re-review-and-r1b-repair-d-54-2026-10-19). |
+
+### Current handover (2026-10-19)
 
 - **Phase 1A: PASS.** Independent D-33/D-34 acceptance and private P1-01/P1-02 PASS are reconciled with owner-executed P1-08 PASS. P1-07 retains D-19's bounded local-only accepted risks.
 - **P1-08: PASS, owner execution.** Reviewed HEAD `92e4f7ff43ce`, source manifest `3cdc371a…`, wheel SHA-256 prefix `9d049974…`; eight migrations through `0001g`; installed suite 133/131/two expected skips; synthetic CLI/integrity and validated disposable cleanup PASS. Full wheel digest was not supplied here; no characters or additional output are invented.
@@ -68,11 +73,178 @@ Updated: 2026-10-18 (Asia/Calcutta). Canonical repository handover, shared by Co
   - An owner-run live attempt stopped in read-only D1-01 with `remote_stream_lost` after 2 requests; nothing was written (owner-reported, redacted).
   - D-43 handles the supported server stream closure. Its independent review (D-44) found one low defect, R1 (`ROLLBACK TO` counted as transaction completion), now repaired. Developer regression and self-review PASS; the owner waived the independent re-check for the next dev-only live test only (D-45). It has not passed independently.
   - The next attempt needs a new `RUN_ID`, the pending owner approvals (397 requests, 120 s settle, the 5 s risk, target consumption) and later an independent D1-06 review.
-- **Source state:** the Phase 1B work was merged into `main` by the owner (PR #5, `b9c33c0`). `main` was clean before this planning update. This update modifies only tracked planning/workflow docs, and they are unstaged and uncommitted. No code, migration, test, install, branch change or publication.
+- **Source state:** branch `phase2/private-library`, HEAD `32f5bd26187ab5b04e546ac011fd067a0a8d3bb3` (M0–M2), following planning commit `195ce1f`; Phase 1B was previously merged by the owner (PR #5, `b9c33c0`). Existing D-51 M2 configuration/documentation changes are preserved. D-52 adds backend/domain/schema/tests and evidence documents; all changes are unstaged and uncommitted. No branch switch, dependency install or Git history change occurred. Review untracked files as well as the tracked diff.
 - **Live run (owner-executed, 165/397 requests, `cleaned`):** self-review found it consistent with D1-01–D1-05 (D-46). The independent D1-06 review then returned **PASS** (D-47). Code provenance and token scope are owner-attested, not hash-proven, and the owner reports the token revoked.
 - **Phase 1B: PASS** (offline and live D1-01–D1-06). D-42 is accepted as a bounded limitation (D-48). The not-live-tested paths listed in D-47 remain open. D-45 remains a waiver.
-- **Phase 2: M0, M1 and M2 complete (self-review only; D-50).** Branch `phase2/private-library` from `195ce1f`, with all Phase 2 work unstaged and uncommitted. Exact pins and lockfiles are installed. M1 contracts, the generated types and the `synthetic-620` mock client are in place. The M2 responsive UI passes 193 Playwright checks against stored baselines. The V15 gallery (150 screenshots in `web/tests/__screenshots__/`) awaits owner review.
-- **Next: M3** (`0002`, `library.py`, `search.py`, finalize hook, bytes parser, migrate/reindex CLI). M3 is a self-review milestone that continues to the **M4 independent API/security review stop** ([plan §14](phase2-plan.md#14-milestones-and-checkpoints)). Owner V15 acceptance is needed before M5 closes. O8, O9, live access, Phase 3 and publication stay unapproved. Removing the private live manifest is still an owner action.
+- **Phase 2: M0, M1 and M2 implemented (self-review only; D-50/D-51).** Exact pins and lockfiles are installed. M1 contracts, generated types and the `synthetic-620` mock client are in place. The M2 server-selection repair passes self-review: unchanged focused detail test 1/1, occupied-port refusal PASS, complete browser suite 193 passed / 40 existing viewport skips / zero failures, Python 172 run / 171 passed / one symlink skip, TypeScript and lint PASS. The V15 gallery (150 screenshots in `web/tests/__screenshots__/`) still awaits owner review.
+- **M3/M4 review and repair:** independent review **FAIL** found one high selection-history DELETE bypass and two medium defects (false conflicts after compatible promotion; inconsistent multi-collection removal state). Owner-approved repairs now have **self-review PASS**: original three regressions red→green, focused 41/41 (32.457 s), full offline 208 run / 207 passed / one expected Windows symlink skip / zero failures or errors (99.576 s). Diff hygiene PASS; accepted migrations and OpenAPI/generated types unchanged. Only the under-review `0002` checksum changed; previous scratch databases using its old checksum fail verification and were not silently migrated. [D-53 evidence](phase2-m34-verification.md) contains exact commands, failure/cleanup history, raw-SQL/rollback/owner tests and scope semantics. All repair work remains unstaged and uncommitted.
+- **M4 re-review and R1b (D-54):** a non-author re-review closed R2, R3 and the amended-`0002` checks. It returned **FAIL** on R1b (high): explicit-rowid `INSERT OR REPLACE` removed a pin, and a later import then promoted over it. The owner-authorized narrow fix in unaccepted `0002` has **self-review PASS**: regression red→green, focused 42/42 (11.311 s), full 209 run / 208 passed / one expected symlink skip / zero failures or errors (68.587 s), reviewer probes 16/16. New `0002` checksum `1c11572261e290bbda91a2a42aaa4d5aaaa9eefe5e230ad855ceb72ec79bab6c`; databases with the previous `599b8bf5…` fail closed. `0001*`, OpenAPI and generated types are unchanged. All work is unstaged and uncommitted.
+- **Next gate: STOP for independent R1b review** ([plan §14](phase2-plan.md#14-milestones-and-checkpoints)). The D-54 session implemented the fix and cannot review it. Use thread `01a1545e-4b04-7620-9780-48ee49fd23ec` or another non-author session. The M4 verdict stays **FAIL until R1b passes independently**; M5 is **BLOCKED**. The FK-off rowid-REPLACE gap in accepted `item_revisions` awaits an owner decision (it would need a forward migration). The UI still uses M2 mocks. Browser/proxy integration, upload-hop/CSP/performance evidence, owner V15 acceptance and the Node upgrade remain outstanding. Single-process scope, post-commit erasure maintenance and the local-only erasure authorization function remain explicit limitations. O8/O9, further live access, Phase 3 and publication stay separately gated.
+
+### D-53: independent M4 findings and authorized repairs (2026-10-19)
+
+The independent review was read directly from the non-author review chat above;
+it changed no source, tests or docs. Its three confirmed findings supersede
+D-52's initial self-review conclusion. The owner authorized only their repair,
+offline verification and handover update, preserving the complete unstaged tree
+on `phase2/private-library`, HEAD/base `32f5bd26187ab5b04e546ac011fd067a0a8d3bb3`.
+
+Before implementation edits, three new regressions failed exactly as reported:
+selection DELETE did not raise, additive promotion produced `conflict_count=1`,
+and API removal returned true while detail returned false. After targeted repairs
+the unchanged reproductions passed. Further tests cover plain SQL with FK on/off,
+cross-owner deletion during erasure, rollback resetting erasure authority,
+preserved pin history, compatible populated upgrades, true conflicts, default
+and explicit/nondefault collection scope, replay/restore, timestamps and FTS
+rollback. The final focused and full results are in the current handover above.
+
+Repair files: `0002_library_search.sql`, `library.py`, `search.py`,
+`api/service.py`, `tests/test_library.py`, `tests/test_api_security.py`, plus the
+existing verification report and status/handover docs. No accepted migration,
+API contract, frontend, dependency or Git state was changed by this repair.
+One new test's alternate SQLite connection initially prevented fixture cleanup;
+explicit closing fixed the test resource handling, and validated host cleanup
+removed only its leftover synthetic fixture. All output and limitations are
+recorded in [the existing verification report](phase2-m34-verification.md).
+
+**Developer repair verification PASS; last independent M4 verdict FAIL; M5
+BLOCKED pending independent re-review.** No new reviewer was spawned, no M5 work
+was started, and no installation, private input, credential, Turso connection,
+staging, commit, push or deployment occurred.
+
+### D-52: M3/M4 continuous development (2026-10-19)
+
+Owner authorized M3 then M4 in one development cycle, stopping at independent M4
+review. Branch `phase2/private-library`, base `32f5bd2`; existing M2 configuration
+and documentation changes are preserved. No installs, private inputs, Turso or
+publication are authorized.
+
+**M3 self-review PASS:** 13 focused real-SQLite tests pass; full offline suite
+185 run / 184 passed / one expected Windows symlink skip (101.777 s), using the
+verified project `.venv` Python 3.12.0 / SQLite 3.42.0 and existing pinned extras.
+Commands: project interpreter `-B -m unittest tests.test_library -q`, then
+`-B -m unittest discover -s tests -v` (host run bounded to 300 s; synthetic data
+and loopback transports only). Log: `web/.cache/m2-debug/m3-regression.log`.
+Initial focused runs caught two test setup mistakes (generator function name and
+the existing duplicate-key error code), then a missing `possible_truncation`
+field in real list responses; all were corrected before the passing full run.
+
+Implemented `0002_library_search`, persistent/versioned annotations, derived
+projection and literal FTS5, keyset lists/search, append-only revision selections
+and import pins, same-transaction finalize synchronization, bounded bytes parsing,
+preview/commit/history, membership removal/restore, owner-wide erasure and
+explicit `migrate`/`reindex` CLI. `LibraryRepository` opts into the ninth migration
+in the same ledger; the existing `Repository`/Hrana compatibility path remains
+on its eight approved Phase 1 migrations and refuses a library ledger. This
+keeps `0002` local-only without changing prior migration files or remote budgets.
+CLI library imports now use the library repository. Migration and index failure
+rollback, two-owner isolation, sealed-stage recovery, replay, pin persistence,
+readonly preview, real response shapes and synthetic-620 (618 text-bearing plus
+two metadata-only items) are covered.
+
+**M4 self-review PASS; mandatory independent gate BLOCKED pending reviewer.**
+Configured FastAPI now delegates to request-scoped local SQLite connections after
+session/Host/Origin/CSRF/bounds checks. It uses explicit one-time launch-token
+bootstrap, expiry/logout, rate limits, serialized writes, optimistic annotation
+versions, one concurrent import and an erasure epoch that blocks late pre-erasure
+uploads. Errors and diagnostic output remain fixed/redacted. HTTP startup never
+migrates. OpenAPI and generated types remain unchanged. Final focused suite:
+34 run / 34 passed / zero failures/errors/skips (11.740 s). Final full offline
+suite: 201 run / 200 passed / zero failures/errors / one expected Windows symlink
+skip (75.158 s). Typecheck and `git diff --check` PASS. The initial 34-test run's
+sole failure was a test timestamp expectation; the normalizer's existing
+microsecond format was retained and the exact expected string corrected.
+
+[M3/M4 evidence](phase2-m34-verification.md) records commands, logs, changed
+boundaries and review scope. Important limits: in-process single-server locks;
+the documented HTTP-loopback cookie exception; logical erasure commits before
+checkpoint/VACUUM and cannot be rolled back if that maintenance fails. Browser
+integration, proxy-hop bounds, CSP and V14 are M5 work, not proven by direct API
+tests. V15, Node upgrade and separately gated O8/O9 remain open. Stop here; the
+implementer cannot pass the independent gate and has not begun M5.
+
+### D-51: M2 detail failure and Playwright server ownership (2026-10-19)
+
+Scope: owner-requested debugging on `phase2/private-library` at `32f5bd2`, using
+installed dependencies and synthetic fixtures only. This session implements the
+repair, so its evidence is **self-review**, not independent phase acceptance.
+
+**Reproduction and cause.** Read-only host process inspection identified
+`127.0.0.1:3000` as `node.exe` PID **33732**, parent **27528**, created
+2026-10-19 11:22:03 local, running
+`web/node_modules/next/dist/server/lib/start-server.js`. The saved
+`web/test-results/ui-matrix-item-typical-mobile-390/trace.zip` records a detail
+document HTTP **500** at 07:15:18 UTC, followed by the missing ready-state
+assertion and V13 console failures. The fresh reproduction recorded the same
+HTTP 500 at 07:26:25 UTC. With `DEBUG=pw:webserver`, Playwright logged HTTP 200
+for `/learning` and **WebServer is already available**: `reuseExistingServer:
+true` silently accepted that unhealthy pre-existing process. This is a
+confirmed medium test-environment selection defect. It explains why the item
+could not render; there is no evidence of a mobile layout defect or a specific
+outdated source revision in that server.
+
+Next's error was **Jest worker encountered 2 child process exceptions, exceeding
+retry limit**. Its development log also records repeated **write EPIPE** errors.
+The original reason for those worker exits is not established by the available
+log/trace and must not be presented as a proven dependency or application bug.
+No termination command was issued for PID 33732. A later read-only check found
+it and its port-3000 listener absent after configuration edits; Next watches
+its configuration for reloads, and the broken process's exact exit cause was
+not captured. No claim is made that it survived unchanged.
+
+**Minimal repair.** Playwright owns a loopback Next development server on
+**3100** and sets `reuseExistingServer: false`. `CHITRAGUPTA_E2E=1` selects
+`.next/e2e` so its compiler state/lock cannot collide with the manual server's
+`.next/dev`. TypeScript includes the generated types for both directories to
+avoid Next rewriting its configuration. The command invokes the already
+installed Next CLI directly. UI code, assertions, timeouts, retries and
+screenshot baselines are unchanged. A second startup attempt while the test
+server occupied 3100 correctly exited **1** with **is already used**, preserving
+the existing PID **20120**; no tests ran in that refusal probe.
+
+**Evidence environment and commands.** Windows; Node 22.14.0; Next 16.4.2;
+React 19.3.1; Playwright/playwright-core 1.63.0; TypeScript 5.9.3; cached Chromium
+build 1243 at the owner's existing local `ms-playwright` cache. The sandbox's
+separate browser-cache path was absent; the approved host execution used the
+existing cache without downloading. Python commands use
+`C:\task\chitragupta\.venv\Scripts\python.exe` (3.12.0; SQLite 3.42.0;
+FastAPI 0.141.1, Starlette 1.6.0, Pydantic 2.13.5, httpx 0.28.1).
+
+From `C:\task\chitragupta\web`, the original focused reproduction used:
+`node node_modules/@playwright/test/cli.js test --project=mobile-390 --grep=item-typical --workers=1 --reporter=line --output=test-results-debug-before`.
+It failed **1/1**, and its artifacts were moved without deletion into
+`.cache/m2-debug/before/`. The unchanged original `test-results` evidence is
+also preserved. After repair, the same selection with
+`--output=.cache/m2-debug/focused` passed **1/1**, with detail HTTP **200** and
+unchanged screenshot, axe, overflow, target, typography and V13 assertions.
+`npm.cmd run typecheck` and `npm.cmd run lint` both exited **0**.
+
+The full browser run uses
+`node node_modules/@playwright/test/cli.js test --reporter=line --output=.cache/m2-debug/regression`;
+its log is `web/.cache/m2-debug/regression.log`. The optional broader Python run
+uses the project interpreter's `-B -m unittest discover -s tests -v`.
+Its sandbox attempt stalled at the first API TestClient check and was
+interrupted, **incomplete**, without changing tests. The host retry is bounded
+to 240 seconds; its log is `web/.cache/m2-debug/python-regression-host.log`.
+The host retry completed successfully. The log names containing `phase1b-live`
+refer to the offline harness exercised against synthetic/local transports;
+this run made no live database connection.
+
+| Criterion | Disposition | Current evidence |
+| --- | --- | --- |
+| Original mobile-390 detail reproduction | **PASS after repair; self-review** | Before: 1 failed (HTTP 500, missing ready state, V13 console errors). After: 1 passed in 21.7 s, HTTP 200, original assertions/baseline unchanged. |
+| Server ownership and collision handling | **PASS** | Fresh server started on 3100; occupied-port probe refused startup with exit 1 and retained PID 20120. Final read-only check: no listeners on 3000 or 3100. |
+| Full frontend regression | **PASS** | 233 scheduled, 193 passed, 40 pre-existing viewport-scoped skips, zero failures; 9.5 min. Covers all 150 matrix screenshots plus interaction, keyboard, motion, contrast, layout stability, 320 px reflow and mock/static checks. |
+| TypeScript / ESLint | **PASS** | `npm.cmd run typecheck` and `npm.cmd run lint`, both exit 0. |
+| Full offline Python regression | **PASS on host retry** | 172 run, 171 passed, one explicit symlink-fixture skip (Windows 1314), zero failures/errors; 212.058 s. The interrupted sandbox attempt remains incomplete. Starlette/httpx and AnyIO alias deprecation warnings remain visible. |
+| M2 repair disposition | **PASS, self-review** | No UI or test assertion changes; diff checked, artifacts preserved. No independent acceptance claimed. |
+| V15 / overall Phase 2 acceptance | **BLOCKED / not granted** | Owner visual acceptance remains pending; M3 onward and independent M4/M6 evidence are outside this debug task. |
+
+Remaining boundaries: Node 24.21.0 upgrade before M5/M6, V14 performance evidence
+at M5, V15 owner visual acceptance, and the previously recorded dependency-audit
+gap remain open. M4/M6 independent gates, O8/O9 and further live access are not
+closed by mock UI tests. No installs, live access, private data, staging, commits,
+pushes or later milestone implementation occurred.
 
 ## Progress and evidence
 
@@ -410,11 +582,11 @@ Details: [re-review](phase1a-closure.md#independent-re-review-of-the-repairs-202
 | Independent findings repair | Locally validated; re-review pending | Verified `HEAD`/remote `main` at implementation `cc6d1dd`, reproduced all three defects before fixing; 87 tests plus repeated private acceptance pass; additive upgrade tested against actual baseline code |
 | Phase 1B | **PASS (offline and live)** | Independent adapter/transport evidence and 24/24 checks plus Phase 1A closure; owner-run synthetic live D1-01–D1-05 and independent D1-06 review (D-46/D-47). D-42 accepted as bounded (D-48). |
 | Phase 2 plan | **Approved (D-48)** | [phase2-plan.md](phase2-plan.md): reconciled E1–E7, `0002`, API/security boundaries, measurable UI quality bar (V1–V15), `synthetic-620` fixture, Playwright checks, typed mocks, milestones/checkpoints; O1–O7/O10 approved, O8/O9 separately gated |
-| Phase 2 | **M0–M2 complete (self-review, D-50)** | Pins and lockfiles installed; M1 contract, types and mock client; M2 UI with 193/193 Playwright checks (V1–V13). Next: M3, then the M4 independent review stop. V15 owner review is pending. |
+| Phase 2 | **D-53 repairs self-review PASS; independent M4 FAIL awaits re-review** | Focused 41/41; full offline 208 run/207 passed/one expected skip. Three original defect regressions red→green. M2 UI still uses mocks; no M5 work. V15, integrated browser evidence and later gates remain outstanding. |
 | Phase 3 | Not approved; not started | Automatic batch/category/card gates P3-01–P3-06; separate live-provider consent and finite budget required |
 | Phase 4 | Not approved; not started | Operational auth/recovery/retention gates; no first-time dev validation deferred here |
 | Official X/API/deep research | Outside MVP1; unverified | Later user-initiated/scoped feasibility and access/cost approval |
-| Application tests and integrations | **Offline evidence PASS (2026-10-19)** | Project suite 172 run / 171 pass / 1 symlink skip, including 12 new M1 tests. Phase 2 web: 193 Playwright checks pass against baselines, with 40 viewport-scoped skips. Owner installed-wheel suite 133/131/two expected skips (historical). |
+| Application tests and integrations | **Offline evidence PASS (2026-10-19, D-51 self-review)** | Fresh host project suite 172 run / 171 pass / 1 symlink skip; initial sandbox attempt interrupted. Phase 2 web: 193 passed against unchanged baselines / 40 existing viewport skips. Focused detail, collision refusal, typecheck and lint PASS. Owner installed-wheel suite 133/131/two expected skips remains historical. |
 | Documentation validation | Repair evidence and handover updated | Existing planning changes are preserved. The repair changes shared storage, adds `0001g`, updates focused regressions and the adapter migration expectation, and records current evidence. Earlier migration blobs and Phase 2 code are unchanged; changes remain unstaged and uncommitted. |
 | Phase 1A closure | **PASS** | Owner P1-08 resolves the former artifact blocker; independent D-33/D-34 and private P1-02 remain PASS. |
 | Repository review skill | Created and format-validated locally | [`chitragupta-review`](../.agents/skills/chitragupta-review/SKILL.md) defines requirement/invariant mapping, evidence classes, severity, minimal regressions and deterministic PASS/FAIL/BLOCKED closure. The bundled validator passes. |
@@ -456,6 +628,6 @@ paid API or publication operation occurred.
 
 **Current closure: Phase 1A PASS; Phase 1B offline PASS.** Owner-executed P1-08 evidence resolves the former blocker. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). No tests were rerun. Stop before live Phase 1B: exact-target synthetic-only approval, live evidence and independent D1-06 review remain required. Phase 2 and publication are not approved.
 
-**Current approval (2026-10-18, D-48/D-49):** the owner approved the Phase 2 plan (O1–O7, O10, section 13) and accepted D-42 as a bounded limitation. Phase 1B is PASS (D-47). The next checkpoint is **Phase 2 M0**: Git rule 7 preservation of these planning edits, then owner approval of the exact pin list and installs. O8, O9, live access, Phase 3, publication and deployment remain unapproved. Paragraphs above this one are history.
+**Current checkpoint (2026-10-19, D-53):** the owner authorized repair of all three independent M3/M4 findings. Developer regression and self-review pass; **stop for the same independent reviewer's re-verification before M5**. The independent FAIL is not yet closed. No new installation authority was used. O8, O9, further live access, Phase 3, publication and deployment remain separately gated. Earlier approval paragraphs are history.
 
 The transport is enabled in code, but only an explicit live approval plus the `CHITRAGUPTA_PHASE1B_ALLOW_REMOTE` opt-in and supplied credentials can make it connect. Live approval must specify the exact `chitragupta-dev` endpoint, scoped credential, empty/disposable isolation, synthetic DDL/DML/FTS operations, finite runtime/request/response bounds, reconciliation and cleanup. D1-01–D1-06 remain unclosed. Personal data, later features, paid calls, publication, deployment, and schedules stay excluded.

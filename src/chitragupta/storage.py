@@ -53,15 +53,22 @@ _CURRENT_REVISION_REQUIRED_SQL = (
     "SELECT 1 FROM items i WHERE i.current_revision_id IS NULL AND EXISTS ("
     "SELECT 1 FROM import_records r WHERE r.owner_id=i.owner_id AND r.item_id=i.id) LIMIT 1")
 # Migrations whose backfill, sealing or check needs results before the next one.
-_FOLLOW_UP = ("0001a_observation_integrity", "0001b_capture_sealing", "0001g_current_revision_required")
+_FOLLOW_UP = ("0001a_observation_integrity", "0001b_capture_sealing", "0001g_current_revision_required",
+              "0002_library_search")
 
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
-def migration_files() -> list[tuple[str, str]]:
-    return [(p.stem, p.read_text()) for p in sorted(Path(__file__).with_name("migrations").glob("*.sql"))]
+def migration_files(*, library=False) -> list[tuple[str, str]]:
+    """One ledger; the Phase 1B compatibility path remains pinned to Phase 1.
+
+    LibraryRepository explicitly opts into the local-only Phase 2 extension.
+    Unknown applied migrations still fail verification rather than being ignored.
+    """
+    return [(p.stem, p.read_text()) for p in sorted(Path(__file__).with_name("migrations").glob("*.sql"))
+            if library or p.name.startswith("0001")]
 
 
 def statements(script: str):
@@ -99,6 +106,7 @@ def context_value(value: str) -> str:
 
 
 class Repository:
+    library = False
     def __init__(self, path: str | Path, *, readonly: bool = False):
         self.path = local_path(path)
         self.readonly = readonly
@@ -194,14 +202,16 @@ class Repository:
 
     def verify(self):
         try:
-            expected, applied = self._verify(migration_files())
+            expected, applied = self._verify(migration_files(library=self.library))
             if expected.keys() != applied.keys():
                 raise SafeError("migration_required")
         except sqlite3.Error:
             raise SafeError("invalid_database_schema") from None
 
     def migrate(self, migrations=None):
-        migrations = migration_files() if migrations is None else migrations
+        migrations = migration_files(library=self.library) if migrations is None else migrations
+        if any(name == "0002_library_search" for name, _ in migrations) and not self.library:
+            raise SafeError("library_repository_required")
         try:
             with self.transaction():
                 ledger = self._batch([("CREATE TABLE IF NOT EXISTS schema_migrations "
@@ -227,6 +237,9 @@ class Repository:
                         if name == "0001b_capture_sealing":
                             for run in self.connection.execute("SELECT owner_id,id FROM import_runs").fetchall():
                                 self._seal_capture(run["owner_id"], run["id"])
+                        if name == "0002_library_search":
+                            from .search import rebuild
+                            rebuild(self.connection)
                 self._batch(pending)
                 if self.connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise SafeError("foreign_key_violation")
@@ -323,7 +336,15 @@ class Repository:
         context_value(owner_id)
         self.verify()
         current, observations, _item_ids, _revision_ids = self._state(envelope, owner_id)
-        return plan(envelope, current, {key: value.item for key, value in observations.items()})[0]
+        return plan(envelope, current, {key: value.item for key, value in observations.items()},
+                    pinned=self._pins(owner_id))[0]
+
+    def _pins(self, owner_id):
+        if not self.library:
+            return frozenset()
+        return frozenset((r[0], r[1]) for r in self.connection.execute(
+            "SELECT namespace, external_id FROM items i WHERE owner_id=? AND EXISTS "
+            "(SELECT 1 FROM revision_selections s WHERE s.owner_id=i.owner_id AND s.item_id=i.id)", (owner_id,)))
 
     def _after_stage(self):
         """Failure-injection boundary: sealed input is durable, no items are visible."""
@@ -462,7 +483,8 @@ class Repository:
             # Read every lookup up front under the write lock, then send all
             # writes in their original order: one atomic finalization.
             current, observations, item_ids, revision_ids = self._state(staged, owner_id, for_writes=True)
-            summary, plans = plan(staged, current, {key: value.item for key, value in observations.items()})
+            summary, plans = plan(staged, current, {key: value.item for key, value in observations.items()},
+                                  pinned=self._pins(owner_id))
             record_ids = {row["ordinal"]: row["id"] for row in rows}
             writes = [("UPDATE import_runs SET status='committing' WHERE owner_id=? AND id=?", (owner_id, run_id))]
             for action in plans:
@@ -471,6 +493,10 @@ class Repository:
             writes.append(("UPDATE import_runs SET status='completed', summary_json=?, completed_at=? WHERE owner_id=? AND id=?",
                            (canonical(summary.to_dict()), now(), owner_id, run_id)))
             self._batch(writes)
+            if self.library:
+                from .search import sync_item
+                for item_id in set(item_ids.values()):
+                    sync_item(self.connection, owner_id, item_id)
             self._after_record()
             return summary
 

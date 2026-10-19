@@ -1,8 +1,12 @@
 # Phase 2 implementation plan: private responsive library
 
 Status: **APPROVED by the owner on 2026-10-18 (D-48).** This revision records the approval, the reconciled entry
-criteria, the UI quality bar and the shared Codex/Claude Code workflow. It is documentation only: no Phase 2 code,
-dependency, fixture or branch exists yet. Approval covers milestones M1–M6 in the order and with the checkpoints of
+criteria, the UI quality bar and the shared Codex/Claude Code workflow. Implementation status as of 2026-10-19:
+M0–M4 exist on `phase2/private-library` (self-review, D-50–D-52). M3/M4 focused tests pass 34/34; full offline
+suite 201 run / 200 passed / one expected skip. **Stopped at independent M4 review, pending a non-author reviewer.**
+See [M3/M4 evidence and limits](phase2-m34-verification.md), the [canonical handover](decisions-and-progress.md),
+and the [local mock walkthrough](phase2-m2-manual-verification.md). The UI remains on M2 mocks until M5 integration.
+Approval covers milestones M1–M6 in the order and with the checkpoints of
 section 14 once M0 closes. It does **not** authorize installing packages or downloading browsers before the exact M0
 pin approval, O8 private acceptance, O9 remote validation, any live database access, Phase 3, publication or
 deployment. Authoritative sources: `AGENTS.md`, `README.md`, `docs/mvp1-foundation.md` (Phase 2 section),

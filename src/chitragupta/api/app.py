@@ -10,12 +10,20 @@ API_TITLE = "Chitragupta private library API"
 API_VERSION = "0.1.0"
 
 
-def create_app(service: Any = None) -> FastAPI:
+def create_app(service: Any = None, *, settings=None) -> FastAPI:
     """Build the app. `service` is the owner-scoped library implementation (M3/M4); None in M1."""
-    app = FastAPI(title=API_TITLE, version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
+    if settings is not None:
+        from .service import LocalService
+        if service is not None:
+            raise ValueError("choose_settings_or_service")
+        service = LocalService(settings)
+    app = FastAPI(title=API_TITLE, version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None,
+                  redirect_slashes=False)
     app.state.service = service
     install_handlers(app)
     app.include_router(router)
+    from .security import SecurityMiddleware
+    app.add_middleware(SecurityMiddleware, service=service)
     app.openapi = lambda: contract_schema(app)
     return app
 

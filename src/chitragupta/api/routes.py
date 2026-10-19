@@ -1,15 +1,16 @@
 """Route declarations for `/api/v1` (plan section 7).
 
 Handlers stay thin: they validate input and delegate to the library service
-attached as `app.state.service`. M1 attaches none, so every route that needs
-data answers `503 database_unavailable`; M3/M4 supply the implementation and
-the session/CSRF/Origin enforcement without changing this contract.
+attached as `app.state.service`. The database-free contract app attaches none
+and answers `503 database_unavailable`. The configured M4 app binds every call
+to the middleware-authenticated session and a request-scoped SQLite connection.
 """
 from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import APIRouter, Body, Header, Path, Query, Request
 from fastapi.responses import Response as RawResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from starlette.concurrency import run_in_threadpool
 
 from . import schemas as s
 from .errors import ApiError
@@ -43,7 +44,7 @@ def service(request: Request) -> LibraryService:
     implementation = getattr(request.app.state, "service", None)
     if implementation is None:
         raise ApiError("database_unavailable")
-    return implementation
+    return implementation.bind(request)
 
 
 class ListFilters(BaseModel):
@@ -75,20 +76,33 @@ def get_health(request: Request) -> s.Health:
 
 @router.get("/session", response_model=s.SessionState, responses=errors(401), operation_id="getSession")
 def get_session(request: Request) -> s.SessionState:
-    return service(request).call("get_session")
+    service(request)  # Unconfigured contract app fails closed.
+    return request.app.state.service.sessions.state(request.state.session)
 
 
 @router.post("/session", response_model=s.SessionState, responses=errors(400, 401, 403, 429),
              operation_id="createSession")
-def create_session(request: Request, body: s.SessionRequest) -> s.SessionState:
-    return service(request).call("create_session", body=body)
+def create_session(request: Request, body: s.SessionRequest, response: RawResponse) -> s.SessionState:
+    service(request)
+    from .security import COOKIE
+    sessions = request.app.state.service.sessions
+    sid, session = sessions.create(body.launch_token)
+    # HTTP-only loopback exception: __Host- requires Secure + Path=/, incompatible
+    # with the approved HTTP /api cookie scope. Non-loopback serving is refused.
+    response.set_cookie(COOKIE, sid, httponly=True, samesite="strict", path="/api", secure=False,
+                        max_age=sessions.settings.absolute_seconds)
+    return sessions.state(session)
 
 
 @router.delete("/session", status_code=204, response_class=RawResponse, responses=errors(401, 403),
                operation_id="deleteSession")
 def delete_session(request: Request, _csrf: CSRF) -> RawResponse:
-    service(request).call("delete_session")
-    return RawResponse(status_code=204)
+    service(request)
+    from .security import COOKIE
+    request.app.state.service.sessions.delete(request.state.session_id)
+    response = RawResponse(status_code=204)
+    response.delete_cookie(COOKIE, path="/api", httponly=True, samesite="strict")
+    return response
 
 
 @router.get("/items", response_model=s.ItemPage, responses=READ_ERRORS, operation_id="listItems")
@@ -152,7 +166,8 @@ def search_items(request: Request, filters: Annotated[SearchFilters, Query()]) -
 @router.post("/imports/preview", response_model=s.ImportPreview, responses=errors(400, 401, 403, 413, 415, 422, 429, 503),
              openapi_extra=UPLOAD_BODY, operation_id="previewImport")
 async def preview_import(request: Request, _csrf: CSRF) -> s.ImportPreview:
-    return service(request).call("preview_import", request=request)
+    bound = service(request)
+    return await run_in_threadpool(bound.call, "preview_import", raw=await request.body())
 
 
 @router.post("/imports", response_model=s.ImportRun, responses=errors(400, 401, 403, 409, 413, 415, 422, 429, 503),
@@ -160,8 +175,9 @@ async def preview_import(request: Request, _csrf: CSRF) -> s.ImportPreview:
 async def commit_import(request: Request, _csrf: CSRF,
                         expected_digest: Annotated[str, Query(pattern=r"^[0-9a-f]{64}$")],
                         allow_partial: bool = False) -> s.ImportRun:
-    return service(request).call("commit_import", request=request, expected_digest=expected_digest,
-                                 allow_partial=allow_partial)
+    bound = service(request)
+    return await run_in_threadpool(bound.call, "commit_import", raw=await request.body(), expected_digest=expected_digest,
+                                  allow_partial=allow_partial)
 
 
 @router.get("/imports", response_model=s.ImportRunPage, responses=READ_ERRORS, operation_id="listImports")

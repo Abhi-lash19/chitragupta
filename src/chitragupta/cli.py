@@ -1,4 +1,4 @@
-"""Explicit local operations and aggregate-only JSON output."""
+"""Explicit local operations; only `serve` prints an ephemeral launch token."""
 import argparse
 import json
 import sys
@@ -6,7 +6,8 @@ import sys
 from .contracts import SafeError
 from .ingestion import local_path, read_export
 from .planning import plan
-from .storage import Repository, context_value
+from .storage import context_value
+from .library import LibraryRepository as Repository
 
 
 class SafeParser(argparse.ArgumentParser):
@@ -15,7 +16,7 @@ class SafeParser(argparse.ArgumentParser):
 
 
 def parser():
-    result = SafeParser(prog="chitragupta", description="Offline private JSON ingestion; no network operations.")
+    result = SafeParser(prog="chitragupta", description="Private local ingestion/library operations and loopback-only API.")
     commands = result.add_subparsers(dest="command", required=True)
     load = commands.add_parser("import", help="Validate/preview a local export; writes require --commit.")
     load.add_argument("file")
@@ -28,10 +29,42 @@ def parser():
     cleanup.add_argument("--database", required=True)
     cleanup.add_argument("--owner", default="local")
     cleanup.add_argument("--commit", action="store_true")
+    migrate = commands.add_parser("migrate", help="Explicitly apply local library migrations; never run by API startup.")
+    migrate.add_argument("--database", required=True)
+    reindex = commands.add_parser("reindex", help="Rebuild/check the local derived search index.")
+    reindex.add_argument("--database", required=True)
+    reindex.add_argument("--check", action="store_true")
+    serve = commands.add_parser("serve", help="Run the single-process loopback API; never auto-migrates.")
+    serve.add_argument("--database", required=True)
+    serve.add_argument("--owner", default="local")
+    serve.add_argument("--collection", default="x-bookmarks")
+    serve.add_argument("--host", default="127.0.0.1", choices=["127.0.0.1"])
+    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--frontend-port", type=int, default=3000)
     return result
 
 
 def execute(args):
+    if args.command == "serve":
+        from .api import create_app
+        from .api.settings import Settings
+        import uvicorn
+        settings = Settings(args.database, args.owner, args.host, args.port, args.frontend_port, args.collection)
+        with Repository(settings.database, readonly=True) as repository:
+            repository.verify()
+        app = create_app(settings=settings)
+        print("One-time local launch token: " + app.state.service.sessions.launch_token, flush=True)
+        uvicorn.run(app, host=settings.host, port=settings.port, workers=1, access_log=False,
+                    proxy_headers=False, log_level="warning")
+        return {"status": "stopped"}, 0
+    if args.command == "migrate":
+        with Repository(args.database) as repository:
+            repository.migrate()
+        return {"status": "completed"}, 0
+    if args.command == "reindex":
+        with Repository(args.database, readonly=args.check) as repository:
+            result = repository.reindex(check_only=args.check)
+        return result, 2 if result["mismatches"] else 0
     context_value(args.owner)
     if args.command == "cleanup-staging":
         if not local_path(args.database).exists():

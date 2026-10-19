@@ -100,6 +100,13 @@ def read_export(path: str | Path, *, limits: Limits = Limits()) -> ImportEnvelop
             raw = stream.read(limits.max_bytes + 1)
     except OSError:
         raise SafeError("input_unreadable") from None
+    return parse_export_bytes(raw, limits=limits)
+
+
+def parse_export_bytes(raw: bytes, *, limits: Limits = Limits()) -> ImportEnvelope:
+    """The same bounded parser for file imports and in-memory HTTP uploads."""
+    if not isinstance(raw, bytes):
+        raise SafeError("invalid_json")
     if len(raw) > limits.max_bytes:
         raise SafeError("input_too_large")
     try:

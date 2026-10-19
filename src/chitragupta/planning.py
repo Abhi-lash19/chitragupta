@@ -54,7 +54,7 @@ class RecordPlan:
 
 
 def plan(envelope: ImportEnvelope, current: dict[tuple[str, str], dict] | None = None,
-         observations: dict | None = None) -> tuple[ImportSummary, list[RecordPlan]]:
+         observations: dict | None = None, *, pinned: frozenset = frozenset()) -> tuple[ImportSummary, list[RecordPlan]]:
     state = dict(current or {})
     selected_observations = dict(observations or {})
     summary = ImportSummary("dry_run", len(envelope.records))
@@ -83,7 +83,11 @@ def plan(envelope: ImportEnvelope, current: dict[tuple[str, str], dict] | None =
                     effect = "unchanged"
                     select_observation = prefer_observation(selected_observations.get(identity), item)
                 elif contains(previous_evidence, incoming_evidence):
-                    effect, select = "promoted", True
+                    if identity in pinned:
+                        effect = outcome = "conflict"
+                        issues.add("user_selected_revision")
+                    else:
+                        effect, select = "promoted", True
                 elif contains(incoming_evidence, previous_evidence):
                     effect, outcome = "unchanged", "partial"
                     issues.add("poorer_observation")
