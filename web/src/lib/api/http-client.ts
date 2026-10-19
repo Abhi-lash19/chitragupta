@@ -1,0 +1,79 @@
+// Same-origin `/api/v1` client (integrated in M5). No caching, no storage, cookies same-origin only.
+import { ApiClient, ApiError } from "./client";
+import type { ErrorCode, Health, SessionState } from "./types";
+
+type Method = "GET" | "POST" | "PUT" | "DELETE";
+
+export class HttpApiClient implements ApiClient {
+  private csrfToken: string | null = null;
+
+  private async request<T>(method: Method, path: string, init: { body?: BodyInit; json?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+    const headers: Record<string, string> = { Accept: "application/json", ...init.headers };
+    if (method !== "GET") {
+      headers["X-CSRF-Token"] = await this.csrf();
+    }
+    let body = init.body;
+    if (init.json !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(init.json);
+    }
+    let response: Response;
+    try {
+      response = await fetch(`/api/v1${path}`, { method, headers, body, cache: "no-store", credentials: "same-origin", redirect: "error" });
+    } catch {
+      throw new ApiError("database_unavailable", 503);
+    }
+    if (!response.ok) {
+      throw new ApiError(await errorCode(response), response.status);
+    }
+    return (response.status === 204 ? undefined : await response.json()) as T;
+  }
+
+  private async csrf(): Promise<string> {
+    if (!this.csrfToken) {
+      this.csrfToken = (await this.getSession()).csrf_token;
+    }
+    return this.csrfToken;
+  }
+
+  health = () => this.request<Health>("GET", "/health");
+  getSession = () => this.request<SessionState>("GET", "/session");
+  listItems: ApiClient["listItems"] = (query) => this.request("GET", `/items${search(query)}`);
+  searchItems: ApiClient["searchItems"] = (query) => this.request("GET", `/search${search(query)}`);
+  getItem: ApiClient["getItem"] = (id) => this.request("GET", `/items/${id}`);
+  listRevisions: ApiClient["listRevisions"] = (id) => this.request("GET", `/items/${id}/revisions`);
+  getRevision: ApiClient["getRevision"] = (id, revisionId) => this.request("GET", `/items/${id}/revisions/${revisionId}`);
+  getProvenance: ApiClient["getProvenance"] = (id) => this.request("GET", `/items/${id}/provenance`);
+  updateAnnotation: ApiClient["updateAnnotation"] = (id, body, expectedVersion) =>
+    this.request("PUT", `/items/${id}/annotation`, { json: body, headers: { "If-Match": String(expectedVersion) } });
+  selectCurrentRevision: ApiClient["selectCurrentRevision"] = (id, body) =>
+    this.request("POST", `/items/${id}/current-revision`, { json: body });
+  setRemoved: ApiClient["setRemoved"] = (id, removed) => this.request(removed ? "POST" : "DELETE", `/items/${id}/removal`);
+  previewImport: ApiClient["previewImport"] = (file) =>
+    this.request("POST", "/imports/preview", { body: file, headers: { "Content-Type": "application/json" } });
+  commitImport: ApiClient["commitImport"] = (file, expectedDigest, allowPartial) =>
+    this.request("POST", `/imports${search({ expected_digest: expectedDigest, allow_partial: allowPartial })}`,
+      { body: file, headers: { "Content-Type": "application/json" } });
+  listImports: ApiClient["listImports"] = (cursor) => this.request("GET", `/imports${search({ cursor })}`);
+  getImport: ApiClient["getImport"] = (runId, cursor) => this.request("GET", `/imports/${runId}${search({ cursor })}`);
+  previewErasure: ApiClient["previewErasure"] = () => this.request("GET", "/erasure");
+  eraseLibrary: ApiClient["eraseLibrary"] = (body) => this.request("POST", "/erasure", { json: body });
+}
+
+function search(query: object): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+async function errorCode(response: Response): Promise<ErrorCode> {
+  try {
+    const body = (await response.json()) as { error?: { code?: ErrorCode } };
+    return body.error?.code ?? "internal_error";
+  } catch {
+    return "internal_error";
+  }
+}
