@@ -536,6 +536,11 @@ export interface components {
             intent: ("learn" | "research" | "try" | "opportunity" | "reference") | null;
             /** Link Count */
             link_count: number;
+            /**
+             * Media
+             * @description First media references; the browser decides display eligibility and the server never fetches them
+             */
+            media: components["schemas"]["Media"][];
             /** Media Count */
             media_count: number;
             /** Possible Truncation */

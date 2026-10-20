@@ -149,9 +149,9 @@ Only Phase 1A local SQLite is accessed; no live database is accessed in this tas
 
 Use loopback-only frontend/backend development until a maintained auth solution and private runtime are approved. FastAPI owns server sessions; local routing still needs Host/Origin checks, no permissive CORS, CSRF on mutations, and safe cookies. Before non-loopback use require HTTPS, authenticated access, owner authorization, secure HttpOnly SameSite cookies, secret isolation, and private cache behavior. Turso is not user authentication. Retain provenance while items exist, remove request copies promptly and abandoned staging after 24 hours, and define backup expiry/erasure before durable real-data operations. Jobs, raw observations, derived results, and indexes are all within erasure scope.
 
-## Phase sequence and independent review checkpoints
+## Phase sequence and review checkpoints
 
-Every phase starts with a bounded implementation approval and ends with evidence plus an independent review checkpoint. A reviewer other than the implementer should assess acceptance results and diff before advancing; record the reviewer and unresolved findings, or report that independent review is still pending. Do not claim self-review as independent approval. Passing tests alone grants no next-phase, live-access, billing, merge, or deployment permission. Use the existing isolated checkout; no extra worktree is needed.
+Every phase starts with a bounded implementation approval and ends with evidence plus a review checkpoint. Since D-58 (2026-10-20) independent review is not mandatory for Codex or Claude Code: the implementing session performs an evidence-based self-review (failing-first reproductions, focused regressions, rerun suites, a diff read against the affected invariants, exact counts) and labels it self-review. Independent review runs only when the owner asks for one; the independent checkpoints recorded below for Phases 1A/1B remain history. Passing tests alone grants no next-phase, live-access, billing, merge, or deployment permission. Use the existing isolated checkout; no extra worktree is needed.
 
 ### Phase 1A — Offline ingestion foundation
 
@@ -201,7 +201,7 @@ Acceptance: P3-01 a 620-item synthetic workload covers every target, with full a
 
 After separate runtime/auth/data-placement approvals: complete private authenticated routing, exact-target migration/backups, retention/erasure, recovery, and repeatable startup. Reuse Phase 1B compatibility evidence; rerun affected checks only if engine, client, schema, or environment changes warrant it. This phase is operational hardening, not the first dev compatibility test. Any `chitragupta-personal` access needs its own explicit authorization and is never a fallback from dev.
 
-Acceptance: P4-01 authenticated unauthorized-read/write and session-routing checks; P4-02 synthetic backup→restore and erasure→queue/source/card/FTS cleanup; P4-03 restart restores durable state and starts no unapproved worker/cost; P4-04 representative authenticated import/search/learning-state requests demonstrate runtime readiness. Prepare a deployment review; do not merge, deploy, enable schedules, or make billable requests merely because coding tests pass. End with independent operational review.
+Acceptance: P4-01 authenticated unauthorized-read/write and session-routing checks; P4-02 synthetic backup→restore and erasure→queue/source/card/FTS cleanup; P4-03 restart restores durable state and starts no unapproved worker/cost; P4-04 representative authenticated import/search/learning-state requests demonstrate runtime readiness. Prepare a deployment review; do not merge, deploy, enable schedules, or make billable requests merely because coding tests pass. End with an evidence-based operational self-review (D-58) and the owner's explicit deployment decision.
 
 ## Verification and approval record
 

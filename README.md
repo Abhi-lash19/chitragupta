@@ -58,7 +58,7 @@ Read the proposal in this order:
 3. [Ingestion, Turso data model, and migrations](docs/data-and-ingestion.md): contracts, identity, provenance, failure handling, and persistence design.
 4. [Decisions, progress, and open questions](docs/decisions-and-progress.md): proposed decisions, evidence, status, and outstanding approvals.
 
-**Phase 1A PASS; Phase 1B PASS (offline, and live D1-01–D1-06 by independent review D-47).** Owner-executed P1-08 records 133 installed tests / 131 passed / two expected skips, eight migrations, synthetic CLI/integrity and validated cleanup PASS. This closes the remaining artifact gate alongside independent D-33/D-34 review and private P1-02 acceptance. See [final evidence reconciliation](docs/phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Phase 2 and publication remain separately gated; see [D-47](docs/phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47).
+**Phase 1A PASS; Phase 1B PASS (offline, and live D1-01–D1-06 by independent review D-47).** Owner-executed P1-08 records 133 installed tests / 131 passed / two expected skips, eight migrations, synthetic CLI/integrity and validated cleanup PASS. This closes the remaining artifact gate alongside independent D-33/D-34 review and private P1-02 acceptance. See [final evidence reconciliation](docs/phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Phase 2 progress is under [Current status](#current-status); publication remains separately gated; see [D-47](docs/phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47).
 
 Official X API ingestion is a later, independently gated adapter to the same source-independent normalization and trusted repository write boundary; it is not a second database path. Before any live request, verify OAuth user authorization, current permissions/terms, pricing and an explicit cost limit, pagination/cursor recovery, refresh-token rotation, rate limits, retention and actual usage costs. File import does not demonstrate official API feasibility and does not authorize session-cookie scraping or authenticated automation.
 
@@ -83,7 +83,7 @@ Private JSON → Python validation/normalization → owner-scoped storage
 - **Search:** FTS keyword search, tested against the intended engine; no vector database initially.
 - **Learning:** Every valid item enters a durable backlog; bounded approved batches generate categories and short evidence-aware cards. Missing text permits abstention and an explicit limited-context card, never invented source content. User edits override generated labels.
 - **Evidence/security:** Immutable source revisions, separately stored generated output, source-bound citations, owner isolation, read-only model input, deterministic validated writes, and private/no-store frontend data.
-- **Development:** Existing isolated Codex checkout, reproducible Python/Node toolchains added only in their owning phases, synthetic tests, explicit independent review checkpoints. Deeper research, official API collection, scheduling, and deployment remain separately scoped.
+- **Development:** Existing isolated Codex checkout, reproducible Python/Node toolchains added only in their owning phases, synthetic tests, evidence-based self-review checkpoints (independent review only on owner request, D-58). Deeper research, official API collection, scheduling, and deployment remain separately scoped.
 
 This is the selected planning architecture, not a working integration or permission to scaffold every component.
 
@@ -114,7 +114,7 @@ This is the selected planning architecture, not a working integration or permiss
 | 0 — Review and design | Full private export audit and architecture/batch/UI/dev-gate plan | Baseline documented |
 | 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | **PASS:** independent review, private acceptance and owner-executed P1-08 reconciled |
 | 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | Offline **PASS**; live D1-01–D1-06 **PASS** (independent review, D-47) |
-| 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage | **Plan approved** ([D-48](docs/phase2-plan.md)); not started. M0 (Git rule 7, exact pin/install approval) opens coding; local-only, no live DB |
+| 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage | **Plan approved** ([D-48](docs/phase2-plan.md), amended D-55/D-57). M0–M4 committed, M4 closed (D-56); M5 integration **self-review PASS**; M6 review findings F1/F2 repaired (D-59, self-review PASS); awaiting the owner's local check, O8, the M6 self-review and the owner's closure decision; local-only, no live DB |
 | 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
 | 4 — Operational readiness | Authenticated routing, backup/restore, erasure, safe startup | Not approved; personal access and deployment separately gated |
 | Later | Official X API, feeds, user-initiated deep research, cross-library answers, digests | Outside MVP1 |
@@ -132,14 +132,14 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
-**Phase 1A PASS; Phase 1B PASS (offline and live D1-01–D1-06, D-47).** Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation; owner installed-wheel tests remain historical (133 run / 131 passed / two expected skips). Accepted platform risks remain explicit. The **Phase 2 plan is approved (D-48)** and M0–M4 are implemented with self-review PASS. Latest backend evidence: Python 201 run / 200 passed / one expected symlink skip; focused M3/M4 34/34; unchanged OpenAPI and passing typecheck. M2's historical browser evidence remains 193 passed / 40 viewport skips. **Stopped at mandatory independent M4 review**, pending a non-author reviewer; the browser still uses mocks until M5 integration. [M3/M4 evidence and limits](docs/phase2-m34-verification.md). Owner visual acceptance and later gates remain open. Further live access, private P2-02 acceptance, Phase 3, publication and deployment are not approved.
+**Phase 1A PASS; Phase 1B PASS (offline and live D1-01–D1-06, D-47).** Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation; owner installed-wheel tests remain historical (133 run / 131 passed / two expected skips). Accepted platform risks remain explicit. The **Phase 2 plan is approved (D-48)**; M0–M4 are committed and M4 is closed on independent review (D-56). M5 connects the real Next.js UI to the local FastAPI service and SQLite, with the A1 warm editorial design (D-55) and the D-57 decisions, and has **self-review PASS**: Python 212 run / 211 passed / one expected symlink skip; mock browser 221 passed / 59 viewport skips; integrated real-app 105/105; list/search p95 87/61 ms; first-load JS 145.7 KiB (budget 180). A non-author M6 readiness review found two defects: erased text left in the FTS5 index (F1) and rowid-REPLACE bypasses on evidence tables (F2). The owner then removed mandatory independent review (D-58), and both repairs have self-review PASS (D-59): Python 214 run / 213 passed / one expected skip; integrated 105/105. **Stopped** for the owner's local check, O8 private acceptance, the M6 self-review and the owner's Phase 2 closure decision. [M5 evidence](docs/phase2-m5-verification.md); [M3/M4 evidence](docs/phase2-m34-verification.md). Further live access, private P2-02 acceptance, Phase 3, publication and deployment are not approved.
 
 ## Working with Codex and Claude Code
 
-Phase 2 M0–M4 are implemented on `phase2/private-library` (self-review,
-D-50–D-52), stopped for independent M4 review. To try the current synthetic-data UI, follow the
-[Windows PowerShell manual walkthrough](docs/phase2-m2-manual-verification.md).
-It explains startup/shutdown, every screen, phone layouts and the mock's lack
-of real persistence. The canonical handover records current evidence and gates.
+Phase 2 M0–M5 are implemented on `phase2/private-library` (M5 self-review,
+D-57; M6 repairs D-59), stopped for the owner's local check, O8 and the M6 self-review. To try the UI with mocks or
+the real local app on synthetic data, follow the
+[Windows PowerShell manual walkthrough](docs/phase2-m2-manual-verification.md)
+(section 7 runs the real app). The canonical handover records current evidence and gates.
 
 Read this README and [`AGENTS.md`](AGENTS.md) before making changes. Both tools follow its "Shared agent workflow". Resume from Git state and the tracked handover in [decisions and progress](docs/decisions-and-progress.md), then continue the approved milestone instead of re-planning. Implement only the approved phase, use invented data by default, run available tests, and keep changes reviewable. Do not create infrastructure or use real credentials without explicit authorization.

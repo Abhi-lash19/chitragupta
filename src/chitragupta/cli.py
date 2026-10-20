@@ -54,6 +54,7 @@ def execute(args):
             repository.verify()
         app = create_app(settings=settings)
         print("One-time local launch token: " + app.state.service.sessions.launch_token, flush=True)
+        print(f"Paste it at http://127.0.0.1:{settings.frontend_port}/unlock (it works once).", flush=True)
         uvicorn.run(app, host=settings.host, port=settings.port, workers=1, access_log=False,
                     proxy_headers=False, log_level="warning")
         return {"status": "stopped"}, 0

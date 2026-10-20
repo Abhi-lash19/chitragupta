@@ -1,7 +1,9 @@
-// One library result: a card on phones, a dense row from tablet width. Text renders as escaped plain text.
+// One library result: a balanced original-text card. Text renders as escaped plain text; cards in a row
+// share one height, with the text clamped and the badges aligned along the bottom edge.
 import Link from "next/link";
 import type { ItemSummary } from "@/lib/api/types";
-import { INTENT_LABELS, WORKFLOW_LABELS, formatDate } from "@/lib/format";
+import { INTENT_LABELS, WORKFLOW_LABELS, formatDate, plural } from "@/lib/format";
+import { CardImages } from "./post-images";
 import { Badge } from "./ui";
 
 export function ItemBadges({ item }: { item: Pick<ItemSummary, "body_state" | "conflict_count" | "possible_truncation" | "intent" | "workflow_state" | "removed"> }) {
@@ -17,25 +19,44 @@ export function ItemBadges({ item }: { item: Pick<ItemSummary, "body_state" | "c
   );
 }
 
-export function ItemRow({ item }: { item: ItemSummary }) {
-  const title = item.user_title ?? item.author_label ?? "Unknown author";
+/** A decorative monogram stands in for avatars, which are never loaded. */
+export function Monogram({ name }: { name: string | null }) {
+  const initial = Array.from((name ?? "").trim())[0]?.toLocaleUpperCase("en-US") ?? "?";
   return (
-    <li className="list-none md:py-1">
+    <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft font-serif text-base font-semibold text-accent-strong">
+      {initial}
+    </span>
+  );
+}
+
+export function ItemRow({ item }: { item: ItemSummary }) {
+  const author = item.author_label ?? "Unknown author";
+  const extras = [item.link_count ? plural(item.link_count, "link") : null, item.media_count ? plural(item.media_count, "media file", "media files") : null].filter(Boolean);
+  return (
+    <li className="flex list-none">
       <Link href={`/items/${item.id}`} prefetch={false}
-        className="group flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 shadow-sm hover:border-control md:rounded-md md:border-0 md:px-4 md:py-3 md:shadow-none md:hover:bg-canvas">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="min-w-0 wrap-anywhere">
-            <span className="font-semibold text-ink group-hover:text-accent-strong">{title}</span>
-            {item.author_handle ? <span className="ml-2 text-sm text-ink-3">@{item.author_handle}</span> : null}
-          </p>
-          <p className="shrink-0 text-sm text-ink-3">{item.published_at ? formatDate(item.published_at) : "Unknown date"}</p>
+        className="group flex w-full min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-sm hover:border-control hover:shadow-md sm:p-5">
+        <div className="flex items-start gap-3">
+          <Monogram name={item.author_label} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h3 className="font-semibold text-ink wrap-anywhere group-hover:text-accent-strong">{item.user_title ?? author}</h3>
+            <p className="text-sm text-ink-3 wrap-anywhere">
+              {item.user_title ? <span>{author} · </span> : null}
+              {item.author_handle ? <span>@{item.author_handle} · </span> : null}
+              <span>{item.published_at ? formatDate(item.published_at) : "Unknown date"}</span>
+            </p>
+          </div>
         </div>
         {item.body_state === "metadata_only" ? (
-          <p className="text-base text-ink-3">No text was captured for this item. Only its metadata is available.</p>
+          <p className="rounded-md border border-dashed border-control bg-canvas p-3 text-base text-ink-2">No text was captured for this item. Only its metadata is available.</p>
         ) : (
-          <p dir="auto" className="bidi-isolate line-clamp-3 text-base text-ink-2 wrap-anywhere md:line-clamp-2">{item.excerpt}</p>
+          <p dir="auto" className="bidi-isolate line-clamp-6 font-serif text-base leading-relaxed text-ink wrap-anywhere">{item.excerpt}</p>
         )}
-        <ItemBadges item={item} />
+        <CardImages media={item.media} />
+        <div className="mt-auto flex flex-col gap-2 pt-1">
+          <ItemBadges item={item} />
+          {extras.length ? <p className="text-sm text-ink-3">{extras.join(" · ")}</p> : null}
+        </div>
       </Link>
     </li>
   );
@@ -43,11 +64,12 @@ export function ItemRow({ item }: { item: ItemSummary }) {
 
 export function ItemRowSkeleton() {
   return (
-    <li aria-hidden="true" className="list-none rounded-lg border border-line bg-surface p-4 md:rounded-none md:border-0 md:px-4 md:py-4">
-      <div className="flex justify-between gap-4"><div className="h-6 w-48 rounded-md bg-subtle" /><div className="h-5 w-20 rounded-md bg-subtle" /></div>
-      <div className="mt-2 h-5 w-full rounded-md bg-subtle" />
-      <div className="mt-1.5 h-5 w-3/4 rounded-md bg-subtle" />
-      <div className="mt-2 flex gap-1.5"><div className="h-6 w-20 rounded-full bg-subtle" /><div className="h-6 w-16 rounded-full bg-subtle" /></div>
+    <li aria-hidden="true" className="flex list-none flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-sm sm:p-5">
+      <div className="flex items-center gap-3"><div className="size-9 rounded-full bg-subtle" /><div className="flex flex-1 flex-col gap-1.5"><div className="h-5 w-40 rounded-md bg-subtle" /><div className="h-4 w-28 rounded-md bg-subtle" /></div></div>
+      <div className="h-5 w-full rounded-md bg-subtle" />
+      <div className="h-5 w-11/12 rounded-md bg-subtle" />
+      <div className="h-5 w-3/4 rounded-md bg-subtle" />
+      <div className="mt-1 flex gap-1.5"><div className="h-6 w-20 rounded-full bg-subtle" /><div className="h-6 w-16 rounded-full bg-subtle" /></div>
     </li>
   );
 }

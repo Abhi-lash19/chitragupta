@@ -6,8 +6,9 @@ export type Filters = Pick<ListQuery, "workflow" | "intent" | "body_state" | "ha
 
 export const DEFAULT_FILTERS: Filters = { sort: "imported_desc", include_removed: false };
 
+/** Filters set in the panel; the workflow view is chosen with its own always-visible control. */
 export function activeFilterCount(filters: Filters): number {
-  return [filters.workflow, filters.intent, filters.body_state, filters.has_conflict ?? undefined, filters.topic,
+  return [filters.intent, filters.body_state, filters.has_conflict ?? undefined, filters.topic,
           filters.include_removed || undefined].filter((v) => v !== undefined && v !== null && v !== "").length
     + (filters.sort && filters.sort !== "imported_desc" ? 1 : 0);
 }
@@ -19,9 +20,6 @@ export function LibraryFilters({ filters, onChange }: { filters: Filters; onChan
       <SelectField label="Sort by" value={filters.sort ?? "imported_desc"}
         onChange={(e) => set({ sort: e.target.value as Filters["sort"] })}
         options={[["imported_desc", "Recently imported"], ["published_desc", "Recently published"]]} />
-      <SelectField label="Workflow" value={filters.workflow ?? ""}
-        onChange={(e) => set({ workflow: (e.target.value || undefined) as Filters["workflow"] })}
-        options={[["", "All workflow states"], ["inbox", "Inbox"], ["in_progress", "In progress"], ["archived", "Archived"]]} />
       <SelectField label="Intent" value={filters.intent ?? ""}
         onChange={(e) => set({ intent: (e.target.value || undefined) as Filters["intent"] })}
         options={[["", "All intents"], ["unset", "Not set"], ["learn", "Learn"], ["research", "Research"], ["try", "Try"],

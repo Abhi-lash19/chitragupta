@@ -1,5 +1,5 @@
 "use client";
-// Native modal dialog: the browser makes the rest of the page inert and traps focus; Escape closes.
+// Native modal dialog: the browser makes the rest of the page inert; Tab wraps inside it; Escape closes.
 // Focus moves to `initialFocus` on open and returns to the opener on close (plan section 9).
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { CloseIcon } from "./icons";
@@ -39,6 +39,18 @@ export function Dialog({ open, onClose, title, description, children, initialFoc
       aria-labelledby="dialog-title"
       aria-describedby={description ? "dialog-description" : undefined}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onKeyDown={(event) => {
+        // The page behind is inert, but Tab past either end would still leave for the browser UI.
+        if (event.key !== "Tab") return;
+        const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+          "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"))
+          .filter((element) => element.getClientRects().length > 0);
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (!first || !last) return;
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }}
       className={`max-h-dvh overflow-y-auto border border-line bg-surface p-0 text-ink shadow-lg ${placement}`}
     >
       <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">

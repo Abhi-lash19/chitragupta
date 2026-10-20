@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "gen:types": "openapi-typescript openapi.json -o src/lib/api/schema.gen.ts",
     "check:types-drift": "openapi-typescript openapi.json -o .cache/schema.gen.ts && diff src/lib/api/schema.gen.ts .cache/schema.gen.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:integrated": "playwright test --config playwright.integrated.config.ts"
   },
   "dependencies": {
     "next": "16.4.2",

@@ -1,44 +1,11 @@
 // V6: keyboard and focus at 390 and 1440 px, including a keyboard-only import -> search -> detail -> triage flow.
-import type { Locator, Page } from "@playwright/test";
+import { focusProblems, tabTo } from "../keyboard-helpers";
 import { ITEMS, expect, ready, test } from "./support";
 
 test.beforeEach(({}, info) => {
   test.skip(!["mobile-390", "desktop-1440"].includes(info.project.name), "V6 runs at 390 and 1440 px");
 });
 
-/** The focused element shows a >= 2 px outline and is not hidden behind another layer. */
-async function focusProblems(page: Page): Promise<string | null> {
-  return page.evaluate(() => {
-    const element = document.activeElement as HTMLElement | null;
-    if (!element || element === document.body) return "focus lost to <body>";
-    const style = getComputedStyle(element);
-    const width = parseFloat(style.outlineWidth);
-    if (style.outlineStyle === "none" || width < 2) {
-      const label = element.closest("label");
-      const labelStyle = label ? getComputedStyle(label) : null;
-      if (!labelStyle || labelStyle.outlineStyle === "none" || parseFloat(labelStyle.outlineWidth) < 2) {
-        return `${element.tagName} "${(element.textContent ?? "").trim().slice(0, 30)}" has no visible focus indicator`;
-      }
-    }
-    const target = element.getBoundingClientRect().width <= 1 ? element.closest("label") ?? element : element;
-    const rect = target.getBoundingClientRect();
-    const x = Math.min(Math.max(rect.left + rect.width / 2, 0), window.innerWidth - 1);
-    const y = Math.min(Math.max(rect.top + Math.min(rect.height / 2, 20), 0), window.innerHeight - 1);
-    const top = document.elementFromPoint(x, y);
-    if (!top || !(target.contains(top) || top.contains(target))) return `${element.tagName} "${(element.textContent ?? "").trim().slice(0, 30)}" is obscured`;
-    return null;
-  });
-}
-
-/** Presses Tab until `target` has focus, checking every stop on the way (keyboard-only navigation). */
-async function tabTo(page: Page, target: Locator, limit = 80) {
-  for (let i = 0; i < limit; i++) {
-    await page.keyboard.press("Tab");
-    expect(await focusProblems(page)).toBeNull();
-    if (await target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))) return;
-  }
-  throw new Error("target never received keyboard focus");
-}
 
 test("first stop is the skip link, and the first 30 stops show visible, unobscured focus", async ({ page }) => {
   await page.goto("/");
@@ -70,8 +37,8 @@ test("keyboard-only flow: import, search, open an item and save triage", async (
   await expect(page.getByRole("status").filter({ hasText: "of 3 items matching" })).toBeVisible();
   await tabTo(page, page.locator("main ul a").first());
   await page.keyboard.press("Enter");
+  await page.waitForURL(/\/items\/[0-9a-f]{32}$/);   // the library's own "ready" state must not satisfy the wait
   await ready(page, "ready");
-  await expect(page).toHaveURL(/\/items\/[0-9a-f]{32}$/);
 
   await tabTo(page, page.getByRole("combobox", { name: "Intent" }));
   await page.keyboard.press("End");   // last option: Reference
@@ -79,6 +46,7 @@ test("keyboard-only flow: import, search, open an item and save triage", async (
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Intent" })).toHaveValue("reference");
+  await expect(page.getByRole("button", { name: "Save triage" }), "saving never drops keyboard focus").toBeFocused();
 });
 
 test("destructive confirmation takes focus, Escape cancels and focus returns to its opener", async ({ page }) => {
@@ -94,6 +62,57 @@ test("destructive confirmation takes focus, Escape cancels and focus returns to 
   await expect(opener).toBeFocused();
 });
 
+test("open dialogs hold focus: Tab and Shift+Tab wrap inside the sheet and the confirmation", async ({ page }, info) => {
+  const insideDialog = () => page.evaluate(() => Boolean(document.activeElement?.closest("dialog[open]")));
+  const cycle = async () => {
+    for (const key of [...Array(14).fill("Tab"), ...Array(14).fill("Shift+Tab")]) {
+      await page.keyboard.press(key);
+      expect(await focusProblems(page)).toBeNull();
+      expect(await insideDialog(), `${key} keeps focus inside the open dialog`).toBe(true);
+    }
+  };
+  if (info.project.name === "mobile-390") {   // the filter sheet exists below 1280 px
+    await page.goto("/");
+    await ready(page, "ready");
+    await tabTo(page, page.getByRole("button", { name: /^Filters/ }));
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
+    await cycle();
+  }
+  await page.goto("/data-controls");
+  await ready(page, "ready");
+  await tabTo(page, page.getByRole("button", { name: "Erase library…" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Erase the whole library?" })).toBeVisible();
+  await cycle();
+});
+
+test("removing filter chips keeps keyboard focus on the next chip, then the search box", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "the persistent filter rail sets filters directly at 1440 px");
+  await page.goto("/");
+  await ready(page, "ready");
+  const rail = page.getByRole("complementary", { name: "Filters" });
+  await rail.getByRole("combobox", { name: "Intent" }).selectOption("learn");
+  await rail.getByRole("combobox", { name: "Content" }).selectOption("text_present");
+  const chips = page.getByRole("group", { name: "Active filters" });
+  await tabTo(page, chips.getByRole("button", { name: /^Intent: Learn/ }));
+  await page.keyboard.press("Enter");
+  await expect(chips.getByRole("button", { name: /^With text/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("searchbox", { name: "Search your library" })).toBeFocused();
+  await expect(chips).toHaveCount(0);
+});
+
+test("Load more keeps keyboard focus while the next page is appended", async ({ page }) => {
+  await page.goto("/");
+  await ready(page, "ready");
+  const more = page.getByRole("button", { name: "Load more" });
+  await tabTo(page, more, 200);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main ul > li")).toHaveCount(50);
+  await expect(more).toBeFocused();
+});
+
 test("conflict revisions are selectable by keyboard", async ({ page }) => {
   await page.goto(`/items/${ITEMS.conflict}`);
   await ready(page, "ready");
@@ -103,4 +122,8 @@ test("conflict revisions are selectable by keyboard", async ({ page }) => {
   await tabTo(page, page.getByRole("button", { name: "Show this revision" }));
   await page.keyboard.press("Enter");
   await expect(page.getByText("This revision is now shown and pinned.")).toBeVisible();
+  // The pressed button is now disabled: focus moves to the panel heading, and keyboard navigation continues.
+  await expect(page.getByRole("heading", { name: "Conflicting revisions" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect(await focusProblems(page)).toBeNull();
 });

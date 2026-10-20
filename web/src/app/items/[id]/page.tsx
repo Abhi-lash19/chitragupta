@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { BackIcon } from "@/components/icons";
-import { ItemBadges } from "@/components/item-row";
-import { CapturedDetails, LearningCard, LinksAndMedia, ProvenancePanel, RemovalPanel, RevisionsPanel, SourceText, TriageForm } from "@/components/item-panels";
+import { ItemBadges, Monogram } from "@/components/item-row";
+import { CapturedDetails, ImageNotice, LearningCard, LinksAndMedia, ProvenancePanel, RemovalPanel, RevisionsPanel, SourceText, TriageForm } from "@/components/item-panels";
+import { DetailImages } from "@/components/post-images";
 import { ErrorState } from "@/components/states";
-import { Card, LiveStatus, Skeleton } from "@/components/ui";
+import { LiveStatus, Skeleton } from "@/components/ui";
 import { useResource } from "@/lib/api/provider";
 import type { ItemDetail } from "@/lib/api/types";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -35,44 +36,47 @@ export default function ItemPage() {
       ) : !item ? (
         <div key="skeleton" className="flex flex-col gap-5">
           <LiveStatus>Loading item…</LiveStatus>
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-9 w-2/3" /><Skeleton className="h-6 w-1/2" /><Skeleton className="h-5 w-5/6" />
-            <div className="flex gap-1.5"><Skeleton className="h-6 w-20" /><Skeleton className="h-6 w-24" /></div>
-          </div>
-          <div className="grid gap-6 md:grid-cols-5">
-            <div className="flex flex-col gap-3 md:col-span-3"><Skeleton className="h-64" /><Skeleton className="h-40" /></div>
-            <div className="flex flex-col gap-3 md:col-span-2"><Skeleton className="h-96" /></div>
+          <div className="flex items-center gap-3"><Skeleton className="size-9 rounded-full" /><Skeleton className="h-6 w-48" /></div>
+          <Skeleton className="h-9 w-2/3" />
+          <div className="grid gap-8 xl:grid-cols-3">
+            <div className="flex flex-col gap-3 xl:col-span-2"><Skeleton className="h-72" /><Skeleton className="h-40" /></div>
+            <div className="flex flex-col gap-3"><Skeleton className="h-96" /></div>
           </div>
         </div>
       ) : (
-        <div key="content" className="flex flex-col gap-5">
-          <header className="flex flex-col gap-2">
-            <h1 className="text-2xl font-semibold text-ink wrap-anywhere lg:text-3xl">{item.annotation.user_title ?? item.author_label ?? "Unknown author"}</h1>
-            <p className="text-base text-ink-2 wrap-anywhere">
-              {item.author_handle ? <span>@{item.author_handle}</span> : null}
-              {item.annotation.user_title && item.author_label ? <span> · {item.author_label}</span> : null}
-              <span> · Published {item.published_at ? formatDate(item.published_at) : "date unknown"}</span>
-            </p>
-            <p className="text-sm text-ink-3">Imported {formatDateTime(item.imported_at)} · exported {formatDateTime(item.exported_at)}{item.language ? ` · language ${item.language}` : ""}</p>
-            <ItemBadges item={{ ...item, ...item.quality, intent: item.annotation.intent, workflow_state: item.annotation.workflow_state }} />
-          </header>
-          <div className="grid gap-6 md:grid-cols-5">
-            <div className="flex min-w-0 flex-col gap-6 md:col-span-3">
-              <Card aria-labelledby="source-heading" className="flex flex-col gap-3">
-                <h2 id="source-heading" className="text-lg font-semibold">Source text</h2>
-                <SourceText item={item} />
-              </Card>
-              <LinksAndMedia item={item} />
-              <CapturedDetails item={item} />
-              <ProvenancePanel itemId={item.id} />
-            </div>
-            <div className="flex min-w-0 flex-col gap-6 md:col-span-2">
-              <LearningCard />
-              <TriageForm key={item.id} item={item} onSaved={(annotation) => setItem({ ...item, annotation })} />
-              <RevisionsPanel item={item} onChanged={setItem} />
-              <RemovalPanel item={item} onChanged={(removed) => setItem({ ...item, removed })} />
-            </div>
-          </div>
+        <div key="content" className="grid gap-8 xl:grid-cols-3">
+          <article aria-labelledby="item-title" className="flex min-w-0 flex-col gap-6 xl:col-span-2">
+            <header className="flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <Monogram name={item.author_label} />
+                <p className="min-w-0 text-base text-ink-2 wrap-anywhere">
+                  <span className="font-semibold text-ink">{item.author_label ?? "Unknown author"}</span>
+                  {item.author_handle ? <span> · @{item.author_handle}</span> : null}
+                </p>
+              </div>
+              <h1 id="item-title" className="font-serif text-2xl font-semibold text-ink wrap-anywhere lg:text-3xl">
+                {item.annotation.user_title ?? item.author_label ?? "Unknown author"}
+              </h1>
+              <p className="text-sm text-ink-3">
+                Published {item.published_at ? formatDate(item.published_at) : "date unknown"} · imported {formatDateTime(item.imported_at)} · exported {formatDateTime(item.exported_at)}{item.language ? ` · language ${item.language}` : ""}
+              </p>
+              <ItemBadges item={{ ...item, ...item.quality, intent: item.annotation.intent, workflow_state: item.annotation.workflow_state }} />
+            </header>
+            <section aria-label="Source text" className="rounded-lg border border-line bg-surface p-5 shadow-sm sm:p-8">
+              <SourceText item={item} />
+            </section>
+            <DetailImages media={item.media} />
+            <ImageNotice media={item.media} />
+            <LinksAndMedia item={item} />
+            <CapturedDetails item={item} />
+            <ProvenancePanel itemId={item.id} />
+          </article>
+          <aside aria-label="Your triage and actions" className="flex min-w-0 flex-col gap-6">
+            <TriageForm key={item.id} item={item} onSaved={(annotation) => setItem({ ...item, annotation })} />
+            <RevisionsPanel item={item} onChanged={setItem} />
+            <RemovalPanel item={item} onChanged={(removed) => setItem({ ...item, removed })} />
+            <LearningCard />
+          </aside>
         </div>
       )}
     </div>

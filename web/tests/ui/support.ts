@@ -3,49 +3,57 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import dataset from "../../src/mocks/synthetic620.gen.json";
 import type { MockDataset } from "../../src/mocks/mock-client";
+import { IMAGE_PREFERENCE_KEY } from "../../src/lib/images";
+import { isExpectedImageFailure, routeTestImages, type ImageRequest } from "../images";
 
 export const DATA = dataset as unknown as MockDataset;
 export const FROZEN_NOW = new Date("2026-10-19T12:00:00Z");
 
-type Hygiene = { offOrigin: string[]; apiCalls: string[]; console: string[] };
+type Hygiene = { offOrigin: string[]; apiCalls: string[]; console: string[]; images: ImageRequest[] };
 
 export const test = base.extend<{ hygiene: Hygiene }>({
   hygiene: [async ({ page, baseURL }, use) => {
     const origin = new URL(baseURL ?? "http://127.0.0.1:3000").origin;
-    const hygiene: Hygiene = { offOrigin: [], apiCalls: [], console: [] };
+    const hygiene: Hygiene = { offOrigin: [], apiCalls: [], console: [], images: [] };
     await page.context().route("**/*", (route) => {
       const url = route.request().url();
       if (url.startsWith(origin) || url.startsWith("data:") || url.startsWith("blob:")) return route.continue();
       hygiene.offOrigin.push(url);
       return route.abort();
     });
+    // Registered last, so it runs first: allowlisted test images are answered locally (D-55).
+    await routeTestImages(page.context(), hygiene.images);
     page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/api/")) hygiene.apiCalls.push(request.url()); });
     page.on("console", (message) => {
+      if (isExpectedImageFailure(message.text(), message.location().url)) return;
       if (message.type() === "error" || message.type() === "warning") hygiene.console.push(message.text());
     });
     page.on("pageerror", (error) => hygiene.console.push(error.message));
     await page.addInitScript(() => {
-      const w = window as unknown as { __storageWrites: number; __csp: number };
-      w.__storageWrites = 0;
-      w.__csp = 0;
+      const w = window as unknown as { __storageWrites: string[]; __csp: string[] };
+      w.__storageWrites = [];
+      w.__csp = [];
       for (const store of [window.localStorage, window.sessionStorage]) {
         const original = store.setItem.bind(store);
-        store.setItem = (key: string, value: string) => { w.__storageWrites += 1; original(key, value); };
+        store.setItem = (key: string, value: string) => { w.__storageWrites.push(`${key}=${value}`); original(key, value); };
       }
       const open = window.indexedDB.open.bind(window.indexedDB);
-      window.indexedDB.open = ((...args: Parameters<IDBFactory["open"]>) => { w.__storageWrites += 1; return open(...args); }) as IDBFactory["open"];
-      document.addEventListener("securitypolicyviolation", () => { w.__csp += 1; });
+      window.indexedDB.open = ((...args: Parameters<IDBFactory["open"]>) => { w.__storageWrites.push("indexedDB"); return open(...args); }) as IDBFactory["open"];
+      document.addEventListener("securitypolicyviolation", (event) => { w.__csp.push(`${event.violatedDirective} ${event.blockedURI}`); });
     });
     await page.clock.setFixedTime(FROZEN_NOW);
     await use(hygiene);
-    const counters = await page.evaluate(() => {
-      const w = window as unknown as { __storageWrites?: number; __csp?: number };
-      return { storage: w.__storageWrites ?? 0, csp: w.__csp ?? 0 };
-    }).catch(() => ({ storage: 0, csp: 0 }));
+    const counters = await page.evaluate((allowed) => {
+      const w = window as unknown as { __storageWrites?: string[]; __csp?: string[] };
+      // D-55/D-57: the only write allowed is the image opt-out flag itself; private data never reaches storage.
+      return { storage: (w.__storageWrites ?? []).filter((write) => write !== `${allowed}=off`), csp: w.__csp ?? [] };
+    }, IMAGE_PREFERENCE_KEY).catch(() => ({ storage: [], csp: [] }));
     expect(hygiene.offOrigin, "V13: requests leaving the page origin").toEqual([]);
     expect(hygiene.apiCalls, "V13: mock mode must make no /api requests").toEqual([]);
+    expect(hygiene.images.filter((r) => r.method !== "GET" || r.referer !== undefined || r.destination !== "image"),
+      "D-55: image requests are plain GET image loads without a Referer").toEqual([]);
     expect(hygiene.console, "V13: console errors or warnings").toEqual([]);
-    expect(counters, "V13: browser storage writes and CSP violations").toEqual({ storage: 0, csp: 0 });
+    expect(counters, "V13: browser storage writes and CSP violations").toEqual({ storage: [], csp: [] });
   }, { auto: true }],
 });
 export { expect };
@@ -71,6 +79,8 @@ export const ITEMS = {
   instruction: text("SYSTEM NOTE"),
   jsUrl: text("javascript:alert"),
   otherOwner: DATA.meta.other_owner_item_id,
+  fourImages: pick((e) => e.detail.media.length === 4 && e.detail.quality.body_state === "text_present" && !e.detail.removed
+    && e.detail.conflict_count === 0),
 };
 
 export async function ready(page: Page, state?: string) {

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import type { ApiError } from "@/lib/api/client";
 import { AlertIcon, LockIcon } from "./icons";
 import { Button, StatePanel } from "./ui";
@@ -8,8 +9,9 @@ export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () =
   const retry = onRetry ? <Button variant="primary" onClick={onRetry}>Try again</Button> : null;
   if (error.code === "unauthenticated" || error.code === "csrf_failed" || error.code === "origin_rejected") {
     return (
-      <StatePanel tone="warn" icon={<LockIcon />} title="Your session has ended">
-        Open the launch link shown in the terminal that started Chitragupta to continue.
+      <StatePanel tone="warn" icon={<LockIcon />} title="Your session has ended"
+        action={<Link href="/unlock" prefetch={false} className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">Unlock</Link>}>
+        Unlock with the one-time launch token from the terminal that started Chitragupta.
       </StatePanel>
     );
   }

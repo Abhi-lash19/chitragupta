@@ -24,11 +24,14 @@ export interface MockDataset {
 
 const SEARCH_CAP = 500;
 const MOCK_RUN_ID = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+export const MOCK_LAUNCH_TOKEN = "synthetic-launch-token-not-a-secret";
 
 export class MockApiClient implements ApiClient {
   private readonly entries: Map<string, MockEntry>;
   private readonly runs: ImportRun[];
   private polls = 0;
+  private unlocked = false;
+  private ended = false;
 
   constructor(private readonly dataset: MockDataset, private readonly scenario: Scenario = "default") {
     const items = scenario === "empty" ? [] : dataset.items;
@@ -39,7 +42,8 @@ export class MockApiClient implements ApiClient {
   private async respond<T>(value: () => T): Promise<T> {
     if (this.scenario === "loading") return new Promise<T>(() => undefined);
     const failure = FAILING[this.scenario];
-    if (failure) throw new ApiError(failure);
+    if (failure && !(failure === "unauthenticated" && this.unlocked)) throw new ApiError(failure);
+    if (this.ended) throw new ApiError("unauthenticated");   // like the API after DELETE /session
     return value();
   }
 
@@ -53,6 +57,17 @@ export class MockApiClient implements ApiClient {
 
   getSession = () =>
     this.respond(() => ({ authenticated: true as const, csrf_token: "mock-csrf-token-0000000000000000", expires_at: "2026-10-19T20:00:00Z" }));
+
+  /** Accepts only the invented MOCK_LAUNCH_TOKEN; it never stands in for real authentication. */
+  createSession: ApiClient["createSession"] = async (body) => {
+    if (this.scenario === "loading") return new Promise(() => undefined);
+    if (body.launch_token !== MOCK_LAUNCH_TOKEN) throw new ApiError("unauthenticated");
+    this.unlocked = true;
+    this.ended = false;
+    return { authenticated: true as const, csrf_token: "mock-csrf-token-0000000000000000", expires_at: "2026-10-19T20:00:00Z" };
+  };
+
+  deleteSession: ApiClient["deleteSession"] = () => this.respond(() => { this.ended = true; });
 
   listItems = (query: ListQuery) => this.respond(() => this.page(this.filtered(query), query));
 

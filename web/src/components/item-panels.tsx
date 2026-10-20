@@ -1,6 +1,9 @@
 "use client";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
+import { usePostImages } from "@/lib/images";
+import { displayableImages } from "./post-images";
 import type { Annotation, ItemDetail, Provenance, RevisionList } from "@/lib/api/types";
 import { INTENT_LABELS, WORKFLOW_LABELS, displayUrl, formatCount, formatDateTime, plural, safeHref } from "@/lib/format";
 import { ExternalIcon } from "./icons";
@@ -22,7 +25,7 @@ export function SourceText({ item }: { item: ItemDetail }) {
   const shown = long && !expanded ? `${item.text.slice(0, COLLAPSE_AT).trimEnd()}…` : item.text;
   return (
     <div className="flex flex-col gap-3">
-      <div id={id} dir="auto" className="bidi-isolate reading-measure whitespace-pre-wrap text-base text-ink wrap-anywhere">{shown}</div>
+      <div id={id} dir="auto" className="bidi-isolate reading-measure whitespace-pre-wrap font-serif text-lg leading-relaxed text-ink wrap-anywhere">{shown}</div>
       {long ? (
         <Button variant="ghost" className="self-start" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Show less" : `Show full text (${formatCount(item.text.length)} characters)`}
@@ -63,7 +66,7 @@ export function LinksAndMedia({ item }: { item: ItemDetail }) {
       {item.media.length ? (
         <div className="flex flex-col gap-2">
           <h3 className="text-base font-semibold">Media references</h3>
-          <p className="text-sm text-ink-3">Media is never downloaded or displayed; these are links to the original files.</p>
+          <p className="text-sm text-ink-3">Links to the original files. Chitragupta never downloads or stores media.</p>
           <ul className="flex flex-wrap gap-2">
             {item.media.map((media, index) => {
               const href = safeHref(media.url);
@@ -83,6 +86,24 @@ export function LinksAndMedia({ item }: { item: ItemDetail }) {
         </div>
       ) : null}
     </Card>
+  );
+}
+
+/** States where post images come from, or that they are off, with the way to change it. */
+export function ImageNotice({ media }: { media: ItemDetail["media"] }) {
+  const enabled = usePostImages();
+  const shown = displayableImages(media).length;
+  if (!media.length) return null;
+  const settings = <Link href="/data-controls" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">Image settings</Link>;
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-3">
+      <span>
+        {!enabled ? "Post images are turned off."
+          : shown ? "Images load directly from their source, without sending this page's address."
+          : "Media from this source is not displayed. Use the media links below."}
+      </span>
+      {settings}
+    </p>
   );
 }
 
@@ -145,7 +166,7 @@ export function TriageForm({ item, onSaved }: { item: ItemDetail; onSaved: (anno
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!api) return;
+    if (!api || saving) return;   // Enter in a field submits too; one save at a time
     setSaving(true);
     setMessage(null);
     const topicList = topicsFrom(topics);
@@ -179,7 +200,7 @@ export function TriageForm({ item, onSaved }: { item: ItemDetail; onSaved: (anno
           <legend className="pb-1.5 text-sm font-medium text-ink-2">Workflow</legend>
           <div className="grid grid-cols-3 gap-2 rounded-md bg-subtle p-1">
             {Object.entries(WORKFLOW_LABELS).map(([value, label]) => (
-              <label key={value} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-sm px-2 text-center text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-focus ${workflow === value ? "bg-surface text-ink shadow-sm" : "text-ink-2"}`}>
+              <label key={value} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-sm px-2 text-center text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${workflow === value ? "bg-accent text-on-accent shadow-sm" : "text-ink-2 hover:bg-surface hover:text-ink"}`}>
                 <input type="radio" name={workflowName} value={value} checked={workflow === value} onChange={() => setWorkflow(value as typeof workflow)} className="sr-only" />
                 {label}
               </label>
@@ -189,7 +210,7 @@ export function TriageForm({ item, onSaved }: { item: ItemDetail; onSaved: (anno
         <TextAreaField label="Private note" value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)}
           hint={`${formatCount(note.length)} of 4,000 characters. Notes are never searched or sent anywhere.`} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" disabled={saving}>{saving ? "Saving…" : "Save triage"}</Button>
+          <Button type="submit" variant="primary" busy={saving}>{saving ? "Saving…" : "Save triage"}</Button>
           {message?.tone === "conflict" ? <Button onClick={() => window.location.reload()}>Reload item</Button> : null}
         </div>
         <div role="status" aria-live="polite" className="min-h-6">
@@ -209,6 +230,7 @@ export function RevisionsPanel({ item, onChanged }: { item: ItemDetail; onChange
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const groupName = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!api || item.conflict_count === 0) return;
@@ -225,6 +247,8 @@ export function RevisionsPanel({ item, onChanged }: { item: ItemDetail; onChange
       const next = await api.selectCurrentRevision(item.id, { revision_id: selected, expected_current_revision_id: item.current_revision_id });
       setMessage("This revision is now shown and pinned. Later imports will not replace your choice.");
       onChanged(next);
+      // The pressed button becomes disabled and the list reloads, so focus moves to the panel heading.
+      requestAnimationFrame(() => heading.current?.focus());
     } catch (failure) {
       setMessage(asApiError(failure).code === "revision_changed"
         ? "The current revision changed since you opened this item. Reload to compare again."
@@ -235,7 +259,7 @@ export function RevisionsPanel({ item, onChanged }: { item: ItemDetail; onChange
   return (
     <Card aria-labelledby="revisions-heading" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <SectionTitle id="revisions-heading">Conflicting revisions</SectionTitle>
+        <h2 id="revisions-heading" ref={heading} tabIndex={-1} className="font-serif text-lg font-semibold text-ink">Conflicting revisions</h2>
         <p className="text-base text-ink-2">A later import changed this item&apos;s text. Compare the versions and choose which one to show.</p>
       </div>
       {revisions.status !== "ready" ? <Skeleton className="h-24" /> : (

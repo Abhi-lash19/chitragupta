@@ -29,6 +29,11 @@ export default function ImportPage() {
   const [allowPartial, setAllowPartial] = useState(false);
   const [history, reloadHistory] = useResource<ImportRunPage>((c) => c.listImports(), []);
   const polls = useRef(0);
+  const progressHeading = useRef<HTMLHeadingElement>(null);
+  const showingProgress = stage.kind === "committing";
+  useEffect(() => {
+    if (showingProgress) progressHeading.current?.focus();
+  }, [showingProgress]);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0] ?? null;
@@ -50,6 +55,8 @@ export default function ImportPage() {
       const run = await api.commitImport(file, preview.file_digest, allowPartial);
       polls.current = 0;
       setStage({ kind: "committing", run });
+      // The local API usually finishes within the request; polling only covers runs still in progress.
+      if (run.status === "completed" || run.status === "failed") reloadHistory();
     } catch (failure) {
       setStage({ kind: "error", error: asApiError(failure) });
     }
@@ -108,7 +115,8 @@ export default function ImportPage() {
 
       {stage.kind === "committing" ? (
         <Card aria-labelledby="run-heading" className="flex flex-col gap-3">
-          <SectionTitle id="run-heading">3. Import progress</SectionTitle>
+          {/* The import button disappears with the preview, so focus moves here instead of being lost. */}
+          <h2 id="run-heading" ref={progressHeading} tabIndex={-1} className="font-serif text-lg font-semibold text-ink">3. Import progress</h2>
           <ol className="flex flex-col gap-2 sm:flex-row sm:gap-6">
             {(["staged", "committing", "completed"] as const).map((step) => {
               const order = ["staged", "committing", "completed"];

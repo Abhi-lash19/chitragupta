@@ -849,6 +849,15 @@
             "title": "Link Count",
             "type": "integer"
           },
+          "media": {
+            "description": "First media references; the browser decides display eligibility and the server never fetches them",
+            "items": {
+              "$ref": "#/components/schemas/Media"
+            },
+            "maxItems": 4,
+            "title": "Media",
+            "type": "array"
+          },
           "media_count": {
             "minimum": 0.0,
             "title": "Media Count",
@@ -920,7 +929,8 @@
           "topics",
           "removed",
           "link_count",
-          "media_count"
+          "media_count",
+          "media"
         ],
         "title": "ItemSummary",
         "type": "object"

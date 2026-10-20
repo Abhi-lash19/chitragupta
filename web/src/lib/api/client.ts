@@ -2,12 +2,15 @@
 import type {
   Annotation, AnnotationUpdate, CurrentRevisionRequest, ErasurePreview, ErasureRequest, ErasureResult,
   ErrorCode, Health, ImportPreview, ImportRun, ImportRunDetail, ImportRunPage, ItemDetail, ItemPage,
-  ListQuery, Provenance, RemovalState, RevisionDetail, RevisionList, SearchQuery, SessionState,
+  ListQuery, Provenance, RemovalState, RevisionDetail, RevisionList, SearchQuery, SessionRequest, SessionState,
 } from "./types";
 
 export interface ApiClient {
   health(): Promise<Health>;
   getSession(): Promise<SessionState>;
+  /** Exchanges the one-time launch token printed by `chitragupta serve` (O1). */
+  createSession(body: SessionRequest): Promise<SessionState>;
+  deleteSession(): Promise<void>;
   listItems(query: ListQuery): Promise<ItemPage>;
   searchItems(query: SearchQuery): Promise<ItemPage>;
   getItem(id: string): Promise<ItemDetail>;

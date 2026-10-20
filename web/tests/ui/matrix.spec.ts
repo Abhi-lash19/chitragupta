@@ -54,6 +54,15 @@ export const CELLS: Cell[] = [
   item("item-instruction", ITEMS.instruction),
   item("item-javascript-url", ITEMS.jsUrl),
   item("item-not-found", ITEMS.otherOwner, "not-found"),
+  item("item-images", ITEMS.fourImages),
+  { name: "unlock", path: "/unlock", state: "ready" },
+  {
+    name: "unlock-rejected", path: "/unlock", state: "error", prepare: async (page) => {
+      await ready(page, "ready");
+      await page.getByLabel("Launch token", { exact: true }).fill("not-the-launch-token-0000");
+      await page.getByRole("button", { name: "Unlock" }).click();
+    },
+  },
   { name: "item-loading", path: `/items/${ITEMS.typical}?scenario=loading`, state: "loading" },
   { name: "item-unavailable", path: `/items/${ITEMS.typical}?scenario=unavailable`, state: "error" },
   { name: "import-ready", path: "/import", state: "ready" },

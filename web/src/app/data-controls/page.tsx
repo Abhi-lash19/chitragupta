@@ -1,11 +1,62 @@
 "use client";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Dialog } from "@/components/dialog";
 import { ErrorState } from "@/components/states";
-import { Button, Card, LiveStatus, PageHeader, SectionTitle, Skeleton } from "@/components/ui";
+import { Button, Card, CheckboxField, LiveStatus, PageHeader, SectionTitle, Skeleton } from "@/components/ui";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { ErasurePreview, ErasureResult } from "@/lib/api/types";
 import { formatCount } from "@/lib/format";
+import { IMAGE_HOSTS, setPostImages, usePostImages } from "@/lib/images";
+
+/** The visible opt-out for saved-post images (D-55). Works without a session; it is a browser preference. */
+const noSubscription = () => () => undefined;
+
+function ImageSettings() {
+  const enabled = usePostImages();
+  // The stored preference exists only in the browser: render the switch after mount so the server
+  // snapshot never shows (or announces) the opposite of the user's choice.
+  const mounted = useSyncExternalStore(noSubscription, () => true, () => false);
+  return (
+    <Card aria-labelledby="images-heading" className="flex flex-col gap-3">
+      <SectionTitle id="images-heading">Post images</SectionTitle>
+      <p className="reading-measure text-base text-ink-2">
+        When on, your browser loads images of saved posts directly from {IMAGE_HOSTS.length ? IMAGE_HOSTS.join(", ") : "their source"} over HTTPS,
+        only when they scroll into view and without sending this page&apos;s address. That site can still see your network address.
+        Chitragupta itself never downloads or stores media.
+      </p>
+      {mounted ? (
+        <>
+          <CheckboxField label="Show saved-post images" checked={enabled} onChange={(e) => setPostImages(e.target.checked)} />
+          <LiveStatus>{enabled ? "Post images are on." : "Post images are off. Media stays available as links."}</LiveStatus>
+        </>
+      ) : <Skeleton className="h-16 w-64" />}
+    </Card>
+  );
+}
+
+function SessionCard() {
+  const api = useApi();
+  const router = useRouter();
+  const [failed, setFailed] = useState(false);
+  async function end() {
+    if (!api) return;
+    try {
+      await api.deleteSession();
+      router.replace("/unlock");
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <Card aria-labelledby="session-heading" className="flex flex-col gap-3">
+      <SectionTitle id="session-heading">Session</SectionTitle>
+      <p className="reading-measure text-base text-ink-2">End this browser session. Unlocking again needs a new launch token, so restart the server first.</p>
+      <Button onClick={end} className="self-start">End session</Button>
+      <div role="status" aria-live="polite">{failed ? <p className="text-base text-danger">The session was not ended. Try again.</p> : null}</div>
+    </Card>
+  );
+}
 
 export default function DataControlsPage() {
   const api = useApi();
@@ -41,6 +92,7 @@ export default function DataControlsPage() {
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-6">
       <PageHeader title="Data controls" description="Your library lives only in local storage on this computer." />
+      <ImageSettings />
       {preview.status === "error" ? <ErrorState error={preview.error} onRetry={reload} /> : (
         <Card aria-labelledby="erase-heading" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
@@ -73,6 +125,8 @@ export default function DataControlsPage() {
           )}
         </Card>
       )}
+
+      {preview.status === "ready" ? <SessionCard /> : null}
 
       <Dialog open={open} onClose={close} title="Erase the whole library?"
         description="This permanently deletes everything listed. It cannot be undone." initialFocus={input}>
