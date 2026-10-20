@@ -24,4 +24,6 @@ export const LockIcon = (p: P) => <Icon {...p}><rect x="5" y="10.5" width="14" h
 export const InboxIcon = (p: P) => <Icon {...p}><path d="M4 13 6.5 5h11L20 13v5.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z" /><path d="M4 13h4.5l1 2h5l1-2H20" /></Icon>;
 export const ExternalIcon = (p: P) => <Icon {...p}><path d="M14 5h5v5" /><path d="M19 5 11 13" /><path d="M17 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7H10" /></Icon>;
 export const CheckIcon = (p: P) => <Icon {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></Icon>;
+export const ImageIcon = (p: P) => <Icon {...p}><rect x="3.5" y="5" width="17" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4" /></Icon>;
+export const KeyIcon = (p: P) => <Icon {...p}><circle cx="8" cy="15" r="4" /><path d="m11 12 8.5-8.5" /><path d="m16.5 6.5 2.5 2.5" /><path d="m14 9 2 2" /></Icon>;
 export const FileIcon = (p: P) => <Icon {...p}><path d="M7 3.5h7l4 4v13H7z" /><path d="M14 3.5v4h4" /></Icon>;

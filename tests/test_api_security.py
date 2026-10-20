@@ -128,7 +128,14 @@ class ApiSecurityTests(unittest.TestCase):
     def test_host_origin_fetch_metadata_forwarded_headers_and_nonloopback_client(self):
         for host in ("attacker.invalid:8000", "127.0.0.1:8001", "localhost", "127.0.0.1:8000.attacker.invalid"):
             self.error(self.client.get("/api/v1/health", headers={"Host": host, "X-Forwarded-Host": "127.0.0.1:8000"}), 421, "host_rejected")
-        self.assertEqual(self.client.get("/api/v1/health", headers={"X-Forwarded-Host": "attacker.invalid", "Forwarded": "host=attacker.invalid"}).status_code, 200)
+        # Forwarded headers never grant access. The Next transport proxy replaces Host with the API origin and
+        # forwards the browser's host as X-Forwarded-Host, so that value must also be allowlisted (M5:
+        # DNS-rebinding through the routed hop). The standard Forwarded header stays ignored.
+        self.assertEqual(self.client.get("/api/v1/health", headers={"Forwarded": "host=attacker.invalid"}).status_code, 200)
+        self.assertEqual(self.client.get("/api/v1/health", headers={"X-Forwarded-Host": "127.0.0.1:3000"}).status_code, 200)
+        for forwarded in ("attacker.invalid", "attacker.invalid:3000", "127.0.0.1:3001", "localhost"):
+            self.error(self.client.get("/api/v1/health", headers={"X-Forwarded-Host": forwarded}), 421, "host_rejected")
+        self.error(self.client.get("/api/v1/health", headers=[("X-Forwarded-Host", "127.0.0.1:3000"), ("X-Forwarded-Host", "127.0.0.1:3000")]), 400, "invalid_request")
         self.error(self.client.get("/api/v1/items", headers={"Sec-Fetch-Site": "cross-site"}), 403, "origin_rejected")
         self.error(self.client.post(f"/api/v1/items/{self.item}/removal", headers={"X-CSRF-Token": self.csrf}), 403, "origin_rejected")
         self.error(self.client.options("/api/v1/items", headers={"Origin": "https://attacker.invalid", "Access-Control-Request-Method": "PUT"}), 400, "invalid_request")
@@ -227,6 +234,49 @@ class ApiSecurityTests(unittest.TestCase):
         asyncio.run(self.app(scope, receive, send))
         self.assertEqual(consumed, [MAX_UPLOAD, 1])
         self.assertEqual(next(m["status"] for m in messages if m["type"] == "http.response.start"), 413)
+
+    def test_early_rejection_drains_the_body_or_closes_the_connection(self):
+        # M5: an error sent before the request body is read must leave a reusable connection (drain, bounded)
+        # or say Connection: close. Otherwise a keep-alive proxy (such as the former Next rewrite) either sends its
+        # next request into the unread body (ECONNRESET) or, if the API simply closes, turns 413 into 500.
+        from chitragupta.api.security import DRAIN_LIMIT
+        consumed = []
+
+        def call(method, path, headers, chunks):
+            sent, pending = [], iter(chunks)
+            consumed.clear()
+            async def receive():
+                chunk, more = next(pending, (b"", False))
+                consumed.append(len(chunk))
+                return {"type": "http.request", "body": chunk, "more_body": more}
+            async def send(message):
+                sent.append(message)
+            scope = dict(type="http", asgi={"version": "3.0"}, http_version="1.1", method=method, scheme="http", path=path,
+                         raw_path=path.encode(), query_string=b"", root_path="", client=("127.0.0.1", 50000), server=("127.0.0.1", 8000),
+                         headers=[(b"host", b"127.0.0.1:8000"), (b"origin", ORIGIN.encode()), (b"content-type", b"application/json"), *headers])
+            asyncio.run(self.app(scope, receive, send))
+            start = next(m for m in sent if m["type"] == "http.response.start")
+            return start["status"], dict((k.lower(), v) for k, v in start["headers"]).get(b"connection")
+        session = [(b"x-csrf-token", self.csrf.encode()), (b"cookie", f"{COOKIE}={self.client.cookies.get(COOKIE)}".encode())]
+        preview = "/api/v1/imports/preview"
+        mib = b"x" * (1024 * 1024)
+        # One byte over, delivered in full: refused by Content-Length, drained, connection reusable.
+        over = [(mib, True)] * 10 + [(b"x", False)]
+        self.assertEqual(call("POST", preview, [*session, (b"content-length", str(MAX_UPLOAD + 1).encode())], over), (413, None))
+        self.assertEqual(sum(consumed), MAX_UPLOAD + 1)
+        # Declared beyond the drain bound: refused without reading, connection closed.
+        self.assertEqual(call("POST", preview, [*session, (b"content-length", str(DRAIN_LIMIT + 1).encode())], [(mib, True)] * 20), (413, b"close"))
+        self.assertEqual(consumed, [])
+        # An endless chunked body: reading stops just past the drain bound and the connection closes.
+        endless = iter(lambda: (mib, True), None)
+        self.assertEqual(call("POST", preview, [*session, (b"transfer-encoding", b"chunked")], endless), (413, b"close"))
+        self.assertLessEqual(sum(consumed), DRAIN_LIMIT + len(mib))
+        # Unauthenticated with a small body: drained, reusable.
+        self.assertEqual(call("POST", preview, [(b"content-length", b"4")], [(b"{}  ", False)]), (401, None))
+        self.assertEqual(call("POST", f"/api/v1/items/{self.item}/removal", [*session[1:], (b"content-length", b"0")], []), (403, None))
+        self.assertEqual(call("GET", "/api/v1/items/" + "0" * 32, session, []), (404, None))
+        self.assertEqual(call("POST", preview, [*session, (b"content-length", b"4")], [(b"null", False)]), (422, None),
+                         "a fully read body keeps the connection reusable")
 
     def test_startup_never_migrates_and_missing_db_is_not_created(self):
         old_path = self.root / "old.sqlite3"

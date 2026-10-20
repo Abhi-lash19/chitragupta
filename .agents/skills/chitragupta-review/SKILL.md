@@ -55,20 +55,24 @@ Assign each acceptance criterion and the overall review one status:
 
 - **PASS:** every required invariant is supported by current evidence, no unresolved confirmed defect remains, and no mandatory verification is missing.
 - **FAIL:** at least one confirmed defect violates the criterion. A workaround, skip, or documentation note does not close it.
-- **BLOCKED:** no confirmed defect requires FAIL, but required evidence, authority, environment, artifact, or independent reviewer is missing.
+- **BLOCKED:** no confirmed defect requires FAIL, but required evidence, authority, environment or artifact is missing.
 
 Overall status is FAIL if any criterion fails; otherwise BLOCKED if any mandatory criterion is blocked; otherwise PASS. Passing tests do not override a missing acceptance artifact or approval boundary.
 
 Do not classify every untested scenario as blocking. Explain which documented acceptance requirement makes the missing evidence mandatory. Optional verification should be recorded separately and must not block completion.
 
-Close a confirmed defect only after its original reproduction passes, a necessary nonredundant regression passes, relevant broader tests pass, and the diff is reviewed. Close missing verification only with the exact required run or artifact, including environment/version and aggregate result. Close accepted risk only through explicit owner acceptance recorded in project decisions. When independent review is required, record a reviewer other than the implementer; self-review remains self-review.
+Close a confirmed defect only after its original reproduction passes, a necessary nonredundant regression passes, relevant broader tests pass, and the diff is reviewed. Close missing verification only with the exact required run or artifact, including environment/version and aggregate result. Close accepted risk only through explicit owner acceptance recorded in project decisions. Label every verdict self-review unless the owner explicitly asked for an independent reviewer.
 
-## Reviewer independence and continuity
+## Evidence-based self-review (D-58)
 
-- **Independent** means the reviewer authored none of the changes under review. Same-session or implementer-spawned subagent review is self-review and must be labeled so.
-- Independent review is mandatory at milestone gates: phase or evidence-gate acceptance, before any live, destructive or publication step, and to close a FAIL. Within an approved milestone, internal correction uses self-review.
-- Reuse the reviewer: an independent reviewer session may be resumed to re-verify the repairs of defects it reported and to review later milestones, as long as it never implements changes. Open a new reviewer session only if it implemented something under review, lost its context, or the owner asks.
-- Review small repairs from one milestone together at its gate, not one session per repair. Record the reviewer session and the exact diff or milestone reviewed.
+Independent review is not mandatory for Codex or Claude Code. The implementing session reviews its own work, and the same session may review and repair. Self-review is acceptable only when it is evidence-based:
+
+- Reproduce each confirmed defect with a failing test or probe before changing code, and record the red result.
+- Add a focused regression at the lowest layer that proves the invariant; rerun the original reproduction, the focused tests and the proportionate broader suite, and record exact commands and counts.
+- Review the actual diff (tracked and untracked) against the affected invariants and the realistic failures above, and check that evidence postdates the last change to the files it covers.
+- Label the result self-review. A review subagent or second session may add a fresh read of the diff; its verdict is still self-review.
+- Self-review never replaces an owner approval boundary: installs, private data, live access, destructive steps, publication and later phases still need explicit owner approval. An independent review runs only when the owner asks for one; earlier independent verdicts stay recorded as history.
+- Review small repairs from one milestone together at its gate. Record the exact diff or milestone reviewed.
 
 Once all approved acceptance criteria pass, stop reviewing. Do not introduce new acceptance requirements or request additional tests without a specific, evidence-backed defect or newly approved scope.
 

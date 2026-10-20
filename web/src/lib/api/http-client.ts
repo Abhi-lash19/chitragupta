@@ -7,9 +7,9 @@ type Method = "GET" | "POST" | "PUT" | "DELETE";
 export class HttpApiClient implements ApiClient {
   private csrfToken: string | null = null;
 
-  private async request<T>(method: Method, path: string, init: { body?: BodyInit; json?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+  private async request<T>(method: Method, path: string, init: { body?: BodyInit; json?: unknown; headers?: Record<string, string>; csrf?: boolean } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json", ...init.headers };
-    if (method !== "GET") {
+    if (method !== "GET" && init.csrf !== false) {
       headers["X-CSRF-Token"] = await this.csrf();
     }
     let body = init.body;
@@ -24,6 +24,8 @@ export class HttpApiClient implements ApiClient {
       throw new ApiError("database_unavailable", 503);
     }
     if (!response.ok) {
+      // A missing or replaced session invalidates the cached CSRF token.
+      if (response.status === 401 || response.status === 403) this.csrfToken = null;
       throw new ApiError(await errorCode(response), response.status);
     }
     return (response.status === 204 ? undefined : await response.json()) as T;
@@ -38,6 +40,16 @@ export class HttpApiClient implements ApiClient {
 
   health = () => this.request<Health>("GET", "/health");
   getSession = () => this.request<SessionState>("GET", "/session");
+  // Bootstrap carries no CSRF token (none exists yet); the server still requires an allowed Origin.
+  createSession: ApiClient["createSession"] = async (body) => {
+    const state = await this.request<SessionState>("POST", "/session", { json: body, csrf: false });
+    this.csrfToken = state.csrf_token;
+    return state;
+  };
+  deleteSession: ApiClient["deleteSession"] = async () => {
+    await this.request<void>("DELETE", "/session");
+    this.csrfToken = null;
+  };
   listItems: ApiClient["listItems"] = (query) => this.request("GET", `/items${search(query)}`);
   searchItems: ApiClient["searchItems"] = (query) => this.request("GET", `/search${search(query)}`);
   getItem: ApiClient["getItem"] = (id) => this.request("GET", `/items/${id}`);
@@ -70,10 +82,12 @@ function search(query: object): string {
 }
 
 async function errorCode(response: Response): Promise<ErrorCode> {
+  // A non-JSON 5xx comes from the Next proxy itself (FastAPI down or timed out), not from the API.
+  const fallback: ErrorCode = response.status >= 500 ? "database_unavailable" : "internal_error";
   try {
     const body = (await response.json()) as { error?: { code?: ErrorCode } };
-    return body.error?.code ?? "internal_error";
+    return body.error?.code ?? fallback;
   } catch {
-    return "internal_error";
+    return fallback;
   }
 }

@@ -9,7 +9,6 @@ from chitragupta.contracts import SafeError
 from chitragupta.ingestion import parse_export_bytes, read_export
 from chitragupta.library import LibraryRepository, PHRASE
 from chitragupta.storage import Repository, migration_files
-from chitragupta import search
 from tests.helpers import OfflineCase, envelope, record
 
 
@@ -112,6 +111,110 @@ class LibraryTests(OfflineCase):
         self.load(record(1, text="rowid victim", enriched=True))
         self.assertEqual(self.repo.get_item("alice", victim)["current_revision_id"], pinned)
 
+    def test_rowid_replace_cannot_remove_revision_history(self):
+        # D-57: no_replace_source_revision checked id and content identity only. With foreign keys off,
+        # INSERT OR REPLACE reusing a revision's rowid deleted it silently (REPLACE fires no DELETE trigger).
+        self.load(record(1, text="history victim"), record(2, text="valid replacement target"))
+        items = {i["excerpt"]: i["id"] for i in self.repo.list_items("alice")["items"]}
+        victim, other = items["history victim"], items["valid replacement target"]
+        revision = self.repo.get_item("alice", victim)["current_revision_id"]
+        before = self.repo.connection.execute("SELECT rowid,* FROM item_revisions ORDER BY rowid").fetchall()
+        target = next(r for r in before if r["id"] == revision)
+        for foreign_keys in (0, 1):
+            with closing(sqlite3.connect(self.path)) as alternate:
+                alternate.execute(f"PRAGMA foreign_keys={foreign_keys}")
+                alternate.execute("PRAGMA recursive_triggers=0")
+                with self.assertRaises(sqlite3.IntegrityError):
+                    alternate.execute("INSERT OR REPLACE INTO item_revisions(rowid,id,owner_id,item_id,schema_version,"
+                        "content_digest,original_text,content_json,quality_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (target["rowid"], "e" * 32, "alice", other, target["schema_version"], "d" * 64,
+                         "replacement", target["content_json"], target["quality_json"], target["created_at"]))
+        self.assertEqual(self.repo.connection.execute("SELECT rowid,* FROM item_revisions ORDER BY rowid").fetchall(), before)
+        self.assertEqual(self.repo.get_revision("alice", victim, revision)["text"], "history victim")
+        # Normal revisions still append: a richer re-import adds history for the same item.
+        self.load(record(1, text="history victim", enriched=True))
+        self.assertEqual(len(self.repo.connection.execute("SELECT 1 FROM item_revisions").fetchall()), len(before) + 1)
+        # A database at the accepted 0002 needs the forward migration; accepted ledger rows stay unchanged.
+        path = self.root / "accepted-0002.sqlite3"
+        with LibraryRepository(path) as accepted:
+            accepted.migrate([m for m in migration_files(library=True) if m[0] <= "0002_library_search"])
+            ledger = dict(accepted.connection.execute("SELECT version,checksum FROM schema_migrations"))
+        self.assertEqual(list(ledger)[-1], "0002_library_search")
+        with LibraryRepository(path) as upgraded:
+            with self.assertRaisesRegex(SafeError, "migration_required"):
+                upgraded.verify()
+            upgraded.migrate()
+            upgraded.verify()
+            current = dict(upgraded.connection.execute("SELECT version,checksum FROM schema_migrations"))
+            self.assertEqual({k: current[k] for k in ledger}, ledger)
+            self.assertEqual(set(current) - set(ledger), {"0002a_revision_rowid_guard", "0002b_evidence_rowid_guards"})
+
+    def test_rowid_replace_cannot_remove_sealed_capture_or_identity(self):
+        # M6 F2: the 0001a/0001b/0001f REPLACE guards check ids and natural keys, not rowids. An explicit-rowid
+        # INSERT OR REPLACE then silently deleted a sealed record or seal even with foreign keys on, and an item
+        # or completed run with them off (REPLACE fires no DELETE trigger while recursive_triggers is off).
+        self.load(record(1, text="sealed evidence"), record(2, text="second sealed evidence"))
+        tables = ("items", "item_revisions", "import_runs", "import_records", "import_capture_seals", "current_item_observations")
+        snapshot = lambda: {t: self.repo.connection.execute(f"SELECT rowid,* FROM {t} ORDER BY rowid").fetchall() for t in tables}
+        before = snapshot()
+        run, record_row, item = before["import_runs"][0], before["import_records"][0], before["items"][0]
+        seal = before["import_capture_seals"][0]
+        columns = lambda table: [r[1] for r in self.repo.connection.execute(f"PRAGMA table_info({table})")]
+
+        def replace(db, table, rowid, values):
+            names = columns(table)
+            db.execute(f"INSERT OR REPLACE INTO {table}(rowid,{','.join(names)}) VALUES (?,{','.join('?' * len(names))})",
+                       (rowid, *[values[n] for n in names]))
+
+        staged = dict(run) | {"id": "5" * 32, "file_digest": "f" * 64, "status": "staged", "summary_json": None, "completed_at": None}
+        attacks = {
+            "import_records": lambda db: replace(db, "import_records", record_row["rowid"],
+                                                 dict(record_row) | {"id": "6" * 32, "run_id": staged["id"], "ordinal": 0}),
+            "import_capture_seals": lambda db: replace(db, "import_capture_seals", seal["rowid"],
+                                                       {"owner_id": "alice", "run_id": staged["id"], "record_count": 0}),
+            "items": lambda db: replace(db, "items", item["rowid"],
+                                        dict(item) | {"id": "7" * 32, "external_id": "9" * 19, "current_revision_id": None}),
+            "import_runs": lambda db: replace(db, "import_runs", run["rowid"], staged | {"id": "8" * 32, "file_digest": "e" * 64}),
+        }
+        for foreign_keys in (1, 0):
+            for table, attack in attacks.items():
+                with self.subTest(table=table, foreign_keys=foreign_keys), closing(sqlite3.connect(self.path)) as alternate:
+                    alternate.row_factory = sqlite3.Row
+                    alternate.execute(f"PRAGMA foreign_keys={foreign_keys}")
+                    alternate.execute("PRAGMA recursive_triggers=0")
+                    alternate.execute("BEGIN IMMEDIATE")
+                    names = columns("import_runs")
+                    alternate.execute(f"INSERT INTO import_runs({','.join(names)}) VALUES ({','.join('?' * len(names))})",
+                                      [staged[n] for n in names])
+                    try:
+                        with self.assertRaises(sqlite3.IntegrityError):
+                            attack(alternate)
+                    finally:
+                        alternate.rollback()
+        self.assertEqual(snapshot(), before)
+        # Normal writes still append: a new run with its records, seal and item.
+        self.load(record(3, text="later evidence"))
+        after = snapshot()
+        self.assertEqual((len(after["import_runs"]), len(after["import_capture_seals"]), len(after["items"])), (2, 2, 3))
+        self.assertEqual(self.repo.connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_erasure_leaves_no_erased_text_in_database_files(self):
+        # M6 F1: deleting FTS5 rows leaves their terms and positions in live index segments, which VACUUM
+        # keeps. Erased body text and user titles stayed readable in the database file after a successful erasure.
+        markers = ("kqjwerasedbody", "xyvnerasedbody", "zzqerasedtitle")
+        self.load(record(1, text="first " + markers[0]), record(2, text="second " + markers[1]))
+        self.load(record(3, text="bob keeps qplmretainedbody"), owner="bob")
+        item = self.repo.list_items("alice", q=markers[0])["items"][0]["id"]
+        self.repo.update_annotation("alice", item, dict(user_title=markers[2], intent_override_set=False, intent=None,
+                                    topics_override_set=False, topics=[], workflow_state="inbox", note=""), 0)
+        files = lambda: b"".join(p.read_bytes() for p in self.root.iterdir() if p.name.startswith(self.path.name))
+        self.assertTrue(all(m.encode() in files() for m in markers))
+        self.repo.erase_library("alice", PHRASE)
+        residue = files()
+        self.assertEqual([m for m in markers if m.encode() in residue or m[-8:].encode() in residue], [])
+        self.assertEqual(self.repo.list_items("bob", q="qplmretainedbody")["total"], 1)
+        self.assertEqual(self.repo.reindex(check_only=True), {"items": 1, "mismatches": 0})
+
     def test_review_compatible_history_is_not_a_conflict(self):
         self.load(record(text="compatible evidence"))
         item = self.first()
@@ -210,12 +313,12 @@ class LibraryTests(OfflineCase):
             self.assertEqual(evidence, upgraded.connection.execute("SELECT * FROM import_records ORDER BY id").fetchall())
             current = dict(upgraded.connection.execute("SELECT version,checksum FROM schema_migrations"))
             self.assertEqual({k: current[k] for k in ledger}, ledger)
-            self.assertEqual(len(current), 9)
+            self.assertEqual(len(current), 11)
             self.assertEqual(upgraded.reindex(check_only=True), {"items": 4, "mismatches": 0})
             self.assertEqual(upgraded.list_items("bob")["total"], 0)
             self.assertEqual(upgraded.list_items("bob", include_removed=True)["total"], 2)
         self.assertEqual(len(migration_files()), 8)
-        self.assertEqual(len(migration_files(library=True)), 9)
+        self.assertEqual(len(migration_files(library=True)), 11)
 
     def test_backfill_failure_rolls_back_entire_upgrade(self):
         path = self.root / "old.sqlite3"
@@ -402,6 +505,20 @@ class LibraryTests(OfflineCase):
         ):
             schema.model_validate(value)
         s.ErasureResult.model_validate(self.repo.erase_library("alice", PHRASE))
+
+    def test_summary_media_is_bounded_ordered_and_matches_detail(self):
+        # D-55: list/search summaries carry the first four media references for browser display; the
+        # full count stays in media_count, and the references are exactly the detail's, unfetched.
+        from chitragupta.api import schemas as s
+        urls = [f"https://media.example.net/synthetic/1000000000000000001-{n}.jpg" for n in range(6)]
+        self.load(record(1, text="six media references", media=urls))
+        for page in (self.repo.list_items("alice"), self.repo.list_items("alice", q="references")):
+            s.ItemPage.model_validate(page)
+            summary = page["items"][0]
+            detail = self.repo.get_item("alice", summary["id"])
+            self.assertEqual(summary["media_count"], 6)
+            self.assertEqual(summary["media"], detail["media"][:4])
+            self.assertEqual([m["url"] for m in summary["media"]], urls[:4])
 
     def test_erasure_sql_failure_rolls_back_all_owner_changes(self):
         self.load(record())

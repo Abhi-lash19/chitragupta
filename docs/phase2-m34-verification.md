@@ -187,7 +187,8 @@ and atomic finalization/recovery. No request body is written to an upload file.
   checkpoint and VACUUM. Other owners remain intact.
 - Explicit `serve` verifies an already migrated database, binds only to
   `127.0.0.1`, prints a one-time random launch token, uses one worker, disables
-  access logging and ignores forwarded proxy headers. The token is exchanged at `POST /session`;
+  access logging and ignores forwarded proxy headers (M5 later made `X-Forwarded-Host` an extra
+  restriction for the Next hop; see [M5 evidence](phase2-m5-verification.md)). The token is exchanged at `POST /session`;
   logout/expiry invalidates the session. Restart creates a new launch token.
   Default session limits are 30-minute idle and eight-hour absolute expiry.
 - Exact Host and mutation Origin checks, cross-site fetch rejection, CSRF,

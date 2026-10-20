@@ -1,0 +1,66 @@
+// V6 / P2-01 keyboard-only run at 390 px against the integrated stack: re-import (three conflicting edits),
+// filter to conflicts, open an item, pin a revision and save triage. Every tab stop is checked for a
+// visible, unobscured focus indicator. The OS file chooser itself cannot be driven by automation, so the
+// file input receives the file directly; every other step uses only the keyboard.
+import { join } from "node:path";
+import { tabTo } from "../keyboard-helpers";
+import { expect, ready, test } from "./support";
+
+test("keyboard-only: re-import conflicts, find them, pin a revision and save triage", async ({ page }) => {
+  const request = page.request;
+  await page.goto("/import");
+  await ready(page, "ready");
+  await page.locator("input[type=file]").setInputFiles(join(process.env.CHITRAGUPTA_E2E_DIRECTORY!, "synthetic-620-reimport.json"));
+  await ready(page, "preview");
+  const outcomes = page.getByRole("region", { name: "2. Review the preview" });
+  await expect(outcomes.getByText("Conflict", { exact: true }).locator("xpath=following-sibling::dd[1]")).toHaveText("3");
+  await tabTo(page, page.getByRole("button", { name: /^Import 620 records/ }));
+  await page.keyboard.press("Enter");
+  await ready(page, "completed");
+
+  await tabTo(page, page.getByRole("link", { name: "Library" }).last());
+  await page.keyboard.press("Enter");
+  await page.waitForURL((url) => url.pathname === "/");
+  await ready(page, "ready");
+  await tabTo(page, page.getByRole("button", { name: /^Filters/ }));
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  await expect(sheet).toBeVisible();
+  await tabTo(page, sheet.getByRole("combobox", { name: "Conflicts" }));
+  await page.keyboard.press("ArrowDown");   // Any -> Has conflicting revisions
+  await expect(sheet.getByRole("combobox", { name: "Conflicts" })).toHaveValue("true");
+  await tabTo(page, sheet.getByRole("button", { name: /^Show 3 results/ }));
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "of 3 items" })).toBeVisible();
+
+  await tabTo(page, page.locator("main ul > li a").first());
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/items\/[0-9a-f]{32}$/);
+  await ready(page, "ready");
+  const itemId = new URL(page.url()).pathname.split("/").pop()!;
+  // Reading order on a phone: triage first, then the revision choice below it.
+  await tabTo(page, page.getByRole("combobox", { name: "Intent" }));
+  await page.keyboard.press("End");   // last option: Reference
+  await tabTo(page, page.getByRole("button", { name: "Save triage" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Intent" })).toHaveValue("reference");
+  await expect(page.getByRole("button", { name: "Save triage" }), "saving never drops keyboard focus").toBeFocused();
+
+  await tabTo(page, page.getByRole("radio", { name: /Original revision/ }));
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("radio", { name: /Revision 2/ })).toBeChecked();
+  await expect(page.getByText("Edited after export: a synthetic conflicting revision.")).toBeVisible();
+  await tabTo(page, page.getByRole("button", { name: "Show this revision" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("This revision is now shown and pinned.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Conflicting revisions" }), "focus survives the pin").toBeFocused();
+  await expect(page.getByRole("region", { name: "Source text" })).toContainText("Edited after export");
+
+  // Server state, not just UI state: the selection is pinned and the pinned text is what search indexes.
+  const revisions = await (await request.get(`/api/v1/items/${itemId}/revisions`)).json();
+  expect(revisions.revisions.filter((r: { is_selected_by_user: boolean; is_current: boolean }) => r.is_selected_by_user && r.is_current)).toHaveLength(1);
+  const found = await (await request.get(`/api/v1/search?${new URLSearchParams({ q: "synthetic conflicting revision" })}`)).json();
+  expect(found.items.map((i: { id: string }) => i.id)).toContain(itemId);
+});

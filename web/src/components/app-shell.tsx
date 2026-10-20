@@ -3,7 +3,7 @@
 // visual order: bottom bar after the content on phones, header tabs on tablets, a 240 px sidebar on desktop.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { DataIcon, ImportIcon, LearningIcon, LibraryIcon } from "./icons";
 
 const NAV = [
@@ -20,8 +20,8 @@ function isActive(pathname: string, href: string) {
 function Brand() {
   return (
     <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2.5 rounded-md text-ink">
-      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-md bg-accent text-base font-semibold text-on-accent">C</span>
-      <span className="text-lg font-semibold">Chitragupta</span>
+      <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-accent font-serif text-base font-semibold text-on-accent">C</span>
+      <span className="font-serif text-lg font-semibold">Chitragupta</span>
     </Link>
   );
 }
@@ -52,6 +52,18 @@ function NavLinks({ layout }: { layout: "sidebar" | "tabs" | "bar" }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  // After a route change, keyboard focus starts at the new page's content instead of staying in the
+  // navigation (on phones the tab bar is last in the document, so the next Tab would leave the page).
+  const pathname = usePathname();
+  const previous = useRef(pathname);
+  useEffect(() => {
+    if (previous.current === pathname) return;
+    previous.current = pathname;
+    const main = document.getElementById("main");
+    // A page that already placed focus (for example the unlock token field) keeps it.
+    if (!main || (main.contains(document.activeElement) && document.activeElement !== main)) return;
+    main.focus({ preventScroll: true });
+  }, [pathname]);
   return (
     <>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-3 focus:shadow-md">
@@ -73,12 +85,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavLinks layout="tabs" />
             </nav>
           </header>
-          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 md:px-6 md:pb-12 lg:px-8 lg:pt-8">
+          <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-32 pt-5 outline-none md:px-6 md:pb-12 lg:px-8 lg:pt-8">
             {children}
           </main>
         </div>
       </div>
-      <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-2 pb-2 pt-1 shadow-md md:hidden">
+      {/* Persistent four-tab bar on phones: fixed on every route, clear of the home indicator. */}
+      <nav aria-label="Primary" className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-2 pt-1 shadow-md md:hidden">
         <NavLinks layout="bar" />
       </nav>
     </>

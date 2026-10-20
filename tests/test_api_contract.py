@@ -2,7 +2,6 @@
 import importlib.util
 import json
 from pathlib import Path
-import socket
 import unittest
 from unittest.mock import patch
 

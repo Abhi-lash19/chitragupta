@@ -11,12 +11,21 @@ const VARIANTS: Record<Variant, string> = {
   danger: "bg-danger text-on-accent hover:bg-ink shadow-sm",
 };
 
-export function Button({ variant = "secondary", className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+/**
+ * `busy` blocks activation while work is in flight without `disabled`: browsers drop keyboard focus from a
+ * focused control that becomes disabled, so a busy button stays focusable and reports aria-disabled.
+ */
+export function Button({ variant = "secondary", className = "", busy = false, onClick, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean }) {
   return (
     <button
       type="button"
       {...props}
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-4 text-base font-medium disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
+      aria-disabled={busy || undefined}
+      onClick={(event) => {
+        if (busy) { event.preventDefault(); return; }
+        onClick?.(event);
+      }}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-4 text-base font-medium disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
     />
   );
 }
@@ -40,7 +49,7 @@ export function Card({ children, className = "", as: Tag = "section", ...rest }:
 }
 
 export function SectionTitle({ children, id }: { children: ReactNode; id?: string }) {
-  return <h2 id={id} className="text-lg font-semibold text-ink">{children}</h2>;
+  return <h2 id={id} className="font-serif text-lg font-semibold text-ink">{children}</h2>;
 }
 
 const FIELD = "min-h-11 w-full rounded-md border border-control bg-surface px-3 text-base text-ink placeholder:text-ink-3";
@@ -103,7 +112,7 @@ export function StatePanel({ title, children, action, tone = "neutral", icon }: 
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-4 py-12 text-center">
       {icon ? <div className={`flex size-12 items-center justify-center rounded-full ${ring}`}>{icon}</div> : null}
-      <h2 className="text-xl font-semibold text-ink">{title}</h2>
+      <h2 className="font-serif text-xl font-semibold text-ink">{title}</h2>
       {children ? <div className="text-base text-ink-2">{children}</div> : null}
       {action ? <div className="mt-2 flex flex-wrap justify-center gap-3">{action}</div> : null}
     </div>
@@ -113,7 +122,7 @@ export function StatePanel({ title, children, action, tone = "neutral", icon }: 
 export function PageHeader({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {
   return (
     <header className="flex flex-col gap-2 pb-5">
-      <h1 className="text-2xl font-semibold text-ink lg:text-3xl">{title}</h1>
+      <h1 className="font-serif text-2xl font-semibold text-ink lg:text-3xl">{title}</h1>
       {description ? <div className="text-base text-ink-2">{description}</div> : null}
       {children}
     </header>

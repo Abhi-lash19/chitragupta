@@ -6,6 +6,9 @@ import { join, relative } from "node:path";
 import dataset from "../../src/mocks/synthetic620.gen.json";
 import { MockApiClient, type MockDataset } from "../../src/mocks/mock-client";
 import { SCENARIOS } from "../../src/mocks/scenarios";
+import { eligibleImage } from "../../src/lib/images";
+import { kindLabel } from "../../src/components/post-images";
+import { isLoopbackOrigin } from "../../src/lib/api-origin";
 
 const ROOT = join(__dirname, "..", "..");
 const TOKENS = readFileSync(join(ROOT, "src", "app", "globals.css"), "utf8");
@@ -27,6 +30,39 @@ function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+test("D-55: image eligibility admits only exact allowlisted HTTPS hosts", () => {
+  const hosts = ["pbs.twimg.com"];
+  expect(eligibleImage("https://pbs.twimg.com/media/abc.jpg", hosts)).toBe("https://pbs.twimg.com/media/abc.jpg");
+  expect(eligibleImage("https://pbs.twimg.com/media/abc?format=jpg&name=small", hosts)).toBe("https://pbs.twimg.com/media/abc?format=jpg&name=small");
+  for (const url of [
+    "http://pbs.twimg.com/media/abc.jpg", "https://pbs.twimg.com.attacker.invalid/a.jpg", "https://attacker.invalid/pbs.twimg.com/a.jpg",
+    "https://evil.pbs.twimg.com/a.jpg", "https://user:pass@pbs.twimg.com/a.jpg", "https://pbs.twimg.com:8443/a.jpg",
+    "javascript:alert(1)", "data:image/png;base64,AAAA", "//pbs.twimg.com/a.jpg", "https://video.twimg.com/a.mp4", "not a url",
+    `https://pbs.twimg.com/${"a".repeat(2100)}`,
+  ]) expect(eligibleImage(url, hosts), url).toBeNull();
+  expect(eligibleImage("https://pbs.twimg.com/a.jpg", []), "no hosts, no images").toBeNull();
+});
+
+test("D-55: untrusted media kinds never resolve through the object prototype", () => {
+  expect(kindLabel("video")).toBe("Video");
+  expect(kindLabel("animated_gif")).toBe("GIF");
+  for (const kind of ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf", "photo", ""]) {
+    expect(kindLabel(kind), kind).toBeUndefined();
+  }
+  expect(kindLabel(null)).toBeUndefined();
+});
+
+test("D-57: the API transport accepts only a canonical loopback origin", () => {
+  for (const origin of ["http://127.0.0.1:8000", "http://127.0.0.1:8100", "http://127.0.0.1:1", "http://127.0.0.1:65535"]) {
+    expect(isLoopbackOrigin(origin), origin).toBe(true);
+  }
+  for (const origin of [
+    "http://127.0.0.1:65536", "http://127.0.0.1:81000", "http://127.0.0.1:08100", "http://127.0.0.1", "http://127.0.0.1:80",
+    "http://127.0.0.1:8000/", "http://127.0.0.1:8000/api", "https://127.0.0.1:8000", "http://localhost:8000",
+    "http://127.0.0.2:8000", "http://user@127.0.0.1:8000", "http://[::1]:8000", "", "127.0.0.1:8000",
+  ]) expect(isLoopbackOrigin(origin), origin).toBe(false);
+});
+
 test("V5: every text and UI token pair in use meets WCAG 2.2 AA", () => {
   const text: [string, string][] = [
     ["ink", "surface"], ["ink", "canvas"], ["ink-2", "surface"], ["ink-2", "canvas"], ["ink-2", "subtle"],
@@ -36,7 +72,9 @@ test("V5: every text and UI token pair in use meets WCAG 2.2 AA", () => {
     ["ink", "danger-soft"],
   ];
   for (const [fg, bg] of text) expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-  const ui: [string, string][] = [["control", "surface"], ["control", "canvas"], ["focus", "surface"], ["focus", "canvas"], ["accent", "accent-soft"]];
+  // Selected segments (workflow view, triage workflow) are accent fills on the subtle track (A11Y-1).
+  const ui: [string, string][] = [["control", "surface"], ["control", "canvas"], ["focus", "surface"], ["focus", "canvas"], ["accent", "accent-soft"],
+    ["accent", "subtle"], ["focus", "subtle"]];
   for (const [fg, bg] of ui) expect(contrast(fg, bg), `${fg} against ${bg}`).toBeGreaterThanOrEqual(3);
 });
 
@@ -58,7 +96,11 @@ test("V8: raw colors, arbitrary values and unsafe HTML appear nowhere outside th
       [/\b[a-z][\w:-]*-\[[^\]]+\]/, "arbitrary Tailwind value"], [/dangerouslySetInnerHTML/, "dangerouslySetInnerHTML"],
       [/NEXT_PUBLIC_/, "NEXT_PUBLIC_ variable"], [/\b(?:localStorage|sessionStorage|indexedDB)\b/, "browser storage"],
     ];
-    for (const [pattern, label] of checks) if (pattern.test(source)) offenders.push(`${rel}: ${label}`);
+    for (const [pattern, label] of checks) {
+      // D-55: the non-private image opt-out is the single permitted browser-storage use.
+      if (label === "browser storage" && rel === "src/lib/images.ts") continue;
+      if (pattern.test(source)) offenders.push(`${rel}: ${label}`);
+    }
   }
   expect(offenders).toEqual([]);
   expect(TOKENS.match(/--shadow-(?:sm|md|lg):/g)?.length, "at most three elevation levels").toBe(3);

@@ -80,6 +80,11 @@ class AnnotationUpdate(Request):
     note: Annotated[str, StringConstraints(max_length=4000)] = ""
 
 
+class Media(Response):
+    url: str
+    kind: str | None
+
+
 class ItemSummary(Response):
     id: ItemId
     author_label: str | None
@@ -97,6 +102,8 @@ class ItemSummary(Response):
     removed: bool
     link_count: int = Field(ge=0)
     media_count: int = Field(ge=0)
+    media: Annotated[list[Media], Field(max_length=4, description="First media references; the browser decides "
+                                        "display eligibility and the server never fetches them")]
 
 
 class ItemPage(Response):
@@ -109,11 +116,6 @@ class Link(Response):
     url: str
     origin: Literal["structured", "text_extracted", "relationship"]
     transport: Literal["https", "http"]
-
-
-class Media(Response):
-    url: str
-    kind: str | None
 
 
 class Relationships(Response):

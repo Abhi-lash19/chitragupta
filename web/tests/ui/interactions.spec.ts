@@ -1,4 +1,6 @@
 // Section 11 mock-browser interaction flows (UI evidence only; never P2-05 backend security evidence).
+import { IMAGE_PREFERENCE_KEY } from "../../src/lib/images";
+import { MOCK_LAUNCH_TOKEN } from "../../src/mocks/mock-client";
 import { ITEMS, expect, ready, test } from "./support";
 
 test.beforeEach(({}, info) => {
@@ -90,6 +92,71 @@ test("import polling stops once the run completes", async ({ page }) => {
   const state = page.locator("[data-ui-state]");
   await page.waitForTimeout(4500);   // two more poll intervals: nothing changes once completed
   await expect(state).toHaveAttribute("data-ui-state", "completed");
+});
+
+test("post images load lazily without a referrer, fall back when missing, and follow the opt-out", async ({ page, hygiene }) => {
+  await page.goto(`/items/${ITEMS.fourImages}`);
+  await ready(page, "ready");
+  await page.getByText("Images load directly from their source").scrollIntoViewIfNeeded();
+  await expect(page.getByText("Image unavailable")).toBeVisible();   // the "-3.jpg" test image answers 404
+  const images = page.getByRole("img", { name: /^Post image \d of 4$/ });
+  await expect(images).toHaveCount(3);
+  for (const image of await images.all()) {
+    await expect(image).toHaveAttribute("loading", "lazy");
+    await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  }
+  await page.getByRole("link", { name: "Image settings" }).click();
+  await ready(page, "ready");
+  await page.getByRole("checkbox", { name: "Show saved-post images" }).uncheck();
+  await expect(page.getByRole("status").filter({ hasText: "Post images are off." })).toBeVisible();
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), IMAGE_PREFERENCE_KEY)).toBe("off");
+  const before = hygiene.images.length;
+  await page.goto(`/items/${ITEMS.fourImages}`);   // a fresh load keeps the choice
+  await ready(page, "ready");
+  await expect(page.getByText("Post images are turned off.")).toBeVisible();
+  await expect(page.locator("main img")).toHaveCount(0);
+  await page.goto("/");
+  await ready(page, "ready");
+  await expect(page.locator("main img")).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(hygiene.images.slice(before), "opted out: no external image request leaves the browser").toEqual([]);
+  // Turning images back on removes the key instead of storing a second value.
+  await page.goto("/data-controls");
+  await ready(page, "ready");
+  await page.getByRole("checkbox", { name: "Show saved-post images" }).check();
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), IMAGE_PREFERENCE_KEY)).toBeNull();
+});
+
+test("library cards show eligible images and nothing for other media", async ({ page }) => {
+  await page.goto("/");
+  await ready(page, "ready");
+  const cardImages = page.locator("main ul > li img");
+  await expect.poll(() => cardImages.count()).toBeGreaterThan(0);
+  for (const image of await cardImages.all()) {
+    await expect(image).toHaveAttribute("alt", "");   // the card link already names the item
+    await expect(image).toHaveAttribute("src", /^https:\/\/media\.example\.net\//);
+  }
+});
+
+test("unlock explains a rejected token, exchanges the launch token, and end session returns to unlock", async ({ page }) => {
+  await page.goto("/?scenario=unauthenticated");
+  await ready(page, "error");
+  await page.getByRole("link", { name: "Unlock" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Unlock your library" })).toBeVisible();
+  await expect(page.getByLabel("Launch token", { exact: true })).toBeFocused();
+  await page.getByLabel("Launch token", { exact: true }).fill("not-the-launch-token-0000");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByText("That token was not accepted.")).toBeVisible();
+  await page.getByLabel("Launch token", { exact: true }).fill(MOCK_LAUNCH_TOKEN);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await ready(page, "ready");
+  await page.getByRole("link", { name: "Data" }).first().click();
+  await page.getByRole("button", { name: "End session" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Unlock your library" })).toBeVisible();
+  await page.getByRole("link", { name: "Library" }).first().click();   // the ended session no longer reads data
+  await expect(page.getByRole("heading", { name: "Your session has ended" })).toBeVisible();
 });
 
 test("erasure requires the exact phrase and reports counts", async ({ page }) => {

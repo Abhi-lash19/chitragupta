@@ -332,7 +332,7 @@ class LibraryRepository(Repository):
                     body_state=d["quality"]["body_state"], possible_truncation=d["quality"]["possible_truncation"],
                     conflict_count=d["conflict_count"], intent=d["annotation"]["intent"],
                     workflow_state=d["annotation"]["workflow_state"], user_title=d["annotation"]["user_title"], topics=d["annotation"]["topics"],
-                    removed=d["removed"], link_count=len(d["links"]), media_count=len(d["media"])))
+                    removed=d["removed"], link_count=len(d["links"]), media_count=len(d["media"]), media=d["media"][:4]))
             return dict(items=items, total=total, next_cursor=next_cursor)
 
     def preview_import(self, owner, raw):
@@ -437,6 +437,9 @@ class LibraryRepository(Repository):
             self.connection.execute("UPDATE items SET current_revision_id=NULL WHERE owner_id=?", (owner,))
             for table in ("collection_items", "item_revisions", "items", "collections"):
                 self.connection.execute("DELETE FROM " + table + " WHERE owner_id=?", (owner,))
+            # FTS5 deletes only add tombstones: erased terms and positions stay in live index segments, which
+            # VACUUM keeps. Merging every segment drops them before the post-commit checkpoint and VACUUM.
+            self.connection.execute("INSERT INTO items_fts(items_fts) VALUES('optimize')")
             for table in (*tables, "collection_items", "item_revisions", "items", "collections", "import_records", "import_capture_seals", "current_item_observations"):
                 if self.connection.execute("SELECT 1 FROM " + table + " WHERE owner_id=? LIMIT 1", (owner,)).fetchone():
                     raise SafeError("erasure_incomplete")

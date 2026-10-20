@@ -1,11 +1,16 @@
 # Phase 2 implementation plan: private responsive library
 
-Status: **APPROVED by the owner on 2026-10-18 (D-48).** This revision records the approval, the reconciled entry
-criteria, the UI quality bar and the shared Codex/Claude Code workflow. Implementation status as of 2026-10-19:
-M0–M4 exist on `phase2/private-library` (self-review, D-50–D-52). M3/M4 focused tests pass 34/34; full offline
-suite 201 run / 200 passed / one expected skip. **Stopped at independent M4 review, pending a non-author reviewer.**
-See [M3/M4 evidence and limits](phase2-m34-verification.md), the [canonical handover](decisions-and-progress.md),
-and the [local mock walkthrough](phase2-m2-manual-verification.md). The UI remains on M2 mocks until M5 integration.
+Status: **APPROVED by the owner on 2026-10-18 (D-48); amended by the owner-approved UI amendment A1 on 2026-10-19
+(D-55, [section 17](#17-amendment-a1-d-55-warm-editorial-ui-and-saved-post-images)).** Implementation status as of
+2026-10-19: M0–M4 are committed on `phase2/private-library` (`8aca9f9`); the owner reports the independent M4 R1b
+acceptance as PASS, so M4 is closed (D-56). M5 integration and the A1 changes are implemented; the owner settled the
+M5 checkpoint with amendment A2 (D-57, [section 18](#18-amendment-a2-d-57-m5-checkpoint-decisions)), and the result has
+self-review PASS (2026-10-20). A non-author M6 readiness review then found two defects (F1 erasure residue in the FTS5
+index, F2 rowid-REPLACE on evidence tables). The owner removed mandatory independent review (amendment A3, D-58,
+[section 19](#19-amendment-a3-d-58-self-review-replaces-independent-review-gates)); both repairs have self-review PASS
+(D-59). Next: the owner's local check, O8, then the M6 self-review and the owner's Phase 2 closure decision.
+See [M5 evidence](phase2-m5-verification.md), [M3/M4 evidence](phase2-m34-verification.md), the
+[canonical handover](decisions-and-progress.md) and the [local walkthrough](phase2-m2-manual-verification.md).
 Approval covers milestones M1–M6 in the order and with the checkpoints of
 section 14 once M0 closes. It does **not** authorize installing packages or downloading browsers before the exact M0
 pin approval, O8 private acceptance, O9 remote validation, any live database access, Phase 3, publication or
@@ -54,7 +59,8 @@ literal FTS search; source/card-ready item detail; manual triage and notes; conf
 upload cleanup and owner scoping before browser uploads; learning shown only as "not enabled" with no outputs.
 
 **Out of scope:** Phase 3 tables/jobs/categories/cards/batch runner (`0003`); any AI provider SDK or paid call;
-official X API, scraping, link/avatar/media fetching; deep research; scheduling, cron, service workers, deployment,
+official X API, scraping, link/avatar fetching and any server-side media fetching, proxying or storage (A1 only lets
+the browser display allowlisted post images directly, section 17); deep research; scheduling, cron, service workers, deployment,
 hosting manifests, CI; non-loopback access; remote real-data writes (dev gate and UI approval do not authorize them);
 any access to `chitragupta-personal`; Redux, tRPC, BFF, Next.js route handlers or Server Actions carrying domain
 logic, a second ORM or migration history, a design-system framework, analytics or telemetry.
@@ -247,8 +253,9 @@ preview digest. Expired staging cleanup stays the existing CLI command (no new e
 The UI is mobile-first without treating desktop as a stretched phone layout. Use one small token layer (CSS custom
 properties consumed by Tailwind) for neutral surfaces, one restrained accent, typography, spacing, radii, borders,
 focus and status colors. Use local/system fonts, semantic HTML and reusable primitives owned by the application; no
-component framework, remote font, third-party avatar/media or decorative animation dependency. Initial scope is one
-well-tested light theme; dark mode is outside Phase 2 unless separately approved.
+component framework, remote font, third-party avatar or decorative animation dependency (post images: section 17).
+Initial scope is one well-tested light theme, the A1 warm editorial theme; dark mode is outside Phase 2 unless
+separately approved.
 
 Responsive shell:
 
@@ -264,7 +271,7 @@ Views (Library, Import, compact Learning status, item detail and data controls):
 | Route | Content |
 | --- | --- |
 | `/` Library | Search box, mobile filter sheet/desktop filter rail, count/status summary, and card rows on mobile/dense rows on desktop (author label, date or "unknown date", escaped excerpt, metadata-only/conflict/intent/workflow badges). "Load more" uses keyset paging with a 200-rendered-item cap, then asks the user to refine. |
-| `/items/[id]` | Expandable source text (`white-space: pre-wrap`, `dir="auto"`, bidi isolation), links list, media as links only, provenance drawer/panel, revisions/conflict selector, triage + note form, card region showing "Learning not enabled". Desktop uses content + evidence columns; mobile preserves the same reading order in one column. |
+| `/items/[id]` | Expandable source text (`white-space: pre-wrap`, `dir="auto"`, bidi isolation), links list, eligible post images inline per A1 and all other media as links, provenance drawer/panel, revisions/conflict selector, triage + note form, card region showing "Learning not enabled". Desktop uses content + evidence columns; mobile preserves the same reading order in one column. |
 | `/import` | File picker (size checked client-side and server-side), preview summary with exclusive outcome buckets and overlapping quality counters, explicit commit with partial-import toggle, run history |
 | `/learning` | Static "not enabled" status; no counts implying AI work |
 | `/data` (Proposal) | Erasure preview + typed confirmation |
@@ -280,9 +287,9 @@ Rules (from mvp1-foundation): production client components fetch `/api/v1` with 
 secrets (Proposal: no `NEXT_PUBLIC_*` variables at all). React built-in state only; bounded polling only while a run is
 `staged`/`committing` (Proposal: ≥ 2 s interval, ≤ 60 polls, paused when tab hidden). Outbound links: http(s) only
 (server already filters), `rel="noopener noreferrer nofollow"`, `referrerPolicy="no-referrer"`, visible HTTP
-transport indicator, wrapped long URLs. No `dangerouslySetInnerHTML`. No third-party avatars/media/fonts; local
-assets only. Mock-mode components use the injected typed client and issue no fetch. Routing: Next.js serves the shell
-and rewrites `/api/*` to FastAPI on loopback (O3 approved the rewrite default).
+transport indicator, wrapped long URLs. No `dangerouslySetInnerHTML`. No third-party avatars or fonts; local
+assets only, except post images that the browser loads directly under A1 (section 17). Mock-mode components use the injected typed client and issue no fetch. Routing: Next.js serves the shell
+and forwards `/api/*` to FastAPI on loopback (O3 approved the rewrite default; A2, section 18, replaced it with a fixed-target transport proxy).
 
 ### 9.1 UI quality bar and measurable visual acceptance (Approved)
 
@@ -310,8 +317,8 @@ preview, conflict selection and erasure confirmation) × five viewports **360×8
 | V10 | Motion | Run once with `prefers-reduced-motion: reduce` and once without | Reduced: every computed animation/transition duration is 0. Default: transitions ≤ 200 ms and only on opacity/transform |
 | V11 | Content resilience | Fixture stress records (section 9.2) at every viewport | 10,000+ character multiline bodies, 2,000-character unbroken URLs/tokens, RTL and mixed bidi, emoji/astral and combining characters wrap without overlap; metadata-only items show the designed placeholder; null metrics show "unknown", never 0 |
 | V12 | Visual regression | Playwright `toHaveScreenshot` per matrix cell; animations off, caret hidden, locale `en-US`, timezone `UTC`, frozen clock, local/system fonts only | Diff ≤ 0.2% of pixels at Playwright's default per-pixel threshold, against baselines from one pinned Chromium on Windows |
-| V13 | Runtime hygiene | Console, CSP, network and storage listeners during every browser test | 0 console errors or warnings, 0 CSP violations, 0 requests leaving the page origin (mock mode: 0 requests to `/api`), 0 browser-storage writes |
-| V14 | Performance (recorded budgets) | Local measurements, reported each milestone | List/search API p95 < 300 ms on the 620-item local database (M5 gate); first-load JS budget fixed with the O3 pins at M0 and gated at M5 |
+| V13 | Runtime hygiene | Console, CSP, network and storage listeners during every browser test | 0 console errors or warnings, 0 CSP violations, 0 requests leaving the page origin except A1 image GETs to allowlisted hosts with no Referer (tests answer the reserved e2e host locally) (mock mode: 0 requests to `/api`), 0 browser-storage writes except the A1 image opt-out key |
+| V14 | Performance (recorded budgets) | Local measurements, reported each milestone | List/search API p95 < 300 ms on the 620-item local database (M5 gate); first-load JS at most 180 KiB compressed transfer on the production build (A2, section 18), gated at M5 |
 | V15 | Premium visual review (owner judgment) | Owner reviews the M2 screenshot gallery (all routes and states at 390, 768 and 1440 px) against this rubric: one clear primary action per view, consistent grid alignment, appropriate density per breakpoint, consistent component states, polished empty/error/loading states, no default-styled controls | Owner accepts, or lists specific changes; only those listed items are reworked. Required before M5 closes; does not pause M3/M4 |
 
 Screenshot baselines contain only `synthetic-620` content. Baselines change only through an explicit update command;
@@ -354,9 +361,9 @@ values from the private export.
 | CORS | No CORS middleware; no `Access-Control-*` headers | Preflight test |
 | CSRF | Server-side synchronizer token in `X-CSRF-Token` + Origin check + `SameSite=Strict` | Missing/wrong/cross-session token tests |
 | Session cookie | HttpOnly, SameSite=Strict, Path=/api, server-side in-memory store (Proposal), idle + absolute expiry; `Secure`/`__Host-` on loopback HTTP only if target browsers accept it (Assumption; else documented exception) | Cookie attribute tests |
-| CSP etc. (Next) | `default-src 'self'`; `script-src 'self'` + nonce or hashes per pinned Next version; `img-src 'self' data:`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `frame-ancestors 'none'`; `form-action 'self'`; no-referrer | Header test on built app; violation check in browser flows |
+| CSP etc. (Next) | `default-src 'self'`; `script-src 'self'` + nonce or hashes per pinned Next version; `img-src 'self'` plus the A1 allowlisted HTTPS image hosts (no `data:`, which nothing uses); `connect-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `frame-ancestors 'none'`; `form-action 'self'`; no-referrer | Header test on built app; violation check in browser flows |
 | Rate limits (Proposal) | In-process per session: session bootstrap 5/min, imports 10/h and 1 concurrent, mutations 60/min, reads 300/min | 429 tests |
-| Input bounds | Section 8 bounds; 10 MiB verified at every hop (Next rewrite and FastAPI) | Exact and one-over tests through both hops |
+| Input bounds | Section 8 bounds; 10 MiB verified at every hop (Next transport proxy and FastAPI) | Exact and one-over tests through both hops |
 | Untrusted content | Plain-text rendering; adversarial invented fixtures with HTML/script, `javascript:` URLs, bidi controls, instruction-like text | Browser + API tests |
 | Diagnostics | Fixed codes; access logs disabled or route-template-only (no query strings, IDs, bodies); sentinel scan of captured logs | Log-capture tests |
 | Owner isolation | Two-owner fixtures for every endpoint incl. search, provenance, erasure | Negative tests (P2-05) |
@@ -416,7 +423,17 @@ directly into the next milestone in the same development session. Work stops onl
 | M3 | `0002`, `library.py`, `search.py`, user revision pin, finalize hook, bytes parser, CLI migrate/reindex; populated local upgrade/rebuild tests | P2-02 synthetic, P2-03 | Self-review; continue |
 | M4 | FastAPI settings/security/session/errors and all read/mutation/import/erasure routes; OpenAPI remains byte-stable; direct API security tests | P2-01 API path, P2-05, P2-06 | **Stop: independent API/security review** (the Phase 2 reviewer session) |
 | M5 | Integrate `HttpApiClient` through loopback Next→FastAPI→disposable SQLite loaded with `synthetic-620`; upload-hop bounds, complete browser flow, V14, build/log/privacy/mock-leak scans; V15 changes, if any | P2-01, P2-04, P2-05, P2-06 | Self-review plus M4 finding closure (re-verified by the same reviewer) and owner V15 acceptance |
-| M6 | Final docs/status and exact evidence; private local P2-02 acceptance only if O8 is separately approved | P2-02, P2-06 | **Stop: O8 approval**, then **independent UX/security/data review** (same reviewer session; ends Phase 2) |
+| M6 | Final docs/status and exact evidence; private local P2-02 acceptance only if O8 is separately approved | P2-02, P2-06 | **Stop: O8 approval**, then evidence-based **UX/security/data self-review** (A3, D-58) and **Stop: the owner's Phase 2 closure decision** |
+
+The M4 and M6 independent-review gates above are superseded by amendment A3 (D-58, section 19); the M4 independent
+review that took place remains recorded history.
+
+**Reviewer continuity status (2026-10-19, D-56; superseded by A3/D-58, kept as history).** The conversation that
+independently accepted R1b later became the M5/A1 developer, so under AGENTS rule 8 it can no longer review M5 or M6.
+The M5 "M4 finding closure" re-verification is already satisfied by the owner-reported R1b PASS (D-56). Proposed: the M6
+independent UX/security/data review uses the original Phase 2 reviewer session (`01a1545e…`) if it authored nothing
+since, otherwise a fresh non-author session. Until the owner approves this, the "same reviewer" wording above stands
+only where it does not conflict with rule 8.
 
 Per `AGENTS.md`, a fix that fails three times, or needs scope beyond this approval, stops work for a report. An agent
 does not re-plan an approved milestone. A needed change to scope, a decision or a gate is reported as a proposed plan
@@ -429,7 +446,7 @@ amendment for the owner.
 | FTS/projection drift from source | Same-transaction sync, rebuild==incremental tests, `reindex --check`, current-revision join in every query |
 | Next.js caching/prefetch leaks private data | Client-only private fetches, `no-store`, prefetch off, build-output sentinel scan, no SSR of private data |
 | Framework error/log echo of input | Overridden validation handler, disabled access logs, log-capture sentinel tests |
-| Upload limit mismatch across hops | Exact/one-over tests through Next rewrite and direct FastAPI |
+| Upload limit mismatch across hops | Exact/one-over tests through the Next transport proxy and direct FastAPI |
 | Conflict selection breaks Phase 1A invariants | Deferred-FK test, observation reselection test, O6 decision, full Phase 1A regression suite |
 | Typed mocks drift from FastAPI or conceal security failures | Generate both clients from one OpenAPI snapshot, fail on drift, keep mocks free of domain/security logic, and require integrated local-SQLite/API/browser acceptance before P2 PASS |
 | Mock fixtures leak into production or persist private-like data | Invented deterministic values only, production build refuses mock mode, scan bundles for fixture sentinels, and use no browser storage/service worker |
@@ -445,4 +462,51 @@ outside the M0-approved pin list and procedure; running the private export (O8);
 `chitragupta-dev` (O9); any access to `chitragupta-personal`; Phase 3 work, provider SDKs or paid calls; X API or link
 fetching; deep research; deployment, hosting, scheduling, CI; non-loopback exposure; `git add/commit/push/merge/reset/
 stash`, branch creation on a dirty tree, PRs; editing accepted `0001*` migrations; weakening any Phase 1A/1B guard or
-acceptance criterion; skipping or merging the M4 and M6 independent review gates.
+acceptance criterion; skipping the evidence-based self-review that A3 (D-58) requires at each gate.
+
+## 17. Amendment A1 (D-55): warm editorial UI and saved-post images
+
+**Approved by the owner on 2026-10-19** as the V15 rework direction for M5. It changes only the items below; every
+other approved rule, gate and quality criterion is unchanged. Sections 2, 9, 9.1 (V13) and 10 point here where A1
+changes them.
+
+| Area | Approved change |
+| --- | --- |
+| Theme | One warm editorial light theme: ivory canvas and surfaces, charcoal ink, one deep teal accent; a local/system serif for reading text and headings, the existing system sans for controls. Tokens only; V5/V8 apply unchanged |
+| Library | Organized: an always-visible workflow view (All, Inbox, In progress, Archived), removable active-filter chips, the existing filter rail/sheet. Balanced original-text cards: equal-height rows, a two-column grid from 768 px, the original text in the reading serif clamped to six lines, a monogram (avatars stay unloaded), badges aligned along the bottom |
+| Detail | Reading-first: the source text leads in a serif reading measure, then images, links/media, captured details and provenance; triage, revisions, removal and learning status form a side column from 1280 px and follow the evidence on narrower screens |
+| Mobile navigation | The four-tab bottom navigation (Library, Import, Learning, Data) stays fixed on every route below 768 px, clear of the device safe area |
+| Saved-post images | Eligible images display automatically. The browser loads them directly with `loading="lazy"`, `decoding="async"` and `referrerpolicy="no-referrer"`. Eligible means: an `https:` URL whose host is exactly on the allowlist (`pbs.twimg.com`), with no credentials or port. Up to four per item; video/GIF entries show their image preview with a label. Every other media reference stays a link. A failed load shows a designed "Image unavailable" placeholder in a fixed-ratio box (no layout shift) |
+| Opt-out | A visible "Show saved-post images" switch in Data controls, on by default; the detail page states where images come from and links to the setting. The choice is stored as the single non-private browser-storage key `chitragupta.post-images`; private data never reaches browser storage |
+| Server and contract | No image proxy, scraping, server download, cache or storage of media. `ItemSummary` gains `media` (the first four `{url, kind}` references, unfetched); OpenAPI, generated types and the mock dataset are regenerated together under their drift tests |
+| CSP and V13 | `img-src 'self'` plus `https://pbs.twimg.com`. Automated runs add the reserved host `media.example.net`, answered locally by the test harness, never present in a normal build. V13 allows only allowlisted image GETs without a Referer and only the opt-out storage key |
+
+Accepted privacy trade-off: with images on, the image host learns the viewer's network address, browser and the time
+an image scrolls into view, and the browser applies its own cookie policy to that host. No page address is sent. The
+opt-out removes this. Avatars, link previews and any other third-party content stay excluded.
+
+## 18. Amendment A2 (D-57): M5 checkpoint decisions
+
+**Approved by the owner on 2026-10-20** at the M5 checkpoint. It changes only the items below; sections 9, 9.1 (V14),
+10, 12 (O3) and 13 point here where A2 changes them.
+
+| Area | Approved change |
+| --- | --- |
+| API transport (SEC-1) | The O3 `next.config` rewrite is replaced by a minimal fixed-target, loopback-only transport proxy (`web/src/app/api/[...path]/route.ts`). It forwards `/api/*` to the validated `http://127.0.0.1:<port>` origin with an allowlist of request headers, the browser's Host as `X-Forwarded-Host` and the exact body (11 MiB transport bound), and returns FastAPI's response unchanged. FastAPI keeps every authentication, CSRF, Origin, Host and size decision. The proxy never logs; an unreachable API returns `503 {"error":{"code":"database_unavailable"}}`. Reason: the rewrite logged `Failed to proxy <full URL>`, including private search text, whenever the API was down |
+| First-load JS budget (V14) | At most **180 KiB compressed transfer** for the library route's first load, measured on the production build by the integrated suite |
+| Browser storage | The single key `chitragupta.post-images` may hold only the image opt-out flag (`off`; removed when images are on). While opted out the browser makes no external image request |
+| V15 | Approved by the owner for the reworked gallery; the owner will also check the experience locally and may request fixes |
+| Revision history | The FK-off rowid-REPLACE bypass on accepted `item_revisions` is closed by an additive forward migration `0002a_revision_rowid_guard`; accepted `0001*`/`0002` files and ledger rows stay unchanged |
+
+## 19. Amendment A3 (D-58): self-review replaces independent review gates
+
+**Decided by the owner on 2026-10-20**, for Codex and Claude Code alike. It changes only the review gates; scope, owner
+approval boundaries and acceptance criteria are unchanged. Sections 13, 14 and 16 point here.
+
+| Area | Change |
+| --- | --- |
+| Gates | Mandatory independent review is removed: the M4 and M6 independent reviews, FAIL closure by an independent reviewer and reviewer-session continuity (D-41) no longer apply |
+| Replacement | Evidence-based self-review by the implementing session (AGENTS rule 8, review skill): failing-first reproduction of each defect, a focused regression, rerun of the original reproduction plus focused and full offline suites (and the integrated suite when the browser path is affected), a diff read against the affected invariants, evidence newer than the files it covers, exact commands and counts. Labelled self-review |
+| Optional | An independent review runs only when the owner explicitly asks for one |
+| Unchanged | O8, O9, installs, private data, live access, destructive steps, publication, deployment and Phase 3 still need explicit owner approval; self-review never grants them. Recorded independent verdicts stay history |
+| M6 | O8 approval, then the M6 self-review, then the owner's Phase 2 closure decision |

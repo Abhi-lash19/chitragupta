@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { ApiProvider } from "@/lib/api/provider";
@@ -13,7 +14,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Render per request so the CSP nonce from src/proxy.ts reaches every framework script. The shell
+  // contains no private data; private reads happen only in the browser.
+  await connection();
   return (
     <html lang="en">
       <body>

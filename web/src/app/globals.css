@@ -5,27 +5,30 @@
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
-  --color-canvas: #f6f6f3;
-  --color-surface: #ffffff;
-  --color-subtle: #efefea;
-  --color-line: #e2e2dc;
-  --color-control: #8b8e94;
-  --color-ink: #1b1c1f;
-  --color-ink-2: #45484e;
-  --color-ink-3: #5f6268;
-  --color-accent: #4338ca;
-  --color-accent-strong: #3730a3;
-  --color-accent-soft: #eef0fe;
+  /* Warm editorial light theme (D-55): ivory surfaces, charcoal ink, one deep teal accent. */
+  --color-canvas: #f7f3ea;
+  --color-surface: #fffcf6;
+  --color-subtle: #efe8da;
+  --color-line: #e3dac9;
+  --color-control: #857b6c;
+  --color-ink: #23211d;
+  --color-ink-2: #4a453d;
+  --color-ink-3: #665e52;
+  --color-accent: #0e5c58;
+  --color-accent-strong: #0a4642;
+  --color-accent-soft: #e1eee9;
   --color-on-accent: #ffffff;
-  --color-warn: #8a4b00;
-  --color-warn-soft: #fff4e0;
-  --color-danger: #b42318;
-  --color-danger-soft: #fef1f0;
-  --color-success: #12663f;
-  --color-success-soft: #e9f8ef;
-  --color-focus: #4338ca;
+  --color-warn: #854a08;
+  --color-warn-soft: #f8ecd5;
+  --color-danger: #a3321f;
+  --color-danger-soft: #f9e8e2;
+  --color-success: #1d6741;
+  --color-success-soft: #e3efe5;
+  --color-focus: #0e5c58;
 
+  /* Local/system fonts only: an editorial serif for reading text and headings, a UI sans for controls. */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Iowan Old Style", "Sitka Text", Charter, "Bitstream Charter", Cambria, Georgia, serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   --text-*: initial;
@@ -49,9 +52,9 @@
   --radius-full: 9999px;
 
   --shadow-*: initial;
-  --shadow-sm: 0 1px 2px rgb(27 28 31 / 0.06);
-  --shadow-md: 0 2px 8px rgb(27 28 31 / 0.08), 0 1px 2px rgb(27 28 31 / 0.05);
-  --shadow-lg: 0 16px 40px rgb(27 28 31 / 0.18);
+  --shadow-sm: 0 1px 2px rgb(35 33 29 / 0.06);
+  --shadow-md: 0 2px 10px rgb(35 33 29 / 0.08), 0 1px 2px rgb(35 33 29 / 0.05);
+  --shadow-lg: 0 18px 44px rgb(35 33 29 / 0.18);
 }
 
 @layer base {
@@ -83,7 +86,7 @@
     background: var(--color-accent-soft);
   }
   dialog::backdrop {
-    background: rgb(27 28 31 / 0.45);
+    background: rgb(35 33 29 / 0.45);
   }
 }
 
@@ -96,6 +99,10 @@
   }
   .reading-measure {
     max-width: 68ch;
+  }
+  /* The fixed mobile tab bar clears the home indicator on notched phones. */
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 }
 

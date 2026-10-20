@@ -118,11 +118,6 @@ class Builder:
         return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _flags(n: int, count: int, rng: random.Random) -> list[bool]:
-    chosen = set(rng.sample(range(n), count))
-    return [i in chosen for i in range(n)]
-
-
 def build_rows(seed: int = SEED) -> list[dict]:
     b = Builder(seed)
     rng = b.rng
@@ -334,7 +329,7 @@ def mock_dataset(seed: int = SEED) -> dict:
             "body_state": quality["body_state"], "possible_truncation": quality["possible_truncation"],
             "conflict_count": extra, "intent": annotation["intent"], "workflow_state": annotation["workflow_state"],
             "user_title": annotation["user_title"], "topics": annotation["topics"], "removed": n in removed,
-            "link_count": len(detail["links"]), "media_count": len(detail["media"]),
+            "link_count": len(detail["links"]), "media_count": len(detail["media"]), "media": detail["media"][:4],
         }
         items.append({"summary": summary, "detail": detail, "revisions": revisions,
                       "revision_details": revision_details, "provenance": {"observations": observations}})

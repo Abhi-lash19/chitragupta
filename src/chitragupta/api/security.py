@@ -1,6 +1,7 @@
 """Loopback session boundary and bounded ASGI request handling.
 
-Forwarded headers are ignored. No authentication material is logged or persisted.
+Forwarded headers never grant access: X-Forwarded-Host, set by the Next transport proxy, must also be an
+allowed host, and every other forwarding header is ignored. No authentication material is logged or persisted.
 The only deliberate token display is the explicit CLI's one-time launch prompt.
 """
 from collections import deque
@@ -16,6 +17,7 @@ from .errors import ApiError, error_response
 
 COOKIE = "chitragupta_session"
 MAX_UPLOAD = 10 * 1024 * 1024
+DRAIN_LIMIT = MAX_UPLOAD + 1024 * 1024   # bytes read and discarded at most before an early error response
 HEADERS = {
     "cache-control": "private, no-store",
     "x-content-type-options": "nosniff",
@@ -119,13 +121,46 @@ class SecurityMiddleware:
             return
         started = False
         import_acquired = False
+        # A request rejected before its body is read still has body bytes on the connection. Before an error
+        # response they are drained (bounded) so a keep-alive client or proxy can reuse the connection; if
+        # that is impossible the response says Connection: close. Closing without draining would make the
+        # Next proxy, still writing the body, report a 500 instead of this API's fixed error.
+        raw = {k.lower(): v for k, v in scope.get("headers", [])}
+        body_pending = b"transfer-encoding" in raw or raw.get(b"content-length", b"0").strip() not in (b"0", b"")
+        received = 0
+
+        async def drain() -> bool:
+            nonlocal received
+            declared = raw.get(b"content-length", b"").strip()
+            if declared.isdigit() and int(declared) > DRAIN_LIMIT:
+                return False
+            while received <= DRAIN_LIMIT:
+                message = await receive()
+                if message["type"] != "http.request":
+                    return False
+                received += len(message.get("body", b""))
+                if not message.get("more_body", False):
+                    return received <= DRAIN_LIMIT
+            return False
+
+        transport_done = False
+
+        async def settle_body():
+            """Drain unread body bytes before an error response; otherwise the response closes the connection."""
+            nonlocal body_pending
+            if body_pending and not transport_done:
+                try:
+                    body_pending = not await drain()
+                except Exception:
+                    body_pending = True
 
         async def secured_send(message):
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
                 fields = [(k, v) for k, v in message.get("headers", []) if k.lower().decode() not in HEADERS]
-                message = dict(message, headers=fields + [(k.encode(), v.encode()) for k, v in HEADERS.items()])
+                extra = [(b"connection", b"close")] if body_pending else []
+                message = dict(message, headers=fields + [(k.encode(), v.encode()) for k, v in HEADERS.items()] + extra)
             await send(message)
 
         try:
@@ -137,6 +172,11 @@ class SecurityMiddleware:
             headers, method, path = scope["headers"], scope["method"], scope["path"]
             host = one(headers, "host", required=True)
             if host not in settings.hosts:
+                raise ApiError("host_rejected")
+            # The Next transport proxy connects with this API's origin as Host and forwards the browser's Host here.
+            # It can only narrow access: a rebinding hostname routed through Next is refused like a direct one.
+            forwarded_host = one(headers, "x-forwarded-host")
+            if forwarded_host is not None and forwarded_host not in settings.hosts:
                 raise ApiError("host_rejected")
             if not scope.get("client") or scope["client"][0] != "127.0.0.1":
                 raise ApiError("host_rejected")
@@ -192,7 +232,7 @@ class SecurityMiddleware:
                 import_acquired = service.import_lock.acquire(blocking=False)
                 if not import_acquired:
                     raise ApiError("import_in_progress")
-            chunks, size = [], 0
+            chunks = []
             while True:
                 message = await receive()
                 if message["type"] == "http.disconnect":
@@ -200,14 +240,18 @@ class SecurityMiddleware:
                 if message["type"] != "http.request":
                     raise ApiError("invalid_request")
                 chunk = message.get("body", b"")
-                size += len(chunk)
-                if size > cap:
+                received += len(chunk)
+                last = not message.get("more_body", False)
+                if received > cap:
+                    transport_done = last
                     raise ApiError("payload_too_large")
                 chunks.append(chunk)
-                if not message.get("more_body", False):
+                if last:
+                    transport_done = True
                     break
-            if length is not None and size != int(length):
-                raise ApiError("invalid_request")
+            if length is not None and received != int(length):
+                raise ApiError("invalid_request")   # framing is in doubt: the response closes the connection
+            body_pending = False                    # every body byte was read; the connection is reusable
             body = b"".join(chunks)
             if json_body and not upload:
                 from ..ingestion import _unique_object, _check_depth, _nonfinite
@@ -230,12 +274,15 @@ class SecurityMiddleware:
             await self.app(scope, replay, secured_send)
         except ApiError as error:
             if not started:
+                await settle_body()
                 await error_response(error.code)(scope, receive, secured_send)
         except (ValueError, UnicodeError):
             if not started:
+                await settle_body()
                 await error_response("invalid_request")(scope, receive, secured_send)
         except Exception:
             if not started:
+                await settle_body()
                 await error_response("internal_error")(scope, receive, secured_send)
         finally:
             if import_acquired:
