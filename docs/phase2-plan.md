@@ -305,7 +305,7 @@ preview, conflict selection and erasure confirmation) × five viewports **360×8
 
 | ID | Criterion | Measure | Pass threshold |
 | --- | --- | --- | --- |
-| V1 | Matrix coverage | Playwright enumerates the matrix from one declared list | Every cell rendered, asserted and screenshotted; none skipped |
+| V1 | Matrix coverage | Playwright enumerates the matrix from one declared list | Every cell rendered and asserted; none skipped. Screenshots only for the A4 representative set (section 20) |
 | V2 | No horizontal overflow or clipping | `scrollWidth <= innerWidth` on the document and every element box inside the viewport; checked at 320 px for WCAG 1.4.10 reflow | 0 violations |
 | V3 | Automated accessibility | axe-core with WCAG 2.0/2.1/2.2 A and AA rules on every matrix cell | 0 violations; any exception needs a recorded owner waiver |
 | V4 | Target size | Bounding box of every interactive element (inline links in running text excepted per WCAG 2.5.8) | ≥ 44×44 CSS px, ≥ 8 px apart |
@@ -316,7 +316,7 @@ preview, conflict selection and erasure confirmation) × five viewports **360×8
 | V9 | Layout stability | Chromium `layout-shift` entries during initial load and "Load more" on Library and Detail | Cumulative layout shift ≤ 0.05 |
 | V10 | Motion | Run once with `prefers-reduced-motion: reduce` and once without | Reduced: every computed animation/transition duration is 0. Default: transitions ≤ 200 ms and only on opacity/transform |
 | V11 | Content resilience | Fixture stress records (section 9.2) at every viewport | 10,000+ character multiline bodies, 2,000-character unbroken URLs/tokens, RTL and mixed bidi, emoji/astral and combining characters wrap without overlap; metadata-only items show the designed placeholder; null metrics show "unknown", never 0 |
-| V12 | Visual regression | Playwright `toHaveScreenshot` per matrix cell; animations off, caret hidden, locale `en-US`, timezone `UTC`, frozen clock, local/system fonts only | Diff ≤ 0.2% of pixels at Playwright's default per-pixel threshold, against baselines from one pinned Chromium on Windows |
+| V12 | Visual regression | Playwright `toHaveScreenshot` for the 31 A4 cell × viewport pairs (section 20); animations off, caret hidden, locale `en-US`, timezone `UTC`, frozen clock, local/system fonts only | Diff ≤ 0.2% of pixels at Playwright's default per-pixel threshold, against baselines from one pinned Chromium on Windows |
 | V13 | Runtime hygiene | Console, CSP, network and storage listeners during every browser test | 0 console errors or warnings, 0 CSP violations, 0 requests leaving the page origin except A1 image GETs to allowlisted hosts with no Referer (tests answer the reserved e2e host locally) (mock mode: 0 requests to `/api`), 0 browser-storage writes except the A1 image opt-out key |
 | V14 | Performance (recorded budgets) | Local measurements, reported each milestone | List/search API p95 < 300 ms on the 620-item local database (M5 gate); first-load JS at most 180 KiB compressed transfer on the production build (A2, section 18), gated at M5 |
 | V15 | Premium visual review (owner judgment) | Owner reviews the M2 screenshot gallery (all routes and states at 390, 768 and 1440 px) against this rubric: one clear primary action per view, consistent grid alignment, appropriate density per breakpoint, consistent component states, polished empty/error/loading states, no default-styled controls | Owner accepts, or lists specific changes; only those listed items are reworked. Required before M5 closes; does not pause M3/M4 |
@@ -510,3 +510,52 @@ approval boundaries and acceptance criteria are unchanged. Sections 13, 14 and 1
 | Optional | An independent review runs only when the owner explicitly asks for one |
 | Unchanged | O8, O9, installs, private data, live access, destructive steps, publication, deployment and Phase 3 still need explicit owner approval; self-review never grants them. Recorded independent verdicts stay history |
 | M6 | O8 approval, then the M6 self-review, then the owner's Phase 2 closure decision |
+
+## 20. Amendment A4 (D-60): representative screenshot baselines
+
+**Approved by the owner on 2026-10-20 and implemented.** It narrows only the screenshot (pixel-diff) part of V1 and
+V12. Every other check stays exactly as it is.
+
+| Area | Current (approved) | Proposed |
+| --- | --- | --- |
+| V1 | Every matrix cell rendered, asserted **and screenshotted** at all five viewports (33 cells × 5 = 165) | Every cell still rendered and asserted at all five viewports. Only the representative set below is screenshotted |
+| V12 | `toHaveScreenshot` per matrix cell: 165 baselines, 18.4 MiB | 31 baselines, 5.1 MiB (134 files and 13.3 MiB fewer). Threshold, pinned Chromium, locale, clock, fonts and the explicit update rule unchanged |
+| V2–V4, V7 | Overflow, axe, target size and typography on all 165 cells | Unchanged |
+| V5, V6, V8–V11, V13, V14 | Static, keyboard, token, layout-shift, motion, content, hygiene and performance checks | Unchanged, including the integrated suite (105 tests) and its inert-markup, `javascript:` and bidi assertions |
+| V15 | Owner review of the M2/M5 gallery | Unchanged and already given (D-57). The full 165-image gallery stays in Git history at `8de764d` |
+
+**Retained baselines (31).** At **mobile-390** and **desktop-1440** (the two V15 primary widths), 14 cells each:
+
+| Cell | Visual coverage it represents |
+| --- | --- |
+| `library-ready` | Library grid, workflow view, chips, navigation (mobile tab bar / desktop rail) |
+| `library-loading` | Skeleton loading state |
+| `library-empty` | Designed empty state |
+| `library-filters` | Mobile filter sheet (dialog) / desktop filter rail |
+| `library-unavailable` | Shared error-state component (also used by session-ended and rate-limited) |
+| `item-typical` | Reading-first detail layout and side column |
+| `item-conflict` | Revisions and conflict selection panel |
+| `item-metadata-only` | Metadata-only placeholder |
+| `item-images` | A1 post images, video label and unavailable-image fallback |
+| `item-unbroken` | Long-token wrapping stress (V11 representative) |
+| `import-preview` | Import preview summary and outcome buckets |
+| `import-completed` | Completed import, progress and run history |
+| `data-confirm` | Destructive erase confirmation dialog |
+| `unlock-rejected` | Unlock form with its fixed error message |
+
+At **tablet-768**, 3 cells for the two-column breakpoint: `library-ready`, `item-typical`, `import-preview`.
+
+**No longer screenshotted (still rendered and asserted at all five viewports):** `library-no-results`,
+`library-session-ended`, `library-rate-limited`, `item-loading`, `item-unavailable`, `item-long`, `item-rtl`,
+`item-astral`, `item-bidi`, `item-markup`, `item-instruction`, `item-javascript-url`, `item-not-found`, `unlock`,
+`import-ready`, `import-too-large`, `learning`, `data-ready`, `data-unavailable`. All mobile-360 and desktop-1024
+screenshots go, as do the remaining tablet-768 ones.
+
+**Accepted trade-off.** A purely visual regression with no overflow, accessibility, target, typography or
+layout-shift symptom, on a dropped cell or viewport, would no longer fail automatically. It would surface only in a
+retained cell that shares the component, or in owner review.
+
+**Implementation.** One declared list (`SNAPSHOTS`) in `web/tests/ui/matrix.spec.ts` decides which cell × viewport
+pairs call `toHaveScreenshot`, and the spec refuses to load if the list names an unknown cell. The other 134 baseline
+files and the then-empty `mobile-360`/`desktop-1024` baseline folders were deleted. Results are in the D-60 entry of
+[decisions and progress](decisions-and-progress.md).

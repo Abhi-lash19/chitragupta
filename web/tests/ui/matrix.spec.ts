@@ -1,5 +1,6 @@
-// V1 matrix: every route x required state at every viewport project, with V2-V4, V7, V12 and (via the
-// fixture) V13 checks. Mock-mode evidence is UI evidence only, never backend (P2-02/P2-05) evidence.
+// V1 matrix: every route x required state at every viewport project, with V2-V4, V7 and (via the fixture)
+// V13 checks; V12 screenshots only for the A4 representative set below (plan section 20, D-60).
+// Mock-mode evidence is UI evidence only, never backend (P2-02/P2-05) evidence.
 import type { Page } from "@playwright/test";
 import { join } from "node:path";
 import { ITEMS, axeViolations, expect, overflowOffenders, ready, targetOffenders, test, typography } from "./support";
@@ -87,6 +88,19 @@ export const CELLS: Cell[] = [
   { name: "data-unavailable", path: "/data-controls?scenario=unavailable", state: "error" },
 ];
 
+// A4 (D-60): the only cell x viewport pairs with a V12 baseline (31). Every other pair is still rendered and
+// asserted above; it simply takes no screenshot.
+const CORE = ["library-ready", "library-loading", "library-empty", "library-filters", "library-unavailable",
+  "item-typical", "item-conflict", "item-metadata-only", "item-images", "item-unbroken",
+  "import-preview", "import-completed", "data-confirm", "unlock-rejected"];
+const SNAPSHOTS: Record<string, readonly string[]> = {
+  "mobile-390": CORE,
+  "tablet-768": ["library-ready", "item-typical", "import-preview"],
+  "desktop-1440": CORE,
+};
+const unknown = Object.values(SNAPSHOTS).flat().filter((name) => !CELLS.some((cell) => cell.name === name));
+if (unknown.length) throw new Error(`A4 snapshot list names unknown cells: ${unknown.join(", ")}`);
+
 for (const cell of CELLS) {
   test(`${cell.name}`, async ({ page }) => {
     await page.goto(cell.path);
@@ -101,6 +115,7 @@ for (const cell of CELLS) {
     expect(type.sizes.length, `V7: font sizes in use ${type.sizes.join(", ")}`).toBeLessThanOrEqual(6);
     expect(type.weights.length, `V7: font weights in use ${type.weights.join(", ")}`).toBeLessThanOrEqual(3);
 
+    if (!SNAPSHOTS[test.info().project.name]?.includes(cell.name)) return;
     if (cell.dialog) {
       // Modal states are judged as the viewer sees them: the dialog over the current viewport.
       await expect(page).toHaveScreenshot(`${cell.name}.png`);
