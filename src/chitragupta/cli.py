@@ -35,22 +35,33 @@ def parser():
     reindex.add_argument("--database", required=True)
     reindex.add_argument("--check", action="store_true")
     serve = commands.add_parser("serve", help="Run the single-process loopback API; never auto-migrates.")
-    serve.add_argument("--database", required=True)
+    serve.add_argument("--database")
+    serve.add_argument("--backend", choices=["local", "turso"], default="local")
     serve.add_argument("--owner", default="local")
     serve.add_argument("--collection", default="x-bookmarks")
     serve.add_argument("--host", default="127.0.0.1", choices=["127.0.0.1"])
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--frontend-port", type=int, default=3000)
+    commands.add_parser("verify-dev", help="One approved Dev preflight/migration/synthetic check, at most 100 HTTP requests.")
     return result
 
 
 def execute(args):
+    if args.command == "verify-dev":
+        from .dev_verification import run_verification
+        report = run_verification()
+        return report, 0 if report["status"] == "PASS" else 2
     if args.command == "serve":
         from .api import create_app
         from .api.settings import Settings
         import uvicorn
-        settings = Settings(args.database, args.owner, args.host, args.port, args.frontend_port, args.collection)
-        with Repository(settings.database, readonly=True) as repository:
+        from .dev_database import load_dev_config, open_library
+        if (args.backend == "local") != (args.database is not None):
+            raise SafeError("invalid_configuration")
+        remote = load_dev_config(max_requests=200) if args.backend == "turso" else None
+        settings = Settings(args.database, args.owner, args.host, args.port, args.frontend_port, args.collection,
+                            backend=args.backend, remote=remote)
+        with open_library(settings, readonly=True) as repository:
             repository.verify()
         app = create_app(settings=settings)
         print("One-time local launch token: " + app.state.service.sessions.launch_token, flush=True)

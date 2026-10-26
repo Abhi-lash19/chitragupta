@@ -559,3 +559,41 @@ retained cell that shares the component, or in owner review.
 pairs call `toHaveScreenshot`, and the spec refuses to load if the list names an unknown cell. The other 134 baseline
 files and the then-empty `mobile-360`/`desktop-1024` baseline folders were deleted. Results are in the D-60 entry of
 [decisions and progress](decisions-and-progress.md).
+
+
+## 21. Amendment A5 (D-61): approved Dev DB integration (2026-10-21)
+
+Owner authorization in this session supersedes O9/local-only wording only for this task:
+explicit local/Turso backend modes using the existing bounded Hrana transport; offline
+implementation and tests first; then one Dev verification with a cumulative 100 HTTP
+request cap, read-only target/schema preflight, compatible safe forward migrations and
+minimal isolated synthetic application writes. Only ignored `.env.chitragupta-dev` may
+supply credentials. No personal DB, private export, installs, destructive resets,
+publication, deployment, Phase 3 or implicit API-startup migrations.
+
+Invariants: unchanged authentication/CSRF/loopback boundaries, owner-scoped reads/writes,
+immutable evidence and checksummed forward migrations, literal search, versioned private
+notes, no credential diagnostics, exact Dev host validation, no retry after uncertainty.
+Remote erasure remains disabled: the local connection-local authorization function and
+physical cleanup cannot safely be reproduced remotely under this approval.
+
+Plan/acceptance: (1) shared scoped permissions; (2) settings, repository/backend factory
+and explicit CLI; (3) offline loopback library/API, migration compatibility, budget and
+transaction-failure regressions plus full offline suite; (4) D-58 diff self-review before
+one capped live verification; (5) exact usage/evidence and owner startup instructions.
+Preflight refuses unknown schema objects/checksums or incompatible populated upgrades;
+no destructive reconciliation. Stop on unexpected mutation, exhausted budget or uncertain
+transaction. Synthetic verification rows remain isolated under a unique owner (no cleanup
+deletes authorized). O8 and overall Phase 2 closure remain owner gates.
+
+
+**A5 disposition (2026-10-21): self-review PASS.** The integration is implemented;
+final offline suite 224 run / 223 pass / one expected skip, browser integration
+105/105, permission hooks 34/34. The single live Dev verification passed using
+75/100 HTTP requests including close: accepted eight-migration empty data state
+upgraded safely through `0002b`, one isolated synthetic item/note retained, all
+minimal read/search/provenance/integrity checks passed. No further remote request
+is authorized by the unused budget. [Exact evidence and startup](dev-db-integration.md).
+Owner UI import/acceptance and Phase 2 closure remain the next gates; no real
+export was accessed, remote erasure remains disabled, and live bulk-import timing
+is not established by this minimal verification.

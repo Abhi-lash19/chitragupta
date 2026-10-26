@@ -143,3 +143,12 @@ the real local app on synthetic data, follow the
 (section 7 runs the real app). The canonical handover records current evidence and gates.
 
 Read this README and [`AGENTS.md`](AGENTS.md) before making changes. Both tools follow its "Shared agent workflow". Resume from Git state and the tracked handover in [decisions and progress](docs/decisions-and-progress.md), then continue the approved milestone instead of re-planning. Implement only the approved phase, use invented data by default, run available tests, and keep changes reviewable. Do not create infrastructure or use real credentials without explicit authorization.
+
+
+### Dev DB integration (A5 / D-61, 2026-10-21)
+
+Explicit local and Dev Turso API modes are implemented using the existing bounded
+Hrana transport. See [Dev integration evidence and exact startup commands](docs/dev-db-integration.md)
+for the current acceptance status, one-shot 100-request verification and owner UI
+startup. Credentials stay in ignored `.env.chitragupta-dev`; remote erasure and
+`chitragupta-personal` access remain unavailable. This does not close O8 or Phase 2.

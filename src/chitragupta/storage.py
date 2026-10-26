@@ -274,6 +274,7 @@ class Repository:
                         + len(canonical(item.to_dict()).encode("utf-8"))) + 512
             expected[identity] = max(expected.get(identity, 0), size)
         identities = list(expected)
+        expected = self._state_sizes(owner_id, expected)
         queries = (_CURRENT_REVISION_SQL, _CURRENT_OBSERVATION_SQL) + ((_ITEM_ID_SQL,) if for_writes else ())
         keys = list(dict.fromkeys(((item.namespace, item.external_id), item.schema_version, item.content_digest)
                                   for item in items)) if for_writes else []
@@ -311,6 +312,14 @@ class Repository:
         for identity, observation in observations.items():
             current[identity] = observation.item.content
         return current, observations, item_ids, revision_ids
+
+    def _state_sizes(self, owner, expected):
+        return expected
+
+    def _sync_library(self, owner, item_ids):
+        from .search import sync_item
+        for item_id in item_ids:
+            sync_item(self.connection, owner, item_id)
 
     def _backfill_current_observations(self):
         """Select existing compatible snapshots; never rewrite legacy provenance."""
@@ -494,9 +503,7 @@ class Repository:
                            (canonical(summary.to_dict()), now(), owner_id, run_id)))
             self._batch(writes)
             if self.library:
-                from .search import sync_item
-                for item_id in set(item_ids.values()):
-                    sync_item(self.connection, owner_id, item_id)
+                self._sync_library(owner_id, set(item_ids.values()))
             self._after_record()
             return summary
 
