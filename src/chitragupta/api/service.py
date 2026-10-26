@@ -1,10 +1,10 @@
-"""Request-scoped SQLite connections; no shared connection across worker threads."""
+"""Request-scoped storage; remote operations serialize and stop after uncertainty."""
 from pathlib import Path
 import sqlite3
 import threading
 
 from ..contracts import SafeError
-from ..library import LibraryRepository
+from ..dev_database import open_library
 from .errors import ApiError, STATUS
 from .security import Sessions
 
@@ -14,6 +14,8 @@ READS = {"list_items", "search_items", "get_item", "list_revisions", "get_revisi
 
 def safe_failure(error):
     if isinstance(error, SafeError):
+        if error.code.startswith(("remote_", "libsql_")) or error.code == "foreign_keys_unavailable":
+            return ApiError("database_unavailable")
         if error.code in STATUS:
             return ApiError(error.code)
         if error.code in {"invalid_database_schema", "unknown_schema_version", "migration_checksum_mismatch", "migration_history_gap",
@@ -33,16 +35,26 @@ class LocalService:
         self.write_lock = threading.RLock()
         self.import_lock = threading.Lock()
         self.epoch = 0
+        self.remote_stopped = False
 
     def bind(self, request):
         return BoundService(self, request)
 
     def call(self, request, operation, **arguments):
+        if self.settings.backend == "turso":
+            # A later request must not reconnect after an uncertain mutation.
+            with self.write_lock:
+                return self._call(request, operation, **arguments)
+        return self._call(request, operation, **arguments)
+
+    def _call(self, request, operation, **arguments):
         if operation in ("create_session", "get_session", "delete_session"):
             raise ApiError("internal_error")  # Cookie handling stays in the thin HTTP routes.
         try:
+            if self.remote_stopped:
+                raise ApiError("database_unavailable")
             if operation == "health":
-                with LibraryRepository(self.settings.database, readonly=True, collection=self.settings.collection) as repository:
+                with open_library(self.settings, readonly=True) as repository:
                     try:
                         repository.verify()
                     except SafeError as error:
@@ -54,7 +66,7 @@ class LocalService:
             if owner != self.settings.owner_id:
                 raise ApiError("unauthenticated")
             if operation in READS:
-                with LibraryRepository(self.settings.database, readonly=True, collection=self.settings.collection) as repository:
+                with open_library(self.settings, readonly=True) as repository:
                     repository.verify()
                     method = "list_items" if operation == "search_items" else operation
                     return getattr(repository, method)(owner, **arguments)
@@ -65,9 +77,9 @@ class LocalService:
                     # Invalidate already-received uploads even if erasure later fails closed.
                     self.epoch += 1
                 # Never create a DB from an HTTP request. Only explicit CLI migration may do so.
-                if not Path(self.settings.database).is_file():
+                if self.settings.backend == "local" and not Path(self.settings.database).is_file():
                     raise ApiError("database_unavailable")
-                with LibraryRepository(self.settings.database, collection=self.settings.collection) as repository:
+                with open_library(self.settings) as repository:
                     repository.verify()
                     if operation in ("commit_import", "set_removed"):
                         arguments["collection"] = self.settings.collection
@@ -75,6 +87,9 @@ class LocalService:
                         raise ApiError("internal_error")
                     return getattr(repository, operation)(owner, **arguments)
         except (SafeError, sqlite3.Error) as error:
+            if self.settings.backend == "turso" and isinstance(error, SafeError) and error.code in {
+                "remote_commit_unknown", "remote_rollback_unknown", "remote_transaction_unknown"}:
+                self.remote_stopped = True
             raise safe_failure(error) from None
 
 

@@ -1,4 +1,4 @@
-"""Persistent local library operations over the single checksummed migration ledger.
+"""Persistent library operations over the single checksummed migration ledger.
 
 Every write uses the existing repository transaction; reads use one snapshot.
 The Phase 1 compatibility repository deliberately does not opt into this schema.
@@ -82,7 +82,7 @@ def decode_cursor(cursor, key):
 
 
 class LibraryRepository(Repository):
-    """Local SQLite only. Explicit migration/CLI opt-in to 0002; never used by Hrana."""
+    """Local SQLite implementation, also shared by the explicit Dev Hrana subclass."""
     library = True
 
     def __init__(self, path, *, readonly=False, collection="x-bookmarks"):
@@ -94,15 +94,16 @@ class LibraryRepository(Repository):
 
     @contextmanager
     def snapshot(self):
-        self.verify()
         if self.connection.in_transaction:
             yield
             return
+        self.verify()
         self.connection.execute("BEGIN")
         try:
             yield
         finally:
-            self.connection.execute("ROLLBACK")
+            if self.connection.in_transaction:
+                self.connection.execute("ROLLBACK")
 
     def _item(self, owner, item_id):
         context_value(owner)
@@ -200,7 +201,7 @@ class LibraryRepository(Repository):
                 "intent_override_set=excluded.intent_override_set,intent=excluded.intent,topics_override_set=excluded.topics_override_set,"
                 "topics_json=excluded.topics_json,workflow_state=excluded.workflow_state,note=excluded.note,"
                 "version=excluded.version,updated_at=excluded.updated_at", (owner, item_id, body["user_title"],
-                body["intent_override_set"], body["intent"], body["topics_override_set"], canonical(body["topics"]),
+                int(body["intent_override_set"]), body["intent"], int(body["topics_override_set"]), canonical(body["topics"]),
                 body["workflow_state"], body["note"], expected_version + 1, now()))
             search.sync_item(self.connection, owner, item_id)
             return self.annotation(owner, item_id)
@@ -301,7 +302,7 @@ class LibraryRepository(Repository):
                 parameters.append(f["intent"])
             if f["has_conflict"] is not None:
                 sql += "AND (e.conflict_count>0)=? "
-                parameters.append(f["has_conflict"])
+                parameters.append(int(f["has_conflict"]))
             if match:
                 sql += "AND items_fts MATCH ? "
                 parameters.append(" AND ".join(match))
@@ -324,8 +325,7 @@ class LibraryRepository(Repository):
             visible = rows[:f["limit"]]
             next_cursor = encode_cursor(key, [visible[-1]["k"], visible[-1]["id"]]) if len(rows) > f["limit"] else None
             items = []
-            for r in visible:
-                d = self.get_item(owner, r["id"], collection=collection_id)
+            for d in self._list_details(owner, [r["id"] for r in visible], collection_id):
                 text = " ".join(d["text"].split())
                 items.append(dict(id=d["id"], author_label=d["author_label"], author_handle=d["author_handle"],
                     published_at=d["published_at"], imported_at=d["imported_at"], excerpt=text if len(text) <= 280 else text[:279].rstrip() + "…",
@@ -334,6 +334,9 @@ class LibraryRepository(Repository):
                     workflow_state=d["annotation"]["workflow_state"], user_title=d["annotation"]["user_title"], topics=d["annotation"]["topics"],
                     removed=d["removed"], link_count=len(d["links"]), media_count=len(d["media"]), media=d["media"][:4]))
             return dict(items=items, total=total, next_cursor=next_cursor)
+
+    def _list_details(self, owner, ids, collection):
+        return [self.get_item(owner, item, collection=collection) for item in ids]
 
     def preview_import(self, owner, raw):
         source = parse_export_bytes(raw)

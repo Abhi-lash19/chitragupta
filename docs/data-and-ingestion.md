@@ -223,3 +223,15 @@ Use synthetic data exclusively and preserve pre-existing dev state. Prefer an ap
 Test transaction/rollback (including deferred selection constraints), immutable-capture/REPLACE guards, composite foreign keys, uniqueness/upserts, binds, Unicode, string IDs, introspection, all three Phase 1A migrations including sealed-stage recovery validation, and a small FTS5 create/query/update/delete/rebuild probe. Check TLS, client error behavior, transaction/request bounds, unknown-commit recovery, and available backup options. A read-only token leaves write/rollback/index tests unrun; say so. Clean up only resources created by the test, using an approved plan; preserve existing data. Never use real bookmark content remotely under this gate.
 
 Record target identity, engine/client versions, scope, actual aggregate outcomes, cleanup evidence, and the evidence-based self-review (D-58; independent review only if the owner asks); do not publish endpoints/tokens/data. An unsupported required capability blocks this design until reviewed; do not silently replace FTS with unrelated search infrastructure or claim full compatibility. Later schema/client/engine changes rerun affected checks on the dev target with appropriate permission. Real remote library data placement, later migrations, personal access, and deployment each remain separate decisions.
+
+
+### A5 / D-61 Dev library integration exception (2026-10-21)
+
+The owner approved the bounded Dev integration in [Phase 2 A5](phase2-plan.md#21-amendment-a5-d-61-approved-dev-db-integration-2026-10-21).
+It supersedes the historical local-only/O9 restriction only for that exact task.
+The shared library uses the same eleven checksummed migrations over Hrana; no
+accepted migration changed. Preflight refuses unknown schema and populated pending
+upgrades without a backup. Remote erasure is disabled. The D-42 smaller-reimport
+response limit is repaired in the Dev library subclass by measuring stored sizes;
+the original Phase 1B class remains historical. Exact evidence and residual limits
+are in [the Dev integration record](dev-db-integration.md).

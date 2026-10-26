@@ -29,6 +29,21 @@ Preserve source provenance, handle duplicates and malformed records, and disting
 - Use isolated, invented fixtures for automated tests. The authorized real-export audit and any later approved local format acceptance stay private; never copy real records or excerpts into fixtures, documentation, logs, or review diffs.
 - Never claim unverified integrations or tests succeeded.
 
+## Dev DB task exception (owner-approved 2026-10-21; shared Codex/Claude)
+
+For this integration task only, the owner authorizes reading the ignored repository-root
+`.env.chitragupta-dev` into memory for the exact `chitragupta-dev` target. Never print its
+contents, credentials or endpoint, expose them to the browser, or stage/commit the file.
+All other credential files, private exports and `chitragupta-personal` remain denied.
+Implement/test offline first using the existing Hrana transport. After D-58 self-review,
+one bounded verification may perform read-only target/schema preflight, compatible safe
+forward migrations and minimal isolated synthetic reads/writes, with a cumulative hard
+limit of 100 remote HTTP requests (including closure). Stop on unexpected mutation or
+uncertain transaction; no retry/reconciliation run is authorized. No destructive reset,
+install, real-export access, Phase 3, publication or deployment. Explicit local/Turso UI
+startup is delivered for owner execution after acceptance. This exception supersedes only
+the conflicting local-only/O9 statements for this task; every other boundary remains.
+
 ## Approval Boundaries
 Do not implement unapproved phases, modify live databases, deploy, enable schedules, or execute destructive operations.
 

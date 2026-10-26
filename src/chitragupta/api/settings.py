@@ -1,5 +1,5 @@
-"""Explicit local configuration: no environment/credential lookup and no I/O."""
-from dataclasses import dataclass
+"""Explicit local/Turso configuration: no credential lookup and no I/O."""
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..contracts import SafeError
@@ -9,7 +9,7 @@ from ..storage import context_value
 
 @dataclass(frozen=True)
 class Settings:
-    database: Path
+    database: Path | None
     owner_id: str = "local"
     host: str = "127.0.0.1"
     port: int = 8000
@@ -17,9 +17,15 @@ class Settings:
     collection: str = "x-bookmarks"
     idle_seconds: int = 1800
     absolute_seconds: int = 28800
+    backend: str = "local"
+    remote: object = field(default=None, repr=False)
 
     def __post_init__(self):
-        object.__setattr__(self, "database", local_path(self.database))
+        from ..libsql_compat import Phase1BConfig
+        if self.backend == "local" and self.remote is None and self.database is not None:
+            object.__setattr__(self, "database", local_path(self.database))
+        elif self.backend != "turso" or self.database is not None or not isinstance(self.remote, Phase1BConfig):
+            raise SafeError("invalid_configuration")
         context_value(self.owner_id)
         context_value(self.collection)
         if (self.host != "127.0.0.1" or any(type(p) is not int or not 1024 <= p <= 65535 for p in (self.port, self.frontend_port))

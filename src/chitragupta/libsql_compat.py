@@ -496,6 +496,7 @@ class LibsqlRepository(Repository):
         *,
         connector: Callable[..., Any] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        on_transport: Callable[[Any], None] | None = None,
     ):
         if not isinstance(config, Phase1BConfig):
             raise SafeError("invalid_remote_configuration")
@@ -514,6 +515,8 @@ class LibsqlRepository(Repository):
         self.readonly = False
         self.connection = LibsqlConnectionAdapter(connection, config, clock=clock, started=started)
         try:
+            if on_transport is not None:
+                on_transport(connection)
             if not self.connection.foreign_keys_enabled():
                 raise SafeError("foreign_keys_unavailable")
         except BaseException:
