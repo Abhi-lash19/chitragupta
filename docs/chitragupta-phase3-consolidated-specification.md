@@ -1,13 +1,19 @@
 # Chitragupta — Consolidated Phase 3 Product & Architecture Specification
 
-**Document status:** Owner-approved product and architecture *direction*; **planning input, not implementation authorization**  
+**Document status:** Expanded 3A–3D programme **approved (D-64)**; **implementation separately gated**
+
 **Consolidated:** 27 October 2026  
-**Applies to:** Proposed expanded Phase 3 programme (3A–3D)  
-**Next gate:** Read-only Codex repository assessment → resolve focused technical uncertainties → implementation plan and owner approval
+**Applies to:** Approved expanded Phase 3 programme (3A–3D)
+
+**Next gate (D-67):** One comprehensive 3A–3D implementation plan, one owner review/approval, then continuous autonomous execution through its milestones. No plan is created or approved by this workflow update.
 
 > **Read this first:** Chitragupta is a **private personal knowledge, learning and research tool**, not a public SaaS or an unrestricted autonomous agent. This document tells the implementation team **what the owner wants and which architecture boundaries have been agreed**. It does not assert that the listed features, integrations or evaluations are implemented. It does not authorize Phase 3 coding, dependency installation, a live API call, a database migration, deployment, or a new phase.
 
 ## 1. Authority, baseline and change record
+
+**Owner alignment decisions (2026-10-27, D-63–D-66):** Phase 2 is closed using D-62 evidence and accepted operating limits. The expanded programme is approved, amending the former exclusion of guided learning, controlled research and planning; no implementation milestone is authorized by this document. Bounded task-scoped `chitragupta-dev` access follows AGENTS.md, and both agents work autonomously within explicitly authorized milestones. The current documentation-only task accesses no DB and implements no features. Original P3-01–P3-06 and Phase 4 remain intact; historical assertions below are not fresh test evidence.
+
+**Workflow amendment D-67:** The owner now requires one comprehensive plan spanning 3A–3D and one approval, followed by autonomous execution through all included milestones. That plan must make acceptance, evaluation/selection criteria, approved dependency pins/install procedures and bounded Dev tasks concrete. Agents handle ordinary technical decisions, approved dependencies, testing, repairs, self-review and progress updates; milestone evidence is not another owner approval gate. Stop conditions are defined in AGENTS.md. D-63–D-66 remain historical decisions; this amendment changes the approval cadence, not product/security scope or Phase 4. The current task authorizes workflow documents and narrowly tested local permission hooks only.
 
 ### 1.1 Source of truth and precedence
 
@@ -18,7 +24,7 @@ Source lineage:
 - **26 October product handover:** `chitragupta-phase3-product-requirements-and-architecture-handover(1).md` (original expanded 3A–3D product proposal, not necessarily present in repo).
 - **27 October conversation decisions:** A, B1–B5, C1–C4, D1–D4 architecture discussion and owner approvals; this document consolidates them for Codex.
 - **Original repository Phase 3:** budgeted automatic categorization and short evidence-aware cards, migration `0003` and acceptance checks **P3-01 to P3-06**. These remain mandatory and are *not replaced* by the expansion.
-- **Repository snapshot referenced in handover:** GitHub `main` commit `b38a4db645bc9b256bf9f6f3d5a0d59dc25db120` on 26 October; **not evidence of the current local working tree**. Historical handover reports Phase 2 closed/PASS; Codex must verify current state.
+- **Repository snapshot referenced in handover:** GitHub `main` commit `b38a4db645bc9b256bf9f6f3d5a0d59dc25db120` on 26 October; **not evidence of the current local working tree**. The read-only assessment found D-62 self-review PASS with formal closure pending; owner decision D-63 now closes that gate without claiming a new run. The specification was committed at `65f9004`; always inspect current Git state.
 
 **Important later amendment — B4/B5 personalization:** The 26 October handover discouraged automatic persistent skills/personality profiles. The owner subsequently **approved automatic extraction of useful interests, learning preferences and recurring goals**, with inspectable, revisable memory. The approved B5 boundary still **does not allow silently inferring sensitive beliefs, political affiliation, religion, health, or personality traits from bookmarked material**. Explicitly user-provided sensitive preferences may be handled only under appropriate opt-in/disclosure controls. This amended requirement supersedes the earlier blanket restriction for **non-sensitive** inferred memory.
 
@@ -83,9 +89,9 @@ The initial source is the existing private XUtil JSON bookmark import. The archi
 7. **Finite cost.** No model calls by default until explicit provider/data-sharing and finite budget approval; no hidden provider switch, spending increase or retry of an uncertain billable request.
 8. **Models cannot administer the app.** Restricted read-only inputs; no direct SQL, filesystem, credentials, arbitrary shell, write tools, unrestricted browser or network. Validate model outputs; the application performs deterministic authorized writes.
 9. **One-owner product; owner-safe implementation.** Keep owner-scoped data contracts and adversarial two-owner tests. Do not remove protections merely because the first UI user is one person.
-10. **Respect phases.** Original Phase 3 acceptance remains; expanded 3B–3D need a formal phase-plan amendment. Existing Phase 4 remote access/backup/restore/erasure/deployment gates are not silently absorbed into Phase 3.
+10. **Respect phases.** Original Phase 3 acceptance remains; D-64 approves the expanded 3A–3D programme amendment, while bounded implementation milestones still require explicit approval. Existing Phase 4 remote access/backup/restore/erasure/deployment gates are not silently absorbed into Phase 3. New features must honor local deletion and late-result refusal when introduced; full operational erasure/restore acceptance remains Phase 4.
 
-## 4. Proposed stage 3A — Organize, Cards and Discover
+## 4. Stage 3A — Organize, Cards and Discover (implementation gated)
 
 **Owner-approved outcome:** A hybrid knowledge dashboard + broad category/topic navigation + the existing Library/Search. Short cards and suitable category suggestions can be processed automatically **only under an approved finite AI policy**. Connections are initially lightweight and evidence-linked.
 
@@ -113,7 +119,7 @@ Use existing metadata, explicit topics, citation/source relationships, timing an
 
 **3A acceptance examples:** Multi-category navigation works; manual clear persists after an AI rerun; one metadata-only item is retained honestly; a connection exposes supporting records; batch counts add up; no external source is auto-fetched.
 
-## 5. Proposed stage 3B — Guided Learning, Tutor and Personal Memory
+## 5. Stage 3B — Guided Learning, Tutor and Personal Memory (implementation gated)
 
 **Owner-approved B3/B4/B5 outcome:** Selected-source-first lessons, optional topic lessons, resumable tutor chat, versioned lessons, explicit progress and **automatic non-sensitive personalization** with user control. This is a major approved *product amendment* to the October 26 handover.
 
@@ -159,7 +165,7 @@ The application selects **only relevant, allowed** preferences for a task (e.g. 
 
 **3B acceptance examples:** Resume a lesson and its questions after restart; regenerate without destroying old version; explicit completion persists; corrections override inferred profile; clearing removes dependent derived memory; no unsupported mastery or sensitive profile inference.
 
-## 6. Proposed stage 3C — User-Controlled Research and Evidence
+## 6. Stage 3C — User-Controlled Research and Evidence (implementation gated)
 
 **Owner-approved C1–C4 outcome:** User-initiated investigation of a saved claim, topic or question. Discovery and reading are separate; **every external resource requires exact-URL authorization**; evidence and reports are attributable, versioned and human-reviewed.
 
@@ -190,7 +196,7 @@ The application selects **only relevant, allowed** preferences for a task (e.g. 
 
 **3C acceptance examples:** No network fetch before exact approval; redirected unapproved URL denied; separate provider consent enforced; fabricated evidence ID rejected; conclusion cites actual examined text; pause/restart retains state; two report versions remain traceable.
 
-## 7. Proposed stage 3D — Connect, Brainstorm, Plan & Apply
+## 7. Stage 3D — Connect, Brainstorm, Plan & Apply (implementation gated)
 
 **Owner-approved outcome:** Automatic **lightweight** connections; **deep brainstorming and editable action plans only when requested**.
 
@@ -242,7 +248,7 @@ The application selects **only relevant, allowed** preferences for a task (e.g. 
 
 - **pytest** for deterministic behavior/security/data integrity; **Inspect AI** preferred for curated AI behavior tests; optional promptfoo/garak only if they find distinct failure classes. **OpenTelemetry** metadata-only by default; no hosted tracing requirement.
 - **pip-audit**, approved pins/hashes and optionally CycloneDX SBOM. Favor reviewed maintained OSS. Extra optional agent/web/MCP dependencies do not get installed by default.
-- Backups must be consistent, protected and restored in a test before the system is relied on long-term; full remote operational readiness remains the **Phase 4** gate. Current phase does not authorize remote production access, deployment, scheduled sync or new live database operations.
+- Backups must be consistent, protected and restored in a test before the system is relied on long-term; full remote operational readiness remains the **Phase 4** gate. Programme approval does not authorize remote production access, deployment or scheduled sync. Dev operations require an explicitly authorized bounded task under D-65/AGENTS.md, including existing backup prerequisites where applicable.
 
 ## 9. D1 + D3 — Costs, background processing and source sync
 
@@ -287,7 +293,7 @@ This is an **implementation-order proposal**, not repository authorization:
 | **3C** | Search proposal/permissions, secure retrieval/extraction, evidence ledger, claim assessment, versioned research reports and human review | Exact-URL and separate provider disclosure gates, SSRF and citation attacks, interrupted research resume, report-version correctness. |
 | **3D** | Relationship discovery, user-initiated brainstorming, editable plans | Every connection explains itself; unsupported proposals stay labeled; edits survive; no unauthorized actions. |
 
-Cross-cutting security and evaluation should be added *with the owning milestone*; don't front-load a full infrastructure stack. Preserve existing app behavior and original phase gates. Stage approvals may be issued separately; discussion approval for all stages does **not** imply blanket authority to implement them all.
+Cross-cutting security and evaluation should be added *with the owning milestone*; don't front-load a full infrastructure stack. Preserve existing app behavior and original acceptance criteria. D-67 requires one comprehensive plan and one owner approval for all 3A–3D milestones. The table's mandatory reviews are evidence-based agent self-reviews; passing them leads directly to the next included milestone, without repeated owner approval. Select ordinary technical/library details within the approved plan's candidates, criteria and dependency permissions; report measured results rather than reopening settled product decisions. Plan approval does not authorize paid APIs, unauthorized data access, destructive operations, deployment or Phase 4.
 
 ## 12. Implementation boundaries and known unknowns
 
@@ -297,7 +303,7 @@ Cross-cutting security and evaluation should be added *with the owning milestone
 - Owner-scoped FastAPI routes, Library/Search/manual notes/intents/topics, FTS5, local SQLite and bounded Turso Dev Hrana compatibility.
 - Next.js mobile-first Library/Search UI and a Learning placeholder reportedly saying `not_enabled`.
 - Historical migration ledger ending at `0002b_evidence_rowid_guards`; original `0003_derived_knowledge` is in design docs, **not proven implemented** in current checkout.
-- Historical Phase 2 closure and acceptance are in the **26 October handover**, while older copied docs (`README.md`/progress files) may still carry earlier statuses. The local repository is authoritative for current files, not proof by itself of tests rerun today.
+- D-62 records October 26 acceptance self-review and owner testimony; D-63 records the October 27 formal Phase 2 closure and acceptance of operating limits. Earlier handovers remain historical. The local repository is authoritative for current files, not proof by itself of tests rerun today.
 
 ### 12.2 Explicitly not decided or authorized
 
@@ -305,16 +311,16 @@ Cross-cutting security and evaluation should be added *with the owning milestone
 - Exact embedding model, hybrid scoring, persistence/index and quality threshold until E2; exact LangGraph/Mem0 adoption until E3.
 - Exact web search provider, SSRF helper, per-fetch ceilings and PDF/social adapter until scoped implementation design. HTML extraction using Trafilatura is preferred but not evidence every website can be read.
 - Database DDL/schema names, migrations after original `0003`, background deployment/runtime specifics and final memory retention/backup expiry; Codex must inspect before proposing.
-- Paid/real-provider calls, private export processing in evaluation, Dev DB operations, `chitragupta-personal`, X API, new source account access, schedules, remote access, deployment or production operations.
+- Paid/real-provider calls, private export processing in evaluation, `chitragupta-personal`, X API, new source account access, schedules, non-loopback runtime access, deployment or production operations. Dev access is approved only within explicitly authorized bounded tasks under D-65/AGENTS.md; no such operation is performed in this documentation task.
 - Autonomous tool execution, scraping workarounds, general purpose agent swarms, a new vector/graph DB or heavy research SaaS stack without distinct owner approval.
 
 ### 12.3 Permission and repository rules
 
-`AGENTS.md` governs Codex. For the **next planning task**, Codex should be **strictly read-only**: no files changed, no packages installed, no service/network/remote DB access, no API/model calls, no migrations or code. Read Git branch/status/commit and report blockers; do not modify the tree. No staging, commits, pushes, merges, deployments, secrets or private records. If a proposed plan conflicts with older phase restrictions, **report** the required amendment instead of implementing it.
+`AGENTS.md` governs both agents. The initial assessment was read-only; the D-63–D-66 documentation task inspected hooks without editing them. The subsequent D-67 task explicitly authorizes necessary workflow documents and local permission-hook alignment with narrow offline tests. It creates no implementation plan and implements no Phase 3 feature. No package installation, database/credential access, staging, commits, pushes, merges, deployment or live services in this task. After a future comprehensive plan is approved once, included milestones proceed continuously. Tool-local mechanics cannot expand authority or be bypassed.
 
-## 13. Immediate next step — evidence-based Codex assessment
+## 13. Initial assessment and current next gate
 
-After the owner places this file in the repository (suggested path: `docs/phase3-consolidated-specification.md`), **Codex should assess, not implement**:
+The initial read-only assessment used the actual repository path `docs/chitragupta-phase3-consolidated-specification.md` and covered the following questions. Its implementation-readiness verdict was BLOCKED on scope/closure/design gates, not a reproduced feature defect. D-63/D-64 now resolve closure and programme approval; implementation remains gated:
 
 1. Confirm current branch, local commit, working-tree state, existing docs and module/test/migration facts. Note historical-versus-current discrepancies.
 2. For each 3A–3D capability, map **existing reusable code → missing pieces → candidate libraries → data/migration impacts → critical invariants**. Name concrete file/module evidence, not speculative filenames.
@@ -323,7 +329,7 @@ After the owner places this file in the repository (suggested path: `docs/phase3
 5. Propose a bounded implementation order, acceptance gates, stage-specific blockers, and what will require fresh permission (especially provider/data/Dev operations).
 6. End with an **evidence-backed PASS / FAIL / BLOCKED for readiness to begin an approved scoped implementation**, and list unresolved gaps. No claim of tests/results not performed.
 
-**After Codex returns:** the owner shares its assessment; ChatGPT reviews the evidence and reconciles the architecture with actual repo state; only then prepare/approve a small evaluation plan and repository-specific implementation milestones. Phase 3 coding begins only after a separate explicit owner approval of the first bounded scope.
+**Current next gate (D-67):** when requested, prepare one repository-specific implementation plan for all 3A–3D, including focused evaluations, predeclared acceptance/selection criteria and dependency/access bounds; obtain one owner review/approval, then execute continuously through its milestones. E1–E5 have no measured PASS yet; candidates remain unresolved until the approved selection work. No separate approval is required for each stage or ordinary technical decision inside that plan. Programme approval and D-65 policy do not substitute for the one implementation-plan approval. This task does not create that plan.
 
 ---
 

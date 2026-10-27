@@ -1,5 +1,11 @@
 # Dev DB integration — D-61 / A5
 
+**Current disposition (2026-10-27):** Phase 2 is closed under D-63 using D-62 acceptance evidence and accepted operating limits. D-65 approves future bounded task-scoped Dev access under AGENTS.md; it does not reopen this one-shot verification or its unused budget. D-67 allows the single comprehensive implementation-plan approval to include bounded Dev tasks, without repeated milestone approval. The current workflow/hook update performs no database or credential access. The local guard now keeps credential display, spent verify-dev and unbounded remote serve closed; only reviewed bounded task commands can use its approval-record mechanism. That mechanism is not a network counter: the runner must enforce cumulative bounds across restarts before activation.
+
+The implementation evidence and Git snapshots below are historical records from October 21. Owner-confirmed real-use acceptance is recorded in D-62; it is not a new agent-run private audit. New tasks must record their own scope/finite bounds and honor remote erasure refusal and uncertainty stops.
+
+### Historical D-61 authorization
+
 Owner-approved 2026-10-21. Scope: explicit local/Turso API modes, existing Hrana
 transport, offline tests, then **one** verification of `chitragupta-dev` with at
 most **100 total HTTP requests**, including close. No private export or personal
@@ -40,7 +46,7 @@ database access, installs, destructive reset, staging, publication or deployment
   Normal owner-started UI operations have the existing bounded 200-request / 900 s
   session limits per operation; they are outside the one development verification.
 
-## Evidence (self-review, D-58)
+## Historical evidence (self-review, D-58)
 
 Branch preserved: `phase2/private-library`, base/HEAD `0c328ef2ebe60db53b37980d94214a8315460030`. Initial status/diff were
 clean. Local `main` lacks the A4 commit; the current integration branch was retained
@@ -148,14 +154,14 @@ The diff preserves authentication, owner isolation, immutable evidence, migratio
 checksums and the terminal uncertainty guard. No private export or personal DB was
 accessed. No installs, staging, commits, pushes, reset or deployment occurred.
 
-Remaining boundaries: owner-run UI import/acceptance and overall Phase 2 closure;
+Historical October 21 boundaries (owner acceptance later recorded in D-62; closure granted in D-63): owner-run UI import/acceptance and overall Phase 2 closure;
 remote erasure remains disabled. A large live import's server-time-limit behavior
 is not proven by the minimal check; `synthetic-620` is verified offline over Hrana
 and against native projection/card results. No Phase 3 capability is enabled.
 
 ## Exact owner startup instructions
 
-Run these only after the verification/acceptance disposition below permits startup.
+Phase 2 acceptance/closure is recorded in D-62/D-63. These remain owner startup instructions, not agent startup authority for a documentation task.
 The agent does not read your export; you select it in the UI. Keep the existing
 ignored `.env.chitragupta-dev` in the repository root. Never paste its values into
 terminal commands, chat, browser configuration or `NEXT_PUBLIC_*` variables.
@@ -205,7 +211,7 @@ a private database directory. They are instructions for owner execution, not
 evidence that this task created or migrated an owner database.
 
 
-## Final working-tree record
+## Historical final working-tree record (2026-10-21)
 
 `git diff --check` passed; `git diff --cached --name-only` returned no entries.
 All implementation, tests and documentation are unstaged. The shared permission

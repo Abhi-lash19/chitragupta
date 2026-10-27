@@ -114,10 +114,10 @@ This is the selected planning architecture, not a working integration or permiss
 | 0 — Review and design | Full private export audit and architecture/batch/UI/dev-gate plan | Baseline documented |
 | 1A — Offline ingestion foundation | Versioned normalization, local migration, idempotent import, acceptance tests | **PASS:** independent review, private acceptance and owner-executed P1-08 reconciled |
 | 1B — Early dev compatibility | Exact `chitragupta-dev` target, synthetic-only transaction/constraint/FTS/driver checks | Offline **PASS**; live D1-01–D1-06 **PASS** (independent review, D-47) |
-| 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage | **Plan approved** ([D-48](docs/phase2-plan.md), amended D-55/D-57). M0–M4 committed, M4 closed (D-56); M5 integration **self-review PASS**; M6 review findings F1/F2 repaired (D-59, self-review PASS); awaiting the owner's local check, O8, the M6 self-review and the owner's closure decision; local-only, no live DB |
-| 3 — Automatic learning | Durable budgeted batches, categorization, short evidence-aware cards, coverage controls | Not approved; live provider/budget policy separately gated |
+| 2 — Private responsive library | FastAPI contract/API, typed synthetic mocks, Next.js/TypeScript/Tailwind desktop/mobile UI, search and manual triage; bounded Dev integration | **CLOSED / PASS by owner decision D-63 (2026-10-27):** D-62 evidence and operating limits accepted; no repeat private acceptance required |
+| 3 — Expanded learning programme (3A–3D) | Organize/cards/discover; guided lessons/tutor/memory; controlled research; connections/brainstorming/editable plans | **Programme approved (D-64); implementation separately gated.** [Consolidated specification](docs/chitragupta-phase3-consolidated-specification.md); P3-01–P3-06 retained; provider/disclosure/budget policy separately gated |
 | 4 — Operational readiness | Authenticated routing, backup/restore, erasure, safe startup | Not approved; personal access and deployment separately gated |
-| Later | Official X API, feeds, user-initiated deep research, cross-library answers, digests | Outside MVP1 |
+| Later | Official X API, feeds, unrestricted cross-library answering, digests | Outside the approved programme; selected-source lessons and user-controlled research are now in 3B/3C |
 
 ## What success looks like
 
@@ -132,17 +132,19 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
-**Phase 1A PASS; Phase 1B PASS (offline and live D1-01–D1-06, D-47).** Independent repair review, private 620-record acceptance and owner P1-08 evidence are complete for the identified implementation; owner installed-wheel tests remain historical (133 run / 131 passed / two expected skips). Accepted platform risks remain explicit. The **Phase 2 plan is approved (D-48)**; M0–M4 are committed and M4 is closed on independent review (D-56). M5 connects the real Next.js UI to the local FastAPI service and SQLite, with the A1 warm editorial design (D-55) and the D-57 decisions, and has **self-review PASS**: Python 212 run / 211 passed / one expected symlink skip; mock browser 221 passed / 59 viewport skips; integrated real-app 105/105; list/search p95 87/61 ms; first-load JS 145.7 KiB (budget 180). A non-author M6 readiness review found two defects: erased text left in the FTS5 index (F1) and rowid-REPLACE bypasses on evidence tables (F2). The owner then removed mandatory independent review (D-58), and both repairs have self-review PASS (D-59): Python 214 run / 213 passed / one expected skip; integrated 105/105. **Stopped** for the owner's local check, O8 private acceptance, the M6 self-review and the owner's Phase 2 closure decision. [M5 evidence](docs/phase2-m5-verification.md); [M3/M4 evidence](docs/phase2-m34-verification.md). Further live access, private P2-02 acceptance, Phase 3, publication and deployment are not approved.
+**Phase 1A and Phase 1B PASS; Phase 2 CLOSED / PASS (D-63, 2026-10-27).** The owner accepts D-62's scoped self-review and owner-confirmed import, search, notes persistence after restart and mobile UI acceptance, with the recorded operating limits. Historical final evidence: Python 224 run / 223 passed / one expected Windows symlink skip; integrated browser 105/105; permission hooks 34/34; one Dev verification used 75/100 HTTP requests. These are recorded results, not new runs. Owner testimony is not an agent-run private P2-02 count report. Earlier findings and results remain in [M5 evidence](docs/phase2-m5-verification.md), [M3/M4 evidence](docs/phase2-m34-verification.md) and [Dev evidence](docs/dev-db-integration.md).
+
+**Expanded 3A–3D programme approved; no Phase 3 implementation authorized yet (D-64).** Learning remains `not_enabled`; eleven migrations end at `0002b`. Next: when requested, prepare one comprehensive 3A–3D implementation plan for one owner review/approval (D-67), then execute all included milestones continuously. D-65 approves task-scoped Dev access under [AGENTS.md](AGENTS.md); D-67 refines D-66: ordinary technical decisions, approved dependencies, tests, repairs, self-reviews and progress updates need no repeated approval. Stop for unresolved blockers, material scope changes, paid APIs, destructive operations, unauthorized data access or deployment; Git/publication prohibitions and Phase 4 boundaries remain. This workflow/hook update creates no implementation plan or feature and activates no Dev task.
 
 ## Working with Codex and Claude Code
 
-Phase 2 M0–M5 are implemented on `phase2/private-library` (M5 self-review,
-D-57; M6 repairs D-59), stopped for the owner's local check, O8 and the M6 self-review. To try the UI with mocks or
+Phase 2 implementation is merged into local `main` (integration merge `b38a4db`);
+the canonical handover records the current working branch and owner gates. For the UI with mocks or
 the real local app on synthetic data, follow the
 [Windows PowerShell manual walkthrough](docs/phase2-m2-manual-verification.md)
 (section 7 runs the real app). The canonical handover records current evidence and gates.
 
-Read this README and [`AGENTS.md`](AGENTS.md) before making changes. Both tools follow its "Shared agent workflow". Resume from Git state and the tracked handover in [decisions and progress](docs/decisions-and-progress.md), then continue the approved milestone instead of re-planning. Implement only the approved phase, use invented data by default, run available tests, and keep changes reviewable. Do not create infrastructure or use real credentials without explicit authorization.
+Read this README and [`AGENTS.md`](AGENTS.md) before making changes. Both tools follow its "Shared agent workflow". Resume from Git state and the tracked handover in [decisions and progress](docs/decisions-and-progress.md), then complete explicitly authorized milestones without repeated confirmation of routine choices, checks and in-scope repairs. Use invented data by default; stop for new scope or permission boundaries. Programme approval alone is not implementation approval. Leave changes unstaged and uncommitted unless the owner delegates an exact Git action.
 
 
 ### Dev DB integration (A5 / D-61, 2026-10-21)
@@ -151,4 +153,6 @@ Explicit local and Dev Turso API modes are implemented using the existing bounde
 Hrana transport. See [Dev integration evidence and exact startup commands](docs/dev-db-integration.md)
 for the current acceptance status, one-shot 100-request verification and owner UI
 startup. Credentials stay in ignored `.env.chitragupta-dev`; remote erasure and
-`chitragupta-personal` access remain unavailable. This does not close O8 or Phase 2.
+`chitragupta-personal` access remain unavailable. D-63 subsequently closes Phase 2
+using D-62 evidence and accepted limits. D-65 governs future bounded Dev tasks;
+the completed one-shot verification and its unused request budget cannot be reused.
