@@ -311,7 +311,7 @@ Cross-cutting security and evaluation should be added *with the owning milestone
 - Exact embedding model, hybrid scoring, persistence/index and quality threshold until E2; exact LangGraph/Mem0 adoption until E3.
 - Exact web search provider, SSRF helper, per-fetch ceilings and PDF/social adapter until scoped implementation design. HTML extraction using Trafilatura is preferred but not evidence every website can be read.
 - Database DDL/schema names, migrations after original `0003`, background deployment/runtime specifics and final memory retention/backup expiry; Codex must inspect before proposing.
-- Paid/real-provider calls, private export processing in evaluation, `chitragupta-personal`, X API, new source account access, schedules, non-loopback runtime access, deployment or production operations. Dev access is approved only within explicitly authorized bounded tasks under D-65/AGENTS.md; no such operation is performed in this documentation task.
+- Paid/real-provider calls, original private-export processing in evaluation, `chitragupta-personal`, X API, new source account access, schedules, non-loopback runtime access, deployment or production operations. Dev access is approved only within explicitly authorized bounded tasks under D-65/AGENTS.md; those tasks may expressly permit read-only use of already-imported public X post content and non-secret metadata, but not bulk export or disclosure to external providers. No such operation is performed in this documentation task.
 - Autonomous tool execution, scraping workarounds, general purpose agent swarms, a new vector/graph DB or heavy research SaaS stack without distinct owner approval.
 
 ### 12.3 Permission and repository rules
