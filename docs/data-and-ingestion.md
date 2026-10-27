@@ -1,6 +1,6 @@
 # MVP1 ingestion and persistence design
 
-Status (2026-10-18): Phase 1A **PASS**; Phase 1B offline **PASS**; Phase 1B live D1-01–D1-06 **PASS** on synthetic data only (independent review, [D-47](phase1b-readiness.md#independent-d1-06-acceptance-review-2026-10-18-d-47)); Phase 2 plan **approved** ([D-48](phase2-plan.md)), local-only. Owner-reported P1-08 evidence records 133 installed tests / 131 passed / two expected skips, eight migrations through `0001g`, synthetic CLI/integrity PASS and validated disposable cleanup PASS. It closes the former artifact blocker alongside the recorded independent D-33/D-34 review and private P1-02 acceptance. No tests were rerun for this documentation reconciliation. See [owner-executed P1-08 and final disposition](phase1a-closure.md#owner-executed-p1-08-and-final-disposition-2026-10-18). Further live access (including O9), private P2-02 acceptance (O8) and publication remain unapproved.
+Status (2026-10-27): Phase 1A/1B **PASS**; Phase 2 **CLOSED / PASS (D-63)** on D-62 evidence and accepted limits. Expanded 3A–3D programme **approved (D-64), implementation separately gated**. Future bounded Dev tasks follow D-65/AGENTS.md; this documentation task accesses no database. Historical evidence and migration checksums remain unchanged. [Current decisions](decisions-and-progress.md).
 
 ## Source-independent boundaries
 
@@ -113,7 +113,7 @@ Use a small relational model with private JSON for source-specific details. Stor
 | `claim_citations` | id, owner_id, claim_id, ordinal, source_revision_id, start/end offsets, cited-span digest, relationship | Citation resolves to same-owner stored text; bounds, digest, and relation validated before saving |
 | `items_fts` (virtual index) | Internal search document ID; unindexed owner/item/revision IDs; current revision body, author label, user title and effective topics | Derived from authorized current items only; manual tags override valid AI suggestions with provenance retained; reconstructable and updated transactionally |
 
-These are logical fields: Phase 1A implements only the ledger, six import/source/membership tables, current-observation selection, and capture seals; later tables are not implemented or approved. Migrations are introduced by their owning phase below. The two small learning-control tables support budgets and resumability without a separate queue platform. Keep links/media in versioned content JSON; add relation tables only when a demonstrated query/capture feature needs them. No vector index, graph store, generalized event bus, separate TypeScript ORM, or crawler. Python alone owns this schema; Next.js uses typed FastAPI contracts, never direct database access.
+These are logical fields: Phase 1A implements the ledger, six import/source/membership tables, current-observation selection and capture seals; closed Phase 2 adds annotations, revision selections, library projection and FTS. Learning tables remain unimplemented and need explicit milestone approval under D-64. Migrations are introduced by their owning phase below. The two small learning-control tables support budgets and resumability without a separate queue platform. Keep links/media in versioned content JSON; add relation tables only when a demonstrated query/capture feature needs them. No vector index, graph store, generalized event bus, separate TypeScript ORM, or crawler. Python alone owns this schema; Next.js uses typed FastAPI contracts, never direct database access.
 
 ### Learning jobs, budgets, and derived-output invariants
 
@@ -126,7 +126,7 @@ These are logical fields: Phase 1A implements only the ledger, six import/source
 - Automatic labels remain distinguishable from manual annotations. Compute effective labels as a user override if present, otherwise a valid current automatic suggestion; never overwrite notes/user choices. Explicit override-field presence distinguishes deliberately cleared intent/empty topics from no user decision, so reruns cannot restore unwanted labels. Publish or withdraw automatic labels with the corresponding FTS update in the same transaction. Results from an old source revision stay immutable/stale and cannot silently replace current labels.
 - Source revision change, cancellation, and item/account erasure revoke affected work; late responses cannot recreate deleted data or reselect stale revisions. Retain only approved non-sensitive aggregate cost bookkeeping where legally/operationally required; purge source-bearing job/output data with the item. Define provider-side erasure/retention before live processing.
 
-See [controlled learning](mvp1-foundation.md#controlled-automatic-learning) for the full lifecycle, UI outcomes, and cost limits. The combined operation is `learn_bookmark`; deep research is neither an automatic job type nor a migration requirement for MVP1.
+See [controlled learning](mvp1-foundation.md#controlled-automatic-learning) for the full lifecycle, UI outcomes, and cost limits. The combined operation is `learn_bookmark`; deep research is not a routine automatic job type or a 3A migration requirement. D-64 includes user-controlled research in 3C, with its own approved implementation scope, evidence/permission contracts and additive migrations; it never runs as an import side effect.
 
 ### Constraints and query behavior
 
@@ -235,3 +235,9 @@ upgrades without a backup. Remote erasure is disabled. The D-42 smaller-reimport
 response limit is repaired in the Dev library subclass by measuring stored sizes;
 the original Phase 1B class remains historical. Exact evidence and residual limits
 are in [the Dev integration record](dev-db-integration.md).
+
+### Current programme and access policy (2026-10-27, D-63–D-66)
+
+Phase 2 closure accepts D-62 evidence and operating limits. The original `0003` learning model and P3-01–P3-06 remain the 3A baseline; 3B–3D need additive designs for lessons/memory, research/evidence and plans within the comprehensive 3A–3D implementation plan. D-67 requires one owner review/approval of that plan, then continuous autonomous execution through its milestones. No such schema is implemented by this update. Source provenance, owner scoping, manual overrides, checksummed forward migrations, explicit upgrades and Phase 4 backup/restore/erasure boundaries remain mandatory.
+
+D-65 replaces blanket future-Dev prohibitions only within explicitly authorized, bounded exact-target tasks. Preserve the existing populated-migration backup prerequisites, synthetic isolation, stop-on-uncertainty behavior and remote-erasure refusal. Do not reuse the D-61 verification receipt or unused allowance. D-67 refines D-66 to one comprehensive plan approval covering its included milestones, dependency permissions and bounded Dev tasks; ordinary decisions and execution require no repeated approvals. These data/security boundaries remain.

@@ -1,5 +1,11 @@
 # Phase 2 implementation plan: private responsive library
 
+**Current status (2026-10-27): CLOSED / PASS by owner decision D-63.** The owner accepts D-62 evidence and the recorded operating limits. Owner-attested real-use acceptance disposes the remaining closure/O8 gate without claiming an agent-run private P2-02 count report or requiring a repeat import. A5's bounded Dev evidence is retained; D-65 governs future task-scoped access. D-64 approves the expanded Phase 3 programme, not its implementation; D-67 refines D-66 to one comprehensive 3A–3D plan, one owner review/approval and continuous autonomous execution through its included milestones. See the [canonical handover](decisions-and-progress.md) and [AGENTS.md](../AGENTS.md).
+
+The original plan, dated status and milestone gates below are preserved as history with amendments. Completed Phase 2 gates are not new approval prompts. No installs, private data, provider calls, Phase 3 coding or Phase 4 operations are authorized by this closure.
+
+### Historical plan status (through D-59)
+
 Status: **APPROVED by the owner on 2026-10-18 (D-48); amended by the owner-approved UI amendment A1 on 2026-10-19
 (D-55, [section 17](#17-amendment-a1-d-55-warm-editorial-ui-and-saved-post-images)).** Implementation status as of
 2026-10-19: M0–M4 are committed on `phase2/private-library` (`8aca9f9`); the owner reports the independent M4 R1b
@@ -23,7 +29,7 @@ the approved default design, for example the section 4 layout, the `/data` route
 local `VACUUM`/WAL checkpoint after erasure. Agents follow them without asking again; changing one is a plan amendment
 that the owner approves. An **Assumption** must be verified against the pinned version before it is relied on.
 
-## 1. Entry criteria (all required before Phase 2 coding starts)
+## 1. Entry criteria (historical Phase 2 entry record)
 
 Reconciled on 2026-10-18 against Git state and recorded evidence. No tests were rerun for this reconciliation.
 
@@ -65,7 +71,7 @@ hosting manifests, CI; non-loopback access; remote real-data writes (dev gate an
 any access to `chitragupta-personal`; Redux, tRPC, BFF, Next.js route handlers or Server Actions carrying domain
 logic, a second ORM or migration history, a design-system framework, analytics or telemetry.
 
-## 3. Existing system facts this plan builds on (verified by reading)
+## 3. Existing system facts at plan entry (historical, verified by reading)
 
 - Package `chitragupta` (Python `>=3.12,<3.13`, `dependencies = []`, optional `phase1b = ["libsql==0.1.11"]`).
   Tests use stdlib `unittest` with an outbound-socket sentinel (`tests/helpers.py`); no pytest.
@@ -411,6 +417,8 @@ WCAG 2.2 AA; and the mid-phase independent API/security review at M4.
 
 ## 14. Milestones and checkpoints
 
+Historical M0–M6 sequence. D-63 closes Phase 2 using D-62 evidence and accepted limits; the Stop gates below are retained for provenance, not reopened.
+
 Every milestone ends with focused and then full offline tests, self-review labelled as such, the shared milestone
 report (`AGENTS.md`, "Shared agent workflow"), and an update to the tracked handover. Self-review milestones continue
 directly into the next milestone in the same development session. Work stops only at the boundaries marked **Stop**.
@@ -597,3 +605,9 @@ is authorized by the unused budget. [Exact evidence and startup](dev-db-integrat
 Owner UI import/acceptance and Phase 2 closure remain the next gates; no real
 export was accessed, remote erasure remains disabled, and live bulk-import timing
 is not established by this minimal verification.
+
+## 22. Closure and programme-policy alignment (2026-10-27, D-63–D-66)
+
+The owner closes Phase 2 on D-62 evidence and accepts single-process loopback operation, finite per-operation bounds, remote erasure refusal, no uncertain-write replay without authorized reconciliation, and local erasure's post-commit maintenance and backup/media limitations. Earlier D-48/D-60 accepted risks remain scoped as recorded. O8 is dispositioned through the recorded owner testimony; no new private count audit is asserted. A5's 75/100-request run remains a completed historical authorization, never a reusable budget.
+
+Future Dev tasks follow AGENTS.md's bounded exact-target synthetic-data policy (D-65). The 3A–3D programme is approved (D-64), but a bounded implementation milestone still requires owner approval. Agents complete already-authorized milestones autonomously (D-66), preserving self-review and genuine owner boundaries. P3-01–P3-06 and Phase 4 are unchanged.
