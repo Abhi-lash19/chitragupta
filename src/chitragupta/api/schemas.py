@@ -16,6 +16,8 @@ RunStatus = Literal["staged", "committing", "completed", "failed", "refused"]
 Outcome = Literal["accepted", "partial", "quarantined", "duplicate", "conflict"]
 Effect = Literal["inserted", "promoted", "unchanged", "duplicate", "conflict", "quarantined"]
 Topic = Annotated[str, StringConstraints(min_length=1, max_length=40)]
+CategoryId = Literal["technology", "science", "business_economics", "politics_policy", "career_learning", "other"]
+LabelOrigin = Literal["manual", "suggested"]
 
 ErrorCode = Literal[
     "unauthenticated", "csrf_failed", "origin_rejected", "host_rejected", "not_found", "invalid_request",
@@ -24,6 +26,9 @@ ErrorCode = Literal[
     "database_unavailable", "internal_error", "invalid_json", "invalid_envelope", "count_mismatch",
     "input_too_large", "too_many_records", "invalid_record_container", "invalid_envelope_type",
     "invalid_export_timestamp", "confirmation_mismatch",
+    "policy_required", "provider_not_verified", "budget_exhausted", "context_too_large", "idempotency_conflict",
+    "invalid_state", "operation_uncertain", "stale_input", "permission_required",
+    "topic_exists",
 ]
 
 
@@ -85,6 +90,42 @@ class Media(Response):
     kind: str | None
 
 
+class EffectiveIntent(Response):
+    value: Intent
+    origin: LabelOrigin
+
+
+class EffectiveTopic(Response):
+    id: ItemId
+    name: str
+    origin: LabelOrigin
+
+
+class EffectiveCategory(Response):
+    id: CategoryId
+    origin: LabelOrigin
+
+
+class Labels(Response):
+    """Effective labels (Phase 3 M2): the user's manual choice wins, an explicit empty choice included;
+    otherwise the suggestion of the current card made from the current revision. `origin` says which."""
+    intent: EffectiveIntent | None
+    topics: list[EffectiveTopic]
+    categories: list[EffectiveCategory]
+
+
+class CategoryOverride(Response):
+    """The user's manual category choice; `override_set` with no categories is a deliberate empty choice."""
+    override_set: bool
+    categories: list[CategoryId] = Field(max_length=6)
+
+
+def no_labels() -> Labels:
+    """The API always serializes computed labels; like `Learning`'s defaults, this only keeps pre-M2
+    repository/mock shapes valid. The exported contract still marks the field required."""
+    return Labels(intent=None, topics=[], categories=[])
+
+
 class ItemSummary(Response):
     id: ItemId
     author_label: str | None
@@ -104,6 +145,7 @@ class ItemSummary(Response):
     media_count: int = Field(ge=0)
     media: Annotated[list[Media], Field(max_length=4, description="First media references; the browser decides "
                                         "display eligibility and the server never fetches them")]
+    labels: Labels = Field(default_factory=no_labels)
 
 
 class ItemPage(Response):
@@ -144,7 +186,15 @@ class Metrics(Response):
 
 
 class Learning(Response):
-    state: Literal["not_enabled"] = "not_enabled"
+    """Routine-card summary for the item's current revision (Phase 3 M1).
+
+    The API always serializes every field; defaults only keep the Phase 2 placeholder shape valid.
+    """
+    state: Literal["not_enabled", "none", "queued", "active", "retry", "paused", "uncertain", "failed",
+                   "completed", "completed_limited", "cancelled", "superseded"]
+    reason: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
+    card_id: ItemId | None = Field(None, description="The current card for the current revision, if any")
+    fake: bool = Field(False, description="True when that card came from the offline fake provider")
 
 
 class ItemDetail(Response):
@@ -169,6 +219,9 @@ class ItemDetail(Response):
     conflict_count: int = Field(ge=0)
     removed: bool
     learning: Learning
+    labels: Labels = Field(default_factory=no_labels)
+    category_override: CategoryOverride = Field(
+        default_factory=lambda: CategoryOverride(override_set=False, categories=[]))
 
 
 class RevisionSummary(Response):

@@ -54,7 +54,7 @@ _CURRENT_REVISION_REQUIRED_SQL = (
     "SELECT 1 FROM import_records r WHERE r.owner_id=i.owner_id AND r.item_id=i.id) LIMIT 1")
 # Migrations whose backfill, sealing or check needs results before the next one.
 _FOLLOW_UP = ("0001a_observation_integrity", "0001b_capture_sealing", "0001g_current_revision_required",
-              "0002_library_search")
+              "0002_library_search", "0003a_organization")
 
 
 def now() -> str:
@@ -240,6 +240,16 @@ class Repository:
                         if name == "0002_library_search":
                             from .search import rebuild
                             rebuild(self.connection)
+                        if name == "0003a_organization":
+                            # Backfill manual topic strings into stable identities (annotation bytes unchanged).
+                            from .organization import recompute
+                            from .search import rebuild
+                            for owner, in self.connection.execute(
+                                    "SELECT DISTINCT owner_id FROM items ORDER BY owner_id").fetchall():
+                                recompute(self, owner, [r[0] for r in self.connection.execute(
+                                    "SELECT id FROM items WHERE owner_id=? AND current_revision_id IS NOT NULL",
+                                    (owner,)).fetchall()])
+                            rebuild(self.connection)
                 self._batch(pending)
                 if self.connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise SafeError("foreign_key_violation")
@@ -320,6 +330,18 @@ class Repository:
         from .search import sync_item
         for item_id in item_ids:
             sync_item(self.connection, owner, item_id)
+
+    def _sync_organization(self, owner, item_ids):
+        """Recompute effective labels in the caller's transaction (library schema only)."""
+        if any(name.startswith("0003a") for name, _ in migration_files(library=self.library)):
+            from .organization import recompute
+            recompute(self, owner, item_ids)
+
+    def _sync_learning(self, owner, item_ids):
+        """Queue/retire learning work in the caller's transaction (library schema only)."""
+        if any(name.startswith("0003") for name, _ in migration_files(library=self.library)):
+            from .learning.jobs import sync_learning
+            sync_learning(self, owner, item_ids)
 
     def _backfill_current_observations(self):
         """Select existing compatible snapshots; never rewrite legacy provenance."""
@@ -503,6 +525,10 @@ class Repository:
                            (canonical(summary.to_dict()), now(), owner_id, run_id)))
             self._batch(writes)
             if self.library:
+                # Phase 3: learning coverage/enqueue and effective labels join finalization's transaction
+                # (never after its commit), before the search projection that indexes effective topics.
+                self._sync_learning(owner_id, set(item_ids.values()))
+                self._sync_organization(owner_id, set(item_ids.values()))
                 self._sync_library(owner_id, set(item_ids.values()))
             self._after_record()
             return summary

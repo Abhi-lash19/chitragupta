@@ -51,6 +51,12 @@ def conflict_count(connection, owner, item_id, current):
     return count
 
 
+def has_effective_labels(connection) -> bool:
+    """True once 0003a exists (the 0002 follow-up rebuild runs earlier in the same migration chain)."""
+    return connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='item_topic_memberships'"
+                              ).fetchone() is not None
+
+
 def projected(connection, owner, item_id):
     row, observed = selected(connection, owner, item_id)
     content = observed["content"]
@@ -58,7 +64,14 @@ def projected(connection, owner, item_id):
                                     (owner, item_id)).fetchone()
     conflicts = conflict_count(connection, owner, item_id, content)
     title = annotation["user_title"] if annotation else None
-    topics = json.loads(annotation["topics_json"]) if annotation and annotation["topics_override_set"] else []
+    if has_effective_labels(connection):
+        # Phase 3: index the effective topics (manual wins; else the current card's suggestion).
+        topics = [r[0] for r in connection.execute(
+            "SELECT t.display_name FROM item_topic_memberships m JOIN topics t ON t.owner_id=m.owner_id "
+            "AND t.id=m.topic_id WHERE m.owner_id=? AND m.item_id=? AND t.state='active' ORDER BY t.name_key",
+            (owner, item_id))]
+    else:
+        topics = json.loads(annotation["topics_json"]) if annotation and annotation["topics_override_set"] else []
     return (row["current_revision_id"], content["published_at"], observed["quality"]["body_state"], conflicts,
             content["original_text"], content["author"].get("authorName") or content["author"].get("author"),
             title, " ".join(topics))

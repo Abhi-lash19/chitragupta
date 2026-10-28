@@ -11,6 +11,9 @@ from chitragupta.library import LibraryRepository, PHRASE
 from chitragupta.storage import Repository, migration_files
 from tests.helpers import OfflineCase, envelope, record
 
+# Approved Phase 3 additive migrations (D-68); every earlier checksum stays pinned by these tests.
+PHASE3 = {name for name, _ in migration_files(library=True) if name.startswith("0003")}
+
 
 class LibraryTests(OfflineCase):
     def setUp(self):
@@ -147,7 +150,7 @@ class LibraryTests(OfflineCase):
             upgraded.verify()
             current = dict(upgraded.connection.execute("SELECT version,checksum FROM schema_migrations"))
             self.assertEqual({k: current[k] for k in ledger}, ledger)
-            self.assertEqual(set(current) - set(ledger), {"0002a_revision_rowid_guard", "0002b_evidence_rowid_guards"})
+            self.assertEqual(set(current) - set(ledger), {"0002a_revision_rowid_guard", "0002b_evidence_rowid_guards"} | PHASE3)
 
     def test_rowid_replace_cannot_remove_sealed_capture_or_identity(self):
         # M6 F2: the 0001a/0001b/0001f REPLACE guards check ids and natural keys, not rowids. An explicit-rowid
@@ -313,12 +316,12 @@ class LibraryTests(OfflineCase):
             self.assertEqual(evidence, upgraded.connection.execute("SELECT * FROM import_records ORDER BY id").fetchall())
             current = dict(upgraded.connection.execute("SELECT version,checksum FROM schema_migrations"))
             self.assertEqual({k: current[k] for k in ledger}, ledger)
-            self.assertEqual(len(current), 11)
+            self.assertEqual(len(current), 11 + len(PHASE3))
             self.assertEqual(upgraded.reindex(check_only=True), {"items": 4, "mismatches": 0})
             self.assertEqual(upgraded.list_items("bob")["total"], 0)
             self.assertEqual(upgraded.list_items("bob", include_removed=True)["total"], 2)
         self.assertEqual(len(migration_files()), 8)
-        self.assertEqual(len(migration_files(library=True)), 11)
+        self.assertEqual(len(migration_files(library=True)), 11 + len(PHASE3))
 
     def test_backfill_failure_rolls_back_entire_upgrade(self):
         path = self.root / "old.sqlite3"

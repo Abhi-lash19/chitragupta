@@ -42,8 +42,57 @@ def parser():
     serve.add_argument("--host", default="127.0.0.1", choices=["127.0.0.1"])
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--frontend-port", type=int, default=3000)
+    # No provider unless chosen: "fake" is the offline, visibly labelled stand-in and must be explicit.
+    serve.add_argument("--learning-provider", choices=["disabled", "fake"], default="disabled")
     commands.add_parser("verify-dev", help="One approved Dev preflight/migration/synthetic check, at most 100 HTTP requests.")
+    status = commands.add_parser("learning-status", help="Read-only routine-learning coverage, holds and policy state.")
+    status.add_argument("--database", required=True)
+    status.add_argument("--owner", default="local")
+    reconcile = commands.add_parser("learning-reconcile", help="Queue at most --limit current items lacking routine work.")
+    reconcile.add_argument("--database", required=True)
+    reconcile.add_argument("--owner", default="local")
+    reconcile.add_argument("--limit", type=int, required=True)
+    run = commands.add_parser("learning-run", help="One explicit, finite single-worker run; no schedule or resume.")
+    run.add_argument("--database")
+    run.add_argument("--backend", choices=["local", "turso"], default="local")
+    run.add_argument("--owner", default="local")
+    run.add_argument("--max-jobs", type=int, required=True)
+    run.add_argument("--max-seconds", type=int, required=True)
+    run.add_argument("--provider", required=True, help="Only the offline 'fake' provider is available in M1.")
     return result
+
+
+def learning(args):
+    """Explicit local learning commands. Output is counts/states only, never source text."""
+    from .learning import jobs, worker
+    if args.command == "learning-run":
+        if args.backend != "local":
+            raise SafeError("remote_learning_not_authorized")
+        if args.provider != "fake":
+            raise SafeError("provider_not_verified")
+        if not (1 <= args.max_jobs <= worker.MAX_JOBS and 1 <= args.max_seconds <= worker.MAX_SECONDS):
+            raise SafeError("invalid_arguments")
+    if args.command == "learning-reconcile" and not 1 <= args.limit <= jobs.MAX_BATCH:
+        raise SafeError("invalid_arguments")
+    if args.database is None:
+        raise SafeError("database_required")
+    if not local_path(args.database).exists():
+        raise SafeError("database_not_found")   # never create a database here
+    readonly = args.command == "learning-status"
+    with Repository(args.database, readonly=readonly) as repository:
+        repository.verify()                     # never migrates implicitly
+        if args.command == "learning-status":
+            return jobs.coverage(repository, args.owner), 0
+        if args.command == "learning-reconcile":
+            return jobs.reconcile(repository, args.owner, limit=args.limit), 0
+        from .learning.providers import fake_provider
+        provider = fake_provider()
+        try:
+            summary = worker.run(repository, args.owner, provider, max_jobs=args.max_jobs,
+                                 max_seconds=args.max_seconds)
+        finally:
+            provider.close()
+        return summary | {"provider": "fake", "fake": True}, 0
 
 
 def execute(args):
@@ -60,7 +109,7 @@ def execute(args):
             raise SafeError("invalid_configuration")
         remote = load_dev_config(max_requests=200) if args.backend == "turso" else None
         settings = Settings(args.database, args.owner, args.host, args.port, args.frontend_port, args.collection,
-                            backend=args.backend, remote=remote)
+                            backend=args.backend, remote=remote, learning_provider=args.learning_provider)
         with open_library(settings, readonly=True) as repository:
             repository.verify()
         app = create_app(settings=settings)
@@ -78,6 +127,8 @@ def execute(args):
             result = repository.reindex(check_only=args.check)
         return result, 2 if result["mismatches"] else 0
     context_value(args.owner)
+    if args.command.startswith("learning-"):
+        return learning(args)
     if args.command == "cleanup-staging":
         if not local_path(args.database).exists():
             raise SafeError("database_not_found")

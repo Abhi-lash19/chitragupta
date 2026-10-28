@@ -56,6 +56,8 @@ class ListFilters(BaseModel):
     body_state: s.BodyState | None = None
     has_conflict: bool | None = None
     topic: Annotated[str, StringConstraints(min_length=1, max_length=40)] | None = None
+    category: s.CategoryId | None = None
+    label_origin: s.LabelOrigin | None = None
     include_removed: bool = False
     sort: Literal["imported_desc", "published_desc"] = "imported_desc"
     cursor: Annotated[str, StringConstraints(min_length=1, max_length=512)] | None = None

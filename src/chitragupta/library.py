@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import re
+import unicodedata
 from uuid import uuid4
 
 from .contracts import NormalizedItemV1, SafeError, canonical
@@ -18,6 +19,7 @@ from .storage import Repository, context_value, now
 from . import search
 
 INTENTS = {"learn", "research", "try", "opportunity", "reference"}
+CATEGORIES = {"technology", "science", "business_economics", "politics_policy", "career_learning", "other"}
 WORKFLOWS = {"inbox", "in_progress", "archived"}
 PHRASE = "erase my library"
 ID = re.compile(r"[0-9a-f]{32}\Z")
@@ -203,6 +205,28 @@ class LibraryRepository(Repository):
                 "version=excluded.version,updated_at=excluded.updated_at", (owner, item_id, body["user_title"],
                 int(body["intent_override_set"]), body["intent"], int(body["topics_override_set"]), canonical(body["topics"]),
                 body["workflow_state"], body["note"], expected_version + 1, now()))
+            self._sync_organization(owner, {item_id})
+            search.sync_item(self.connection, owner, item_id)
+            return self.annotation(owner, item_id)
+
+    def set_item_categories(self, owner, item_id, override_set, categories, expected_version):
+        """Manual category authority, versioned with the item's annotation (explicit empty allowed)."""
+        from .organization import set_categories
+        self.verify()
+        if type(expected_version) is not int or expected_version < 0:
+            raise SafeError("invalid_request")
+        with self.transaction():
+            self._item(owner, item_id)
+            current = self.annotation(owner, item_id)
+            if current["version"] != expected_version:
+                raise SafeError("version_mismatch")
+            set_categories(self, owner, item_id, override_set, categories)
+            self.connection.execute("INSERT INTO item_annotations VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(owner_id,item_id) DO UPDATE SET version=excluded.version,updated_at=excluded.updated_at",
+                (owner, item_id, current["user_title"], int(current["intent_override_set"]), current["intent"],
+                 int(current["topics_override_set"]), canonical(current["topics"]), current["workflow_state"],
+                 current["note"], expected_version + 1, now()))
+            self._sync_organization(owner, {item_id})
             search.sync_item(self.connection, owner, item_id)
             return self.annotation(owner, item_id)
 
@@ -229,6 +253,8 @@ class LibraryRepository(Repository):
                                     (revision_id, best[0], owner, item_id))
             self.connection.execute("INSERT INTO revision_selections VALUES (?,?,?,?,?,?)",
                                     (uuid4().hex, owner, item_id, expected_current_revision_id, revision_id, now()))
+            self._sync_learning(owner, {item_id})
+            self._sync_organization(owner, {item_id})
             search.sync_item(self.connection, owner, item_id)
             return self.get_item(owner, item_id)
 
@@ -245,13 +271,16 @@ class LibraryRepository(Repository):
                 (now() if removed else None, owner, item_id, owner, collection))
             if not cursor.rowcount:
                 raise SafeError("not_found")
+            self._sync_learning(owner, {item_id})
+            self._sync_organization(owner, {item_id})
             search.sync_item(self.connection, owner, item_id)
             return {"removed": removed}
 
     def list_items(self, owner, *, q=None, **filters):
         context_value(owner)
         defaults = dict(collection=None, workflow=None, intent=None, body_state=None, has_conflict=None, topic=None,
-                        include_removed=False, sort="imported_desc", cursor=None, limit=25)
+                        include_removed=False, sort="imported_desc", cursor=None, limit=25, category=None,
+                        label_origin=None)
         if filters.keys() - defaults.keys():
             raise SafeError("invalid_request")
         f = defaults | filters
@@ -260,15 +289,24 @@ class LibraryRepository(Repository):
             or f["body_state"] not in (None, "metadata_only", "text_present")
             or f["sort"] not in ("imported_desc", "published_desc")
             or type(f["limit"]) is not int or not 1 <= f["limit"] <= 50
-            or type(f["include_removed"]) is not bool or f["has_conflict"] is not None and type(f["has_conflict"]) is not bool):
+            or type(f["include_removed"]) is not bool or f["has_conflict"] is not None and type(f["has_conflict"]) is not bool
+            or f["category"] is not None and f["category"] not in CATEGORIES
+            or f["label_origin"] not in (None, "manual", "suggested")):
             raise SafeError("invalid_request")
         if f["collection"] is not None:
             identifier(f["collection"])
         match = []
         if q is not None:
             match.append(search.literal_query(q))
+        topic_key = None
         if f["topic"] is not None:
-            match.append(search.literal_query(f["topic"], topic=True))
+            # Validate exactly as before, then filter by exact effective-topic membership (case-insensitive key).
+            # An FTS phrase match would also find "Idempotency Keys" for "Idempotency".
+            phrase = search.literal_query(f["topic"], topic=True)
+            if search.has_effective_labels(self.connection):
+                topic_key = " ".join(unicodedata.normalize("NFC", f["topic"]).split()).casefold()
+            else:
+                match.append(phrase)
         key = cursor_key(owner, "search" if q is not None else "list",
                          {k: v for k, v in (f | {"q": q, "collection_key": self.collection}).items() if k != "cursor"})
         after = decode_cursor(f["cursor"], key)
@@ -295,14 +333,30 @@ class LibraryRepository(Repository):
                 if f[name] is not None:
                     sql += "AND " + expression + "=? "
                     parameters.append(f[name])
+            # Phase 3: filters use effective labels (manual wins; else the current card's suggestion).
+            effective = "x.owner_id=i.owner_id AND x.item_id=i.id"
+            origin = "" if f["label_origin"] is None else " AND x.origin=?"
+            origin_args = [] if f["label_origin"] is None else [f["label_origin"]]
             if f["intent"] == "unset":
-                sql += "AND a.intent IS NULL "
+                sql += "AND NOT EXISTS(SELECT 1 FROM item_effective_intent x WHERE " + effective + ") "
             elif f["intent"] is not None:
-                sql += "AND a.intent=? "
-                parameters.append(f["intent"])
+                sql += "AND EXISTS(SELECT 1 FROM item_effective_intent x WHERE " + effective + " AND x.intent=?" + origin + ") "
+                parameters += [f["intent"], *origin_args]
+            if f["category"] is not None:
+                sql += "AND EXISTS(SELECT 1 FROM item_effective_categories x WHERE " + effective + " AND x.category_id=?" + origin + ") "
+                parameters += [f["category"], *origin_args]
+            elif f["label_origin"] is not None and f["intent"] in (None, "unset"):
+                sql += ("AND (" + " OR ".join("EXISTS(SELECT 1 FROM " + table + " x WHERE " + effective + origin + ")"
+                        for table in ("item_effective_categories", "item_topic_memberships", "item_effective_intent")) + ") ")
+                parameters += origin_args * 3
             if f["has_conflict"] is not None:
                 sql += "AND (e.conflict_count>0)=? "
                 parameters.append(int(f["has_conflict"]))
+            if topic_key is not None:
+                sql += ("AND EXISTS(SELECT 1 FROM item_topic_memberships x JOIN topics t ON t.owner_id=x.owner_id "
+                        "AND t.id=x.topic_id WHERE x.owner_id=i.owner_id AND x.item_id=i.id AND t.state='active' "
+                        "AND t.name_key=?) ")
+                parameters.append(topic_key)
             if match:
                 sql += "AND items_fts MATCH ? "
                 parameters.append(" AND ".join(match))
@@ -428,6 +482,17 @@ class LibraryRepository(Repository):
         with self.transaction():
             result = self.preview_erasure(owner)
             del result["confirmation_phrase"]
+            # Phase 3 derived work first (it references revisions); budgets/fence survive as non-content.
+            from .learning.jobs import erase_learning_steps
+            from .organization import erase as erase_organization
+            self._erasure_owner = owner
+            try:
+                from .learning.lessons import erase as erase_lessons
+                learning_tables = erase_lessons(self, owner)          # 3B rows reference policies: first
+                learning_tables += erase_learning_steps(self, owner)
+                learning_tables += erase_organization(self, owner)
+            finally:
+                self._erasure_owner = None
             for table in tables:
                 # SQL cannot arm this capability. Limit it to this owner's history
                 # deletion and clear it even if a trigger or later erasure step fails.
@@ -443,7 +508,7 @@ class LibraryRepository(Repository):
             # FTS5 deletes only add tombstones: erased terms and positions stay in live index segments, which
             # VACUUM keeps. Merging every segment drops them before the post-commit checkpoint and VACUUM.
             self.connection.execute("INSERT INTO items_fts(items_fts) VALUES('optimize')")
-            for table in (*tables, "collection_items", "item_revisions", "items", "collections", "import_records", "import_capture_seals", "current_item_observations"):
+            for table in (*tables, *learning_tables, "collection_items", "item_revisions", "items", "collections", "import_records", "import_capture_seals", "current_item_observations"):
                 if self.connection.execute("SELECT 1 FROM " + table + " WHERE owner_id=? LIMIT 1", (owner,)).fetchone():
                     raise SafeError("erasure_incomplete")
             if self.connection.execute("PRAGMA foreign_key_check").fetchone():

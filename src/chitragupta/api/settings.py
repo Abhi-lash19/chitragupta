@@ -19,6 +19,9 @@ class Settings:
     absolute_seconds: int = 28800
     backend: str = "local"
     remote: object = field(default=None, repr=False)
+    # Phase 3: no provider unless explicitly configured. "fake" is offline, visibly labelled
+    # orchestration evidence; a real provider needs an approved policy, credentials and isolation.
+    learning_provider: str = "disabled"
 
     def __post_init__(self):
         from ..libsql_compat import Phase1BConfig
@@ -30,7 +33,8 @@ class Settings:
         context_value(self.collection)
         if (self.host != "127.0.0.1" or any(type(p) is not int or not 1024 <= p <= 65535 for p in (self.port, self.frontend_port))
             or type(self.idle_seconds) is not int or type(self.absolute_seconds) is not int
-            or not 1 <= self.idle_seconds <= self.absolute_seconds <= 86400):
+            or not 1 <= self.idle_seconds <= self.absolute_seconds <= 86400
+            or self.learning_provider not in ("disabled", "fake")):
             raise SafeError("invalid_configuration")
 
     @property

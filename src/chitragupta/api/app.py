@@ -4,6 +4,8 @@ from typing import Any
 from fastapi import FastAPI
 
 from .errors import install_handlers
+from .learning_routes import router as learning_router
+from .organization_routes import router as organization_router
 from .routes import router
 
 API_TITLE = "Chitragupta private library API"
@@ -22,6 +24,8 @@ def create_app(service: Any = None, *, settings=None) -> FastAPI:
     app.state.service = service
     install_handlers(app)
     app.include_router(router)
+    app.include_router(learning_router)
+    app.include_router(organization_router)
     from .security import SecurityMiddleware
     app.add_middleware(SecurityMiddleware, service=service)
     app.openapi = lambda: contract_schema(app)

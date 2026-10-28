@@ -84,7 +84,8 @@ class ApiSecurityTests(unittest.TestCase):
         item = results["items"][0]["id"]
         detail = self.client.get(f"/api/v1/items/{item}")
         self.assertEqual(detail.json()["text"], "zephyrquill evidence")
-        self.assertEqual(detail.json()["learning"], {"state": "not_enabled"})
+        self.assertEqual(detail.json()["learning"],
+                         {"state": "not_enabled", "reason": "policy_required", "card_id": None, "fake": False})
         annotation = self.client.put(f"/api/v1/items/{item}/annotation", headers=self.headers() | {"If-Match": "0"},
                                     json={"user_title": "renamedterm", "note": "secret_not_searchable", "workflow_state": "archived"})
         self.assertEqual(annotation.status_code, 200, annotation.text)

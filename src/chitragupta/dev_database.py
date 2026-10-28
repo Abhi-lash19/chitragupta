@@ -98,6 +98,11 @@ class TursoLibraryRepository(LibraryRepository, LibsqlRepository):
             size += cost
         groups.append(group)
         next_rowid = self.connection.execute("SELECT coalesce(max(fts_rowid),0)+1 FROM library_entries").fetchone()[0]
+        from .search import has_effective_labels
+        # Phase 3: index effective topics exactly as the local projection does (ordered by name key).
+        effective = has_effective_labels(self.connection)
+        topics_sql = ("SELECT t.display_name FROM item_topic_memberships m JOIN topics t ON t.owner_id=m.owner_id "
+                      "AND t.id=m.topic_id WHERE m.owner_id=? AND m.item_id=? AND t.state='active' ORDER BY t.name_key")
         selected = ("SELECT i.current_revision_id,o.normalized_json,a.user_title,a.topics_override_set,a.topics_json,"
                     "e.fts_rowid,EXISTS(SELECT 1 FROM revision_selections s WHERE s.owner_id=i.owner_id AND s.item_id=i.id) "
                     "FROM items i JOIN current_item_observations c ON c.owner_id=i.owner_id AND c.item_id=i.id "
@@ -106,11 +111,13 @@ class TursoLibraryRepository(LibraryRepository, LibsqlRepository):
                     "LEFT JOIN item_annotations a ON a.owner_id=i.owner_id AND a.item_id=i.id "
                     "LEFT JOIN library_entries e ON e.owner_id=i.owner_id AND e.item_id=i.id WHERE i.owner_id=? AND i.id=?")
         for group in groups:
-            rows = self._batch([(sql, (owner, item)) for item in group for sql in
-                (selected, "SELECT content_json FROM item_revisions WHERE owner_id=? AND item_id=?")])
+            queries = (selected, "SELECT content_json FROM item_revisions WHERE owner_id=? AND item_id=?") + (
+                (topics_sql,) if effective else ())
+            width = len(queries)
+            rows = self._batch([(sql, (owner, item)) for item in group for sql in queries])
             writes = []
             for index, item in enumerate(group):
-                hit, revisions = rows[2 * index:2 * index + 2]
+                hit, revisions, *named = rows[width * index:width * index + width]
                 if not hit:
                     raise SafeError("not_found")
                 revision, normalized, title, topics_set, topics, rowid, pinned = hit[0]
@@ -130,6 +137,7 @@ class TursoLibraryRepository(LibraryRepository, LibsqlRepository):
                     ("INSERT INTO items_fts(rowid,owner_id,item_id,revision_id,body,author_label,user_title,topics) VALUES (?,?,?,?,?,?,?,?)",
                      (rowid, owner, item, revision, content["original_text"],
                       content["author"].get("authorName") or content["author"].get("author"), title,
+                      " ".join(r[0] for r in named[0]) if effective else
                       " ".join(json.loads(topics)) if topics_set else ""))])
             self._batch(writes)
 

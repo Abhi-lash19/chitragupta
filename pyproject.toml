@@ -13,6 +13,8 @@ dependencies = []
 phase1b = ["libsql==0.1.11"]
 api = ["fastapi==0.141.1", "starlette==1.6.0", "pydantic==2.13.5", "uvicorn==0.53.0"]
 api-test = ["httpx==0.28.1"]
+# Phase 3 provider boundary: the same reviewed pins, no SDK (E1 decision in docs/phase3-evaluations.md).
+learning = ["pydantic==2.13.5", "httpx==0.28.1"]
 
 [project.scripts]
 chitragupta = "chitragupta.cli:main"

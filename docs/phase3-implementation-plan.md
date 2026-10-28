@@ -107,7 +107,7 @@ Every milestone includes its schema, domain behavior, APIs, typed mocks, usable 
 
 | Milestone | Stage / deliverable | Depends on | Gate / current status |
 | --- | --- | --- | --- |
-| M0 | Baseline, provider contract, isolation prototype, dependency evaluation envelope | Sections 10.1–10.3 approved; prerequisites apply | E1 contract/isolation evidence; **not started** |
+| M0 | Baseline, provider contract, isolation prototype, dependency evaluation envelope | Sections 10.1–10.3 approved; prerequisites apply | E1 contract/isolation evidence; **self-review PASS 2026-10-28** ([E1 record](phase3-evaluations.md)) |
 | M1 | Durable routine learning, cards, budgets, coverage | M0 contract; isolation required before real SDK work | P3-01–P3-04, P3-06 backend; **not started** |
 | M2 | Categories/topics, manual authority, cards/dashboard/learning UI | M1 | Full 3A self-review, P3-01–P3-06; **not started** |
 | M3 | Selected-source lessons, sections, progress and tutor history | M1–M2 | 3B lesson/resume/disclosure checks, E3 lesson flow; **not started** |

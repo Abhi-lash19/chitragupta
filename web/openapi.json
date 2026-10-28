@@ -174,6 +174,701 @@
         "title": "AnnotationUpdate",
         "type": "object"
       },
+      "Batch": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "paused",
+              "cancelled",
+              "completed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Latest run state per frozen target",
+            "title": "States",
+            "type": "object"
+          },
+          "target_count": {
+            "minimum": 0.0,
+            "title": "Target Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "target_count",
+          "states",
+          "finished",
+          "created_at"
+        ],
+        "title": "Batch",
+        "type": "object"
+      },
+      "BatchControl": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "pause",
+              "resume",
+              "cancel"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "BatchControl",
+        "type": "object"
+      },
+      "BatchList": {
+        "additionalProperties": false,
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/Batch"
+            },
+            "maxItems": 50,
+            "title": "Batches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batches"
+        ],
+        "title": "BatchList",
+        "type": "object"
+      },
+      "BatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "client_operation_id": {
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Client Operation Id",
+            "type": "string"
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          },
+          "limit": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client_operation_id",
+          "limit"
+        ],
+        "title": "BatchRequest",
+        "type": "object"
+      },
+      "Buckets": {
+        "additionalProperties": false,
+        "description": "Exactly one exclusive bucket per current library target.",
+        "properties": {
+          "active": {
+            "minimum": 0.0,
+            "title": "Active",
+            "type": "integer"
+          },
+          "cancelled": {
+            "minimum": 0.0,
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "failed": {
+            "minimum": 0.0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "full": {
+            "minimum": 0.0,
+            "title": "Full",
+            "type": "integer"
+          },
+          "limited": {
+            "minimum": 0.0,
+            "title": "Limited",
+            "type": "integer"
+          },
+          "paused": {
+            "minimum": 0.0,
+            "title": "Paused",
+            "type": "integer"
+          },
+          "retry": {
+            "minimum": 0.0,
+            "title": "Retry",
+            "type": "integer"
+          },
+          "superseded": {
+            "minimum": 0.0,
+            "title": "Superseded",
+            "type": "integer"
+          },
+          "uncertain": {
+            "minimum": 0.0,
+            "title": "Uncertain",
+            "type": "integer"
+          },
+          "waiting": {
+            "minimum": 0.0,
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "active",
+          "retry",
+          "paused",
+          "uncertain",
+          "failed",
+          "full",
+          "limited",
+          "cancelled",
+          "superseded"
+        ],
+        "title": "Buckets",
+        "type": "object"
+      },
+      "Card": {
+        "additionalProperties": false,
+        "properties": {
+          "abstained": {
+            "title": "Abstained",
+            "type": "boolean"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/CardBlock"
+            },
+            "maxItems": 4,
+            "title": "Blocks",
+            "type": "array"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/CardClaim"
+            },
+            "maxItems": 4,
+            "title": "Claims",
+            "type": "array"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fake": {
+            "description": "Offline fake-provider output; never a real analysis",
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "enum": [
+                "metadata_only",
+                "truncated_source",
+                "ambiguous_source",
+                "non_english",
+                "insufficient_context"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "full",
+              "limited"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "revision_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "run_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "current",
+              "stale",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "revision_id",
+          "run_id",
+          "title",
+          "blocks",
+          "limitations",
+          "abstained",
+          "outcome",
+          "fake",
+          "state",
+          "created_at",
+          "claims"
+        ],
+        "title": "Card",
+        "type": "object"
+      },
+      "CardBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_ids": {
+            "items": {
+              "enum": [
+                "c1",
+                "c2",
+                "c3",
+                "c4"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Claim Ids",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "summary",
+              "explanation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "claim_ids"
+        ],
+        "title": "CardBlock",
+        "type": "object"
+      },
+      "CardClaim": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationSpan"
+            },
+            "maxItems": 3,
+            "title": "Citations",
+            "type": "array"
+          },
+          "id": {
+            "enum": [
+              "c1",
+              "c2",
+              "c3",
+              "c4"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "Never a verification: source claims stay distinct from verified evidence",
+            "enum": [
+              "source_report",
+              "inference",
+              "recommendation",
+              "unknown"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 300,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "text",
+          "citations"
+        ],
+        "title": "CardClaim",
+        "type": "object"
+      },
+      "CardList": {
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "maxItems": 20,
+            "title": "Cards",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "title": "CardList",
+        "type": "object"
+      },
+      "Category": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "technology",
+              "science",
+              "business_economics",
+              "politics_policy",
+              "career_learning",
+              "other"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "item_count": {
+            "description": "Current, non-removed items carrying this effective category",
+            "minimum": 0.0,
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "item_count"
+        ],
+        "title": "Category",
+        "type": "object"
+      },
+      "CategoryCount": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "technology",
+              "science",
+              "business_economics",
+              "politics_policy",
+              "career_learning",
+              "other"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "item_count": {
+            "minimum": 0.0,
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "item_count"
+        ],
+        "title": "CategoryCount",
+        "type": "object"
+      },
+      "CategoryList": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "title": "Categories",
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories"
+        ],
+        "title": "CategoryList",
+        "type": "object"
+      },
+      "CategoryOverride": {
+        "additionalProperties": false,
+        "description": "The user's manual category choice; `override_set` with no categories is a deliberate empty choice.",
+        "properties": {
+          "categories": {
+            "items": {
+              "enum": [
+                "technology",
+                "science",
+                "business_economics",
+                "politics_policy",
+                "career_learning",
+                "other"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Categories",
+            "type": "array"
+          },
+          "override_set": {
+            "title": "Override Set",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "override_set",
+          "categories"
+        ],
+        "title": "CategoryOverride",
+        "type": "object"
+      },
+      "CategoryShelf": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "kind": {
+            "const": "categories",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "categories"
+        ],
+        "title": "CategoryShelf",
+        "type": "object"
+      },
+      "CategoryState": {
+        "additionalProperties": false,
+        "properties": {
+          "category_override": {
+            "$ref": "#/components/schemas/CategoryOverride"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
+          },
+          "version": {
+            "description": "The item's annotation version after the change",
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category_override",
+          "version",
+          "labels"
+        ],
+        "title": "CategoryState",
+        "type": "object"
+      },
+      "CategoryUpdate": {
+        "additionalProperties": false,
+        "description": "`override_set: true` with an empty list deliberately clears categories; `false` returns to suggestions.",
+        "properties": {
+          "categories": {
+            "items": {
+              "enum": [
+                "technology",
+                "science",
+                "business_economics",
+                "politics_policy",
+                "career_learning",
+                "other"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Categories",
+            "type": "array"
+          },
+          "override_set": {
+            "title": "Override Set",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "override_set"
+        ],
+        "title": "CategoryUpdate",
+        "type": "object"
+      },
+      "CitationSpan": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "quote_digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Quote Digest",
+            "type": "string"
+          },
+          "revision_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "start": {
+            "description": "Code-point offset into the cited revision's text",
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision_id",
+          "start",
+          "end",
+          "quote_digest"
+        ],
+        "title": "CitationSpan",
+        "type": "object"
+      },
+      "Coverage": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "$ref": "#/components/schemas/Buckets"
+          },
+          "paused_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "policy_required",
+                  "policy_inactive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Reason"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Policy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spend": {
+            "$ref": "#/components/schemas/Spend"
+          },
+          "targets": {
+            "minimum": 0.0,
+            "title": "Targets",
+            "type": "integer"
+          },
+          "unscheduled": {
+            "minimum": 0.0,
+            "title": "Unscheduled",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "targets",
+          "buckets",
+          "unscheduled",
+          "policy",
+          "paused_reason",
+          "spend"
+        ],
+        "title": "Coverage",
+        "type": "object"
+      },
       "CurrentRevisionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -193,6 +888,95 @@
           "expected_current_revision_id"
         ],
         "title": "CurrentRevisionRequest",
+        "type": "object"
+      },
+      "Dashboard": {
+        "additionalProperties": false,
+        "description": "Only shelves with real data; an empty library has no shelves.",
+        "properties": {
+          "items": {
+            "description": "Summaries of the items named by item shelves",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "maxItems": 16,
+            "title": "Items",
+            "type": "array"
+          },
+          "shelves": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "categories": "#/components/schemas/CategoryShelf",
+                  "recent": "#/components/schemas/ItemShelf",
+                  "resume": "#/components/schemas/ItemShelf",
+                  "topics": "#/components/schemas/TopicShelf"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ItemShelf"
+                },
+                {
+                  "$ref": "#/components/schemas/CategoryShelf"
+                },
+                {
+                  "$ref": "#/components/schemas/TopicShelf"
+                }
+              ]
+            },
+            "title": "Shelves",
+            "type": "array"
+          }
+        },
+        "required": [
+          "shelves",
+          "items"
+        ],
+        "title": "Dashboard",
+        "type": "object"
+      },
+      "DaySpend": {
+        "additionalProperties": false,
+        "properties": {
+          "cap_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Cap Micros",
+            "type": "integer"
+          },
+          "cap_requests": {
+            "minimum": 0.0,
+            "title": "Cap Requests",
+            "type": "integer"
+          },
+          "reserved_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Reserved Micros",
+            "type": "integer"
+          },
+          "spent_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Spent Micros",
+            "type": "integer"
+          },
+          "used_requests": {
+            "minimum": 0.0,
+            "title": "Used Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cap_micros",
+          "reserved_micros",
+          "spent_micros",
+          "cap_requests",
+          "used_requests"
+        ],
+        "title": "DaySpend",
         "type": "object"
       },
       "EffectCounts": {
@@ -238,6 +1022,96 @@
           "quarantined"
         ],
         "title": "EffectCounts",
+        "type": "object"
+      },
+      "EffectiveCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "technology",
+              "science",
+              "business_economics",
+              "politics_policy",
+              "career_learning",
+              "other"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "manual",
+              "suggested"
+            ],
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "origin"
+        ],
+        "title": "EffectiveCategory",
+        "type": "object"
+      },
+      "EffectiveIntent": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "enum": [
+              "manual",
+              "suggested"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "value": {
+            "enum": [
+              "learn",
+              "research",
+              "try",
+              "opportunity",
+              "reference"
+            ],
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "origin"
+        ],
+        "title": "EffectiveIntent",
+        "type": "object"
+      },
+      "EffectiveTopic": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "manual",
+              "suggested"
+            ],
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "origin"
+        ],
+        "title": "EffectiveTopic",
         "type": "object"
       },
       "ErasurePreview": {
@@ -382,7 +1256,17 @@
               "invalid_record_container",
               "invalid_envelope_type",
               "invalid_export_timestamp",
-              "confirmation_mismatch"
+              "confirmation_mismatch",
+              "policy_required",
+              "provider_not_verified",
+              "budget_exhausted",
+              "context_too_large",
+              "idempotency_conflict",
+              "invalid_state",
+              "operation_uncertain",
+              "stale_input",
+              "permission_required",
+              "topic_exists"
             ],
             "title": "Code",
             "type": "string"
@@ -607,6 +1491,9 @@
             "title": "Canonical Url",
             "type": "string"
           },
+          "category_override": {
+            "$ref": "#/components/schemas/CategoryOverride"
+          },
           "conflict_count": {
             "minimum": 0.0,
             "title": "Conflict Count",
@@ -645,6 +1532,9 @@
             "description": "UTC ISO 8601 timestamp",
             "title": "Imported At",
             "type": "string"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
           },
           "language": {
             "anyOf": [
@@ -732,7 +1622,9 @@
           "current_revision_id",
           "conflict_count",
           "removed",
-          "learning"
+          "learning",
+          "labels",
+          "category_override"
         ],
         "title": "ItemDetail",
         "type": "object"
@@ -771,6 +1663,34 @@
           "next_cursor"
         ],
         "title": "ItemPage",
+        "type": "object"
+      },
+      "ItemShelf": {
+        "additionalProperties": false,
+        "properties": {
+          "item_ids": {
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Item Ids",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "recent",
+              "resume"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "item_ids"
+        ],
+        "title": "ItemShelf",
         "type": "object"
       },
       "ItemSummary": {
@@ -843,6 +1763,9 @@
               }
             ],
             "title": "Intent"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/Labels"
           },
           "link_count": {
             "minimum": 0.0,
@@ -930,23 +1853,109 @@
           "removed",
           "link_count",
           "media_count",
-          "media"
+          "media",
+          "labels"
         ],
         "title": "ItemSummary",
         "type": "object"
       },
+      "Labels": {
+        "additionalProperties": false,
+        "description": "Effective labels (Phase 3 M2): the user's manual choice wins, an explicit empty choice included;\notherwise the suggestion of the current card made from the current revision. `origin` says which.",
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/EffectiveCategory"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EffectiveIntent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/EffectiveTopic"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "intent",
+          "topics",
+          "categories"
+        ],
+        "title": "Labels",
+        "type": "object"
+      },
       "Learning": {
         "additionalProperties": false,
+        "description": "Routine-card summary for the item's current revision (Phase 3 M1).\n\nThe API always serializes every field; defaults only keep the Phase 2 placeholder shape valid.",
         "properties": {
+          "card_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current card for the current revision, if any",
+            "title": "Card Id"
+          },
+          "fake": {
+            "default": false,
+            "description": "True when that card came from the offline fake provider",
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
           "state": {
-            "const": "not_enabled",
-            "default": "not_enabled",
+            "enum": [
+              "not_enabled",
+              "none",
+              "queued",
+              "active",
+              "retry",
+              "paused",
+              "uncertain",
+              "failed",
+              "completed",
+              "completed_limited",
+              "cancelled",
+              "superseded"
+            ],
             "title": "State",
             "type": "string"
           }
         },
         "required": [
-          "state"
+          "state",
+          "reason",
+          "card_id",
+          "fake"
         ],
         "title": "Learning",
         "type": "object"
@@ -1230,6 +2239,291 @@
         "title": "OutcomeCounts",
         "type": "object"
       },
+      "Policy": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_cap_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Batch Cap Micros",
+            "type": "integer"
+          },
+          "config_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Config Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "day_cap_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Day Cap Micros",
+            "type": "integer"
+          },
+          "day_request_cap": {
+            "minimum": 1.0,
+            "title": "Day Request Cap",
+            "type": "integer"
+          },
+          "disclose_source": {
+            "title": "Disclose Source",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "margin_percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Margin Percent",
+            "type": "integer"
+          },
+          "max_input_tokens": {
+            "minimum": 1.0,
+            "title": "Max Input Tokens",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "minimum": 1.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "persist_cards": {
+            "title": "Persist Cards",
+            "type": "boolean"
+          },
+          "persist_categories": {
+            "title": "Persist Categories",
+            "type": "boolean"
+          },
+          "price_in_mtok_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Price In Mtok Micros",
+            "type": "integer"
+          },
+          "price_out_mtok_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Price Out Mtok Micros",
+            "type": "integer"
+          },
+          "provider": {
+            "enum": [
+              "fake",
+              "openrouter",
+              "groq",
+              "sarvam"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "session_cap_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Session Cap Micros",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "superseded",
+              "revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "state",
+          "provider",
+          "fake",
+          "config_hash",
+          "disclose_source",
+          "persist_cards",
+          "persist_categories",
+          "currency",
+          "price_in_mtok_micros",
+          "price_out_mtok_micros",
+          "margin_percent",
+          "max_input_tokens",
+          "max_output_tokens",
+          "day_cap_micros",
+          "batch_cap_micros",
+          "session_cap_micros",
+          "day_request_cap",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "Policy",
+        "type": "object"
+      },
+      "PolicyState": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_providers": {
+            "description": "Providers this server can verify",
+            "items": {
+              "const": "fake",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Allowed Providers",
+            "type": "array"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Policy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest policy version (it may be superseded or revoked)"
+          }
+        },
+        "required": [
+          "policy",
+          "allowed_providers"
+        ],
+        "title": "PolicyState",
+        "type": "object"
+      },
+      "PolicyUpdate": {
+        "additionalProperties": false,
+        "description": "A complete new policy version; bounds mirror the backend validation.",
+        "properties": {
+          "batch_cap_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Batch Cap Micros",
+            "type": "integer"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "day_cap_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Day Cap Micros",
+            "type": "integer"
+          },
+          "day_request_cap": {
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Day Request Cap",
+            "type": "integer"
+          },
+          "disclose_source": {
+            "title": "Disclose Source",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Expires At",
+            "type": "string"
+          },
+          "margin_percent": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Margin Percent",
+            "type": "integer"
+          },
+          "max_input_tokens": {
+            "maximum": 32000.0,
+            "minimum": 1.0,
+            "title": "Max Input Tokens",
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "maximum": 8000.0,
+            "minimum": 1.0,
+            "title": "Max Output Tokens",
+            "type": "integer"
+          },
+          "persist_cards": {
+            "title": "Persist Cards",
+            "type": "boolean"
+          },
+          "persist_categories": {
+            "title": "Persist Categories",
+            "type": "boolean"
+          },
+          "price_in_mtok_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Price In Mtok Micros",
+            "type": "integer"
+          },
+          "price_out_mtok_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Price Out Mtok Micros",
+            "type": "integer"
+          },
+          "provider": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          },
+          "session_cap_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Session Cap Micros",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "currency",
+          "price_in_mtok_micros",
+          "price_out_mtok_micros",
+          "margin_percent",
+          "max_input_tokens",
+          "max_output_tokens",
+          "day_cap_micros",
+          "batch_cap_micros",
+          "session_cap_micros",
+          "day_request_cap",
+          "expires_at",
+          "disclose_source",
+          "persist_cards",
+          "persist_categories"
+        ],
+        "title": "PolicyUpdate",
+        "type": "object"
+      },
       "Provenance": {
         "additionalProperties": false,
         "properties": {
@@ -1330,6 +2624,42 @@
         "title": "QualityCounts",
         "type": "object"
       },
+      "ReconcileRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "title": "ReconcileRequest",
+        "type": "object"
+      },
+      "ReconcileResult": {
+        "additionalProperties": false,
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "enqueued": {
+            "minimum": 0.0,
+            "title": "Enqueued",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enqueued",
+          "complete"
+        ],
+        "title": "ReconcileResult",
+        "type": "object"
+      },
       "RecordOutcome": {
         "additionalProperties": false,
         "properties": {
@@ -1396,6 +2726,75 @@
           "item_id"
         ],
         "title": "RecordOutcome",
+        "type": "object"
+      },
+      "RegenerateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "client_operation_id": {
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Client Operation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_operation_id"
+        ],
+        "title": "RegenerateRequest",
+        "type": "object"
+      },
+      "RelatedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemSummary"
+          },
+          "reasons": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "same_author": "#/components/schemas/SameAuthorReason",
+                  "shared_topic": "#/components/schemas/SharedTopicReason"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SharedTopicReason"
+                },
+                {
+                  "$ref": "#/components/schemas/SameAuthorReason"
+                }
+              ]
+            },
+            "minItems": 1,
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "reasons"
+        ],
+        "title": "RelatedItem",
+        "type": "object"
+      },
+      "RelatedList": {
+        "additionalProperties": false,
+        "properties": {
+          "related": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedItem"
+            },
+            "maxItems": 10,
+            "title": "Related",
+            "type": "array"
+          }
+        },
+        "required": [
+          "related"
+        ],
+        "title": "RelatedList",
         "type": "object"
       },
       "Relationships": {
@@ -1606,6 +3005,123 @@
         "title": "RevisionSummary",
         "type": "object"
       },
+      "Run": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "generation": {
+            "minimum": 0.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "revision_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "approval_paused",
+              "budget_paused",
+              "leased",
+              "retry_wait",
+              "uncertain",
+              "failed",
+              "completed",
+              "completed_limited",
+              "cancelled",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "revision_id",
+          "generation",
+          "state",
+          "reason",
+          "attempts",
+          "batch_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Run",
+        "type": "object"
+      },
+      "SameAuthorReason": {
+        "additionalProperties": false,
+        "properties": {
+          "author_handle": {
+            "title": "Author Handle",
+            "type": "string"
+          },
+          "kind": {
+            "const": "same_author",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "author_handle"
+        ],
+        "title": "SameAuthorReason",
+        "type": "object"
+      },
       "SessionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1650,6 +3166,345 @@
         ],
         "title": "SessionState",
         "type": "object"
+      },
+      "SharedTopicReason": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "shared_topic",
+            "title": "Kind",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "topic"
+        ],
+        "title": "SharedTopicReason",
+        "type": "object"
+      },
+      "Spend": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaySpend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holds_micros": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Holds Micros",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "currency",
+          "day",
+          "holds_micros"
+        ],
+        "title": "Spend",
+        "type": "object"
+      },
+      "Topic": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "description": "Send as If-Match to rename, merge or delete",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "title": "Topic",
+        "type": "object"
+      },
+      "TopicCount": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_count": {
+            "minimum": 0.0,
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "item_count"
+        ],
+        "title": "TopicCount",
+        "type": "object"
+      },
+      "TopicCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "TopicCreate",
+        "type": "object"
+      },
+      "TopicDeleteResult": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_items": {
+            "description": "Items whose membership was (or, in a preview, would be) removed",
+            "minimum": 0.0,
+            "title": "Affected Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "affected_items"
+        ],
+        "title": "TopicDeleteResult",
+        "type": "object"
+      },
+      "TopicEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "manual_count": {
+            "minimum": 0.0,
+            "title": "Manual Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "suggested_count": {
+            "minimum": 0.0,
+            "title": "Suggested Count",
+            "type": "integer"
+          },
+          "version": {
+            "description": "Send as If-Match to rename, merge or delete",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "manual_count",
+          "suggested_count"
+        ],
+        "title": "TopicEntry",
+        "type": "object"
+      },
+      "TopicItemPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "topic": {
+            "$ref": "#/components/schemas/Topic"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "topic",
+          "items",
+          "total",
+          "next_cursor"
+        ],
+        "title": "TopicItemPage",
+        "type": "object"
+      },
+      "TopicMerge": {
+        "additionalProperties": false,
+        "properties": {
+          "preview": {
+            "default": false,
+            "title": "Preview",
+            "type": "boolean"
+          },
+          "target_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id"
+        ],
+        "title": "TopicMerge",
+        "type": "object"
+      },
+      "TopicMergeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_items": {
+            "minimum": 0.0,
+            "title": "Affected Items",
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Topic"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a preview"
+          }
+        },
+        "required": [
+          "affected_items",
+          "target"
+        ],
+        "title": "TopicMergeResult",
+        "type": "object"
+      },
+      "TopicPage": {
+        "additionalProperties": false,
+        "properties": {
+          "next_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pass as `after` for the next page",
+            "title": "Next After"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TopicEntry"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics",
+          "next_after"
+        ],
+        "title": "TopicPage",
+        "type": "object"
+      },
+      "TopicRename": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "TopicRename",
+        "type": "object"
+      },
+      "TopicShelf": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "topics",
+            "title": "Kind",
+            "type": "string"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TopicCount"
+            },
+            "maxItems": 12,
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "topics"
+        ],
+        "title": "TopicShelf",
+        "type": "object"
       }
     }
   },
@@ -1659,6 +3514,74 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "getDashboard",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Dashboard"
+      }
+    },
     "/api/v1/erasure": {
       "get": {
         "operationId": "previewErasure",
@@ -2463,6 +4386,50 @@
           },
           {
             "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "technology",
+                    "science",
+                    "business_economics",
+                    "politics_policy",
+                    "career_learning",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "label_origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "manual",
+                    "suggested"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Label Origin"
+            }
+          },
+          {
+            "in": "query",
             "name": "include_removed",
             "required": false,
             "schema": {
@@ -2792,6 +4759,317 @@
         "summary": "Update Annotation"
       }
     },
+    "/api/v1/items/{item_id}/cards": {
+      "get": {
+        "operationId": "listCards",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Cards"
+      }
+    },
+    "/api/v1/items/{item_id}/cards/{card_id}": {
+      "get": {
+        "operationId": "getCard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Card"
+      }
+    },
+    "/api/v1/items/{item_id}/categories": {
+      "put": {
+        "operationId": "setItemCategories",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Set Item Categories"
+      }
+    },
     "/api/v1/items/{item_id}/current-revision": {
       "post": {
         "operationId": "selectCurrentRevision",
@@ -2913,6 +5191,127 @@
         "summary": "Select Current Revision"
       }
     },
+    "/api/v1/items/{item_id}/learning": {
+      "post": {
+        "operationId": "regenerateCard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Regenerate Card"
+      }
+    },
     "/api/v1/items/{item_id}/provenance": {
       "get": {
         "operationId": "getProvenance",
@@ -2991,6 +5390,86 @@
           }
         },
         "summary": "Get Provenance"
+      }
+    },
+    "/api/v1/items/{item_id}/related": {
+      "get": {
+        "operationId": "listRelatedItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelatedList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Related Items"
       }
     },
     "/api/v1/items/{item_id}/removal": {
@@ -3363,6 +5842,1547 @@
         "summary": "Get Revision"
       }
     },
+    "/api/v1/learning": {
+      "get": {
+        "operationId": "getLearningCoverage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Coverage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Learning Coverage"
+      }
+    },
+    "/api/v1/learning/batches": {
+      "get": {
+        "operationId": "listLearningBatches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Learning Batches"
+      },
+      "post": {
+        "operationId": "createLearningBatch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Create Learning Batch"
+      }
+    },
+    "/api/v1/learning/batches/{batch_id}": {
+      "get": {
+        "operationId": "getLearningBatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Learning Batch"
+      }
+    },
+    "/api/v1/learning/batches/{batch_id}/control": {
+      "post": {
+        "operationId": "controlLearningBatch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Batch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Control Learning Batch"
+      }
+    },
+    "/api/v1/learning/policy": {
+      "delete": {
+        "operationId": "revokeLearningPolicy",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Revoke Learning Policy"
+      },
+      "get": {
+        "operationId": "getLearningPolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Learning Policy"
+      },
+      "put": {
+        "operationId": "setLearningPolicy",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Set Learning Policy"
+      }
+    },
+    "/api/v1/learning/reconcile": {
+      "post": {
+        "operationId": "reconcileLearning",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Reconcile Learning"
+      }
+    },
+    "/api/v1/organization/categories": {
+      "get": {
+        "operationId": "listCategories",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Categories"
+      }
+    },
+    "/api/v1/organization/topics": {
+      "get": {
+        "operationId": "listTopics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "After"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Topics"
+      },
+      "post": {
+        "operationId": "createTopic",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Create Topic"
+      }
+    },
+    "/api/v1/organization/topics/{topic_id}": {
+      "delete": {
+        "operationId": "deleteTopic",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Topic Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Preview",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicDeleteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Delete Topic"
+      },
+      "put": {
+        "operationId": "renameTopic",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Topic Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicRename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Rename Topic"
+      }
+    },
+    "/api/v1/organization/topics/{topic_id}/merge": {
+      "post": {
+        "operationId": "mergeTopic",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Topic Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicMerge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicMergeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Merge Topic"
+      }
+    },
     "/api/v1/search": {
       "get": {
         "operationId": "searchItems",
@@ -3484,6 +7504,50 @@
                 }
               ],
               "title": "Topic"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "technology",
+                    "science",
+                    "business_economics",
+                    "politics_policy",
+                    "career_learning",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "label_origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "manual",
+                    "suggested"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Label Origin"
             }
           },
           {
@@ -3751,6 +7815,116 @@
           }
         },
         "summary": "Create Session"
+      }
+    },
+    "/api/v1/topics/{topic_id}/items": {
+      "get": {
+        "operationId": "listTopicItems",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "topic_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Topic Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicItemPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Topic Items"
       }
     }
   }

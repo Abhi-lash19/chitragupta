@@ -12,6 +12,12 @@ STATUS = {
     "invalid_envelope": 422, "count_mismatch": 422, "input_too_large": 422, "too_many_records": 422,
     "invalid_record_container": 422, "invalid_envelope_type": 422, "invalid_export_timestamp": 422,
     "rate_limited": 429, "internal_error": 500, "migration_required": 503, "database_unavailable": 503,
+    # Phase 3 learning: fixed codes only, never echoing request input.
+    "policy_required": 409, "provider_not_verified": 409, "budget_exhausted": 409, "idempotency_conflict": 409,
+    "invalid_state": 409, "operation_uncertain": 409, "stale_input": 409, "context_too_large": 422,
+    "permission_required": 403,
+    # Phase 3 organization.
+    "topic_exists": 409,
 }
 
 

@@ -205,9 +205,16 @@ class SecurityMiddleware:
                     sessions.rate(session, "import")
             allowed = set()
             if method == "GET" and path in ("/api/v1/items", "/api/v1/search"):
-                allowed = {"collection", "workflow", "intent", "body_state", "has_conflict", "topic", "include_removed", "sort", "cursor", "limit"}
+                allowed = {"collection", "workflow", "intent", "body_state", "has_conflict", "topic", "category",
+                           "label_origin", "include_removed", "sort", "cursor", "limit"}
                 if path.endswith("search"):
                     allowed.add("q")
+            elif method == "GET" and path == "/api/v1/organization/topics":
+                allowed = {"after", "limit"}
+            elif method == "GET" and path.startswith("/api/v1/topics/") and path.endswith("/items"):
+                allowed = {"cursor", "limit"}
+            elif method == "DELETE" and path.startswith("/api/v1/organization/topics/"):
+                allowed = {"preview"}
             elif path == "/api/v1/imports" and method == "POST":
                 allowed = {"expected_digest", "allow_partial"}
             elif method == "GET" and (path == "/api/v1/imports" or path.startswith("/api/v1/imports/")):
@@ -217,7 +224,12 @@ class SecurityMiddleware:
                 raise ApiError("invalid_request")
             upload = method == "POST" and path in ("/api/v1/imports", "/api/v1/imports/preview")
             json_body = (upload or bootstrap or method == "PUT"
-                         or method == "POST" and (path == "/api/v1/erasure" or path.endswith("/current-revision")))
+                         or method == "POST" and (path == "/api/v1/erasure" or path.endswith("/current-revision")
+                                                  or path in ("/api/v1/learning/reconcile", "/api/v1/learning/batches")
+                                                  or path.startswith("/api/v1/learning/batches/") and path.endswith("/control")
+                                                  or path.startswith("/api/v1/items/") and path.endswith("/learning")
+                                                  or path == "/api/v1/organization/topics"
+                                                  or path.startswith("/api/v1/organization/topics/") and path.endswith("/merge")))
             if json_body and (one(headers, "content-type") or "").split(";", 1)[0].strip().lower() != "application/json":
                 raise ApiError("unsupported_media_type")
             if one(headers, "content-encoding") not in (None, "identity"):
