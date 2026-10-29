@@ -126,6 +126,23 @@ export const CELLS: Cell[] = [
   },
   { name: "memory-ready", path: "/memory", state: "ready" },
   { name: "memory-off", path: "/memory?scenario=memory-off", state: "empty" },
+  // Phase 3 M5-M7: research, plans, brainstorms and connections (asserted at every viewport, no V12 baselines).
+  { name: "research-ready", path: "/research", state: "ready" },
+  { name: "research-empty", path: "/research?scenario=empty", state: "empty" },
+  { name: "research-session", path: `/research/${hexId("research", "seed-1")}`, state: "ready" },
+  { name: "research-not-found", path: `/research/${"0".repeat(32)}`, state: "not-found" },
+  { name: "plans-ready", path: "/plans", state: "ready" },
+  { name: "plans-unavailable", path: "/plans?scenario=unavailable", state: "error" },
+  { name: "plan-ready", path: `/plans/${hexId("plan", "seed-1")}`, state: "ready" },
+  {
+    name: "plan-edit-dialog", path: `/plans/${hexId("plan", "seed-1")}`, state: "ready", dialog: true, prepare: async (page) => {
+      await ready(page, "ready");
+      await page.getByRole("button", { name: "Edit plan…" }).click();
+      await expect(page.getByRole("dialog", { name: "Edit plan" })).toBeVisible();
+    },
+  },
+  { name: "brainstorm-ready", path: `/brainstorms/${hexId("brainstorm", "seed-1")}`, state: "ready" },
+  { name: "connections-ready", path: "/connections", state: "ready" },
   { name: "data-ready", path: "/data-controls", state: "ready" },
   {
     name: "data-confirm", path: "/data-controls", state: "confirming", dialog: true, prepare: async (page) => {

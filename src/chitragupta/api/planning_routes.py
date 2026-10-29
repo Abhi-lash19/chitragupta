@@ -34,6 +34,11 @@ def create_brainstorm(request: Request, body: ps.BrainstormCreate, _csrf: CSRF) 
     return service(request).call("create_brainstorm", body=body)
 
 
+@router.get("/brainstorms", response_model=ps.BrainstormList, responses=READ_ERRORS, operation_id="listBrainstorms")
+def list_brainstorms(request: Request) -> ps.BrainstormList:
+    return service(request).call("list_brainstorms")
+
+
 @router.get("/brainstorms/{brainstorm_id}", response_model=ps.Brainstorm, responses=READ_ERRORS,
             operation_id="getBrainstorm")
 def get_brainstorm(request: Request, brainstorm_id: ID) -> ps.Brainstorm:

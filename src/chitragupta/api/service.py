@@ -27,9 +27,13 @@ RESEARCH_READS = {"list_research", "get_research", "list_research_fetches", "get
 RESEARCH_WRITES = {"create_research", "update_research_question", "close_research", "add_research_resource",
                    "set_research_permissions", "fetch_research_resources", "delete_research_evidence",
                    "assess_research_claim", "save_research_report", "review_research_report", "delete_research"}
-PLANNING_READS = {"list_connections", "get_brainstorm", "list_plans", "get_plan", "get_plan_version"}
+PLANNING_READS = {"list_connections", "list_brainstorms", "get_brainstorm", "list_plans", "get_plan",
+                  "get_plan_version"}
 PLANNING_WRITES = {"dismiss_connection", "create_brainstorm", "add_brainstorm_version", "delete_brainstorm",
                    "create_plan", "update_plan", "set_plan_step", "control_plan", "delete_plan"}
+# Model-assisted drafts: queueing records work only; adoption is an explicit, versioned user action.
+DRAFT_READS = {"list_drafts"}
+DRAFT_WRITES = {"queue_draft", "adopt_draft", "dismiss_draft", "cancel_draft"}
 MEMORY_READS = {"get_memory_settings", "list_memory"}
 MEMORY_WRITES = {"set_memory_settings", "update_memory", "delete_memory", "clear_memory"}
 ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "approval_paused": "paused",
@@ -242,6 +246,8 @@ def planning_read(repository, owner, operation, **arguments):
     if operation == "list_connections":
         return {"connections": connections.connections(repository, owner)}
     with repository.snapshot():
+        if operation == "list_brainstorms":
+            return {"brainstorms": plans.list_brainstorms(repository, owner)}
         if operation == "get_brainstorm":
             return plans.get_brainstorm(repository, owner, arguments["brainstorm_id"])
         if operation == "list_plans":
@@ -279,6 +285,27 @@ def planning_write(repository, owner, operation, **arguments):
                              expected_version=arguments["expected_version"])
     plans.delete_plan(repository, owner, arguments["plan_id"])
     return None
+
+
+def draft_call(repository, owner, operation, **arguments):
+    from ..learning import assist
+    if operation == "list_drafts":
+        with repository.snapshot():
+            return {"drafts": assist.drafts(repository, owner, arguments["kind"], arguments["parent_id"])}
+    if operation == "queue_draft":
+        return assist.queue(repository, owner, arguments["kind"], arguments["parent_id"],
+                            client_operation_id=arguments["client_operation_id"])
+    if operation == "cancel_draft":
+        return assist.cancel(repository, owner, arguments["run_id"])
+    if operation == "dismiss_draft":
+        assist.dismiss(repository, owner, arguments["run_id"])
+        return None
+    rows = repository._batch([("SELECT kind, parent_id FROM assist_proposals WHERE owner_id=? AND run_id=?",
+                               (owner, arguments["run_id"]))])[0]
+    if not rows:
+        raise SafeError("not_found")
+    assist.adopt(repository, owner, arguments["run_id"], expected_version=arguments["expected_version"])
+    return {"kind": rows[0]["kind"], "parent_id": rows[0]["parent_id"]}
 
 
 def research_read(repository, owner, operation, **arguments):
@@ -456,9 +483,11 @@ class LocalService:
                 raise ApiError("unauthenticated")
             if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS \
                     or operation in LESSON_READS or operation in MEMORY_READS or operation in RESEARCH_READS \
-                    or operation in PLANNING_READS:
+                    or operation in PLANNING_READS or operation in DRAFT_READS:
                 with open_library(self.settings, readonly=True) as repository:
                     repository.verify()
+                    if operation in DRAFT_READS:
+                        return draft_call(repository, owner, operation, **arguments)
                     if operation in PLANNING_READS:
                         return planning_read(repository, owner, operation, **arguments)
                     if operation in RESEARCH_READS:
@@ -502,6 +531,8 @@ class LocalService:
                         return research_write(self, repository, owner, operation, **arguments)
                     if operation in PLANNING_WRITES:
                         return planning_write(repository, owner, operation, **arguments)
+                    if operation in DRAFT_WRITES:
+                        return draft_call(repository, owner, operation, **arguments)
                     if operation in ("commit_import", "set_removed"):
                         arguments["collection"] = self.settings.collection
                     if operation not in {"commit_import", "set_removed", "update_annotation", "select_current_revision", "erase_library"}:

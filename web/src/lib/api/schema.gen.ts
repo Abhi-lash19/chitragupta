@@ -11,7 +11,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List Brainstorms */
+        get: operations["listBrainstorms"];
         put?: never;
         /** Create Brainstorm */
         post: operations["createBrainstorm"];
@@ -101,6 +102,75 @@ export interface paths {
         get: operations["getDashboard"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Drafts */
+        get: operations["listDrafts"];
+        put?: never;
+        /** Queue Draft */
+        post: operations["queueDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{run_id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopt Draft */
+        post: operations["adoptDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Draft */
+        post: operations["cancelDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drafts/{run_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss Draft */
+        post: operations["dismissDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1139,6 +1209,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Adopted */
+        Adopted: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "research_draft" | "brainstorm" | "plan";
+            /** Parent Id */
+            parent_id: string;
+        };
         /** Annotation */
         Annotation: {
             /** Intent */
@@ -1413,6 +1493,43 @@ export interface components {
             item_ids: string[];
             /** Question */
             question: string;
+        };
+        /** BrainstormDraftBody */
+        BrainstormDraftBody: {
+            /** Alternatives */
+            alternatives: string[];
+            /** Assumptions */
+            assumptions: string[];
+            /** Missing Evidence */
+            missing_evidence: string[];
+            /** Risks */
+            risks: string[];
+            /** Uses */
+            uses: string[];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** BrainstormList */
+        BrainstormList: {
+            /** Brainstorms */
+            brainstorms: components["schemas"]["BrainstormSummary"][];
+        };
+        /** BrainstormSummary */
+        BrainstormSummary: {
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Question */
+            question: string;
+            /** Versions */
+            versions: number;
         };
         /** BrainstormVersion */
         BrainstormVersion: {
@@ -1750,6 +1867,115 @@ export interface components {
             /** Item B */
             item_b: string;
         };
+        /** Draft */
+        Draft: {
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "research_draft" | "brainstorm" | "plan";
+            /** Parent Id */
+            parent_id: string;
+            proposal: components["schemas"]["Proposal"] | null;
+            /** Reason */
+            reason: string | null;
+            /** Run Id */
+            run_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "approval_paused" | "budget_paused" | "leased" | "retry_wait" | "uncertain" | "failed" | "completed" | "cancelled" | "superseded";
+            /**
+             * Updated At
+             * @description UTC ISO 8601 timestamp
+             */
+            updated_at: string;
+        };
+        /** DraftCitation */
+        DraftCitation: {
+            /** End */
+            end: number;
+            /** Evidence Id */
+            evidence_id: string;
+            /** Quote */
+            quote: string;
+            /** Start */
+            start: number;
+        };
+        /** DraftClaim */
+        DraftClaim: {
+            /** Citations */
+            citations: components["schemas"]["DraftCitation"][];
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "supported" | "qualified" | "contradicted" | "insufficient";
+            /** Text */
+            text: string;
+        };
+        /** DraftCreate */
+        DraftCreate: {
+            /** Client Operation Id */
+            client_operation_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "research_draft" | "brainstorm" | "plan";
+            /**
+             * Parent Id
+             * @description Research session, brainstorm or plan ID
+             */
+            parent_id: string;
+        };
+        /** DraftList */
+        DraftList: {
+            /** Drafts */
+            drafts: components["schemas"]["Draft"][];
+        };
+        /** DraftRun */
+        DraftRun: {
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "research_draft" | "brainstorm" | "plan";
+            /** Parent Id */
+            parent_id: string;
+            /** Reason */
+            reason: string | null;
+            /** Run Id */
+            run_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "approval_paused" | "budget_paused" | "leased" | "retry_wait" | "uncertain" | "failed" | "completed" | "cancelled" | "superseded";
+            /**
+             * Updated At
+             * @description UTC ISO 8601 timestamp
+             */
+            updated_at: string;
+        };
+        /** DraftStep */
+        DraftStep: {
+            /** Detail */
+            detail: string;
+            /** Title */
+            title: string;
+        };
         /** EffectCounts */
         EffectCounts: {
             /** Conflict */
@@ -1846,7 +2072,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists";
+            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch";
         };
         /** Evidence */
         Evidence: {
@@ -2625,6 +2851,26 @@ export interface components {
             /** Client Operation Id */
             client_operation_id: string;
         };
+        /** PlanDraftBody */
+        PlanDraftBody: {
+            /** Assumptions */
+            assumptions: string[];
+            /** Goal */
+            goal: string;
+            /** Prerequisites */
+            prerequisites: string[];
+            /** Risks */
+            risks: string[];
+            /** Steps */
+            steps: components["schemas"]["DraftStep"][];
+            /** Success Criteria */
+            success_criteria: string[];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
         /** PlanList */
         PlanList: {
             /** Plans */
@@ -2806,6 +3052,23 @@ export interface components {
             state: "opened" | "in_progress" | "completed";
             /** Version Id */
             version_id: string;
+        };
+        /** Proposal */
+        Proposal: {
+            /**
+             * Author
+             * @constant
+             */
+            author: "model";
+            /** Body */
+            body: components["schemas"]["ResearchDraftBody"] | components["schemas"]["BrainstormDraftBody"] | components["schemas"]["PlanDraftBody"];
+            /** Fake */
+            fake: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "proposed" | "adopted" | "dismissed";
         };
         /** Provenance */
         Provenance: {
@@ -3018,6 +3281,27 @@ export interface components {
             client_operation_id: string;
             /** Question */
             question: string;
+        };
+        /** ResearchDraftBody */
+        ResearchDraftBody: {
+            /** Answer */
+            answer: string;
+            /** Claims */
+            claims: components["schemas"]["DraftClaim"][];
+            /** Follow Ups */
+            follow_ups: string[];
+            /** Limitations */
+            limitations: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "supported" | "qualified" | "contradicted" | "insufficient";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
         };
         /** Resource */
         Resource: {
@@ -3516,6 +3800,71 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listBrainstorms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainstormList"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     createBrainstorm: {
         parameters: {
             query?: never;
@@ -4038,6 +4387,441 @@ export interface operations {
             };
             /** @description Fixed error code */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDrafts: {
+        parameters: {
+            query: {
+                kind: "research_draft" | "brainstorm" | "plan";
+                parent_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftList"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    queueDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftRun"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    adoptDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "If-Match": string;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adopted"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancelDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftRun"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismissDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -129,6 +129,58 @@ export class HttpApiClient implements ApiClient {
     this.request("PUT", `/memory/${segment(id)}`, { json: text === undefined ? { action } : { action, text }, headers: ifMatch(expectedVersion) });
   deleteMemory: ApiClient["deleteMemory"] = (id) => this.request("DELETE", `/memory/${segment(id)}`);
   clearMemory: ApiClient["clearMemory"] = (confirmation) => this.request("POST", "/memory/clear", { json: { confirmation } });
+
+  listResearch: ApiClient["listResearch"] = () => this.request("GET", "/research");
+  createResearch: ApiClient["createResearch"] = (body) => this.request("POST", "/research", { json: body });
+  getResearch: ApiClient["getResearch"] = (id) => this.request("GET", `/research/${segment(id)}`);
+  updateResearchQuestion: ApiClient["updateResearchQuestion"] = (id, question, expectedVersion) =>
+    this.request("PUT", `/research/${segment(id)}`, { json: { question }, headers: ifMatch(expectedVersion) });
+  closeResearch: ApiClient["closeResearch"] = (id) => this.request("POST", `/research/${segment(id)}/close`);
+  deleteResearch: ApiClient["deleteResearch"] = (id) => this.request("DELETE", `/research/${segment(id)}`);
+  addResearchResource: ApiClient["addResearchResource"] = (id, body) => this.request("POST", `/research/${segment(id)}/resources`, { json: body });
+  setResearchPermissions: ApiClient["setResearchPermissions"] = (id, body, expectedVersion) =>
+    this.request("PUT", `/research/${segment(id)}/permissions`, { json: body, headers: ifMatch(expectedVersion) });
+  fetchResearch: ApiClient["fetchResearch"] = (id, resourceIds) =>
+    this.request("POST", `/research/${segment(id)}/fetches`, { json: { resource_ids: resourceIds } });
+  getResearchEvidence: ApiClient["getResearchEvidence"] = (id, evidenceId) =>
+    this.request("GET", `/research/${segment(id)}/evidence/${segment(evidenceId)}`);
+  deleteResearchEvidence: ApiClient["deleteResearchEvidence"] = (id, evidenceId) =>
+    this.request("DELETE", `/research/${segment(id)}/evidence/${segment(evidenceId)}`);
+  listResearchAssessments: ApiClient["listResearchAssessments"] = (id) => this.request("GET", `/research/${segment(id)}/assessments`);
+  assessResearchClaim: ApiClient["assessResearchClaim"] = (id, body) => this.request("POST", `/research/${segment(id)}/assessments`, { json: body });
+  getResearchReport: ApiClient["getResearchReport"] = (id) => this.request("GET", `/research/${segment(id)}/report`);
+  saveResearchReport: ApiClient["saveResearchReport"] = (id, body, expectedNumber) =>
+    this.request("POST", `/research/${segment(id)}/report/versions`, { json: { body, expected_number: expectedNumber } });
+  reviewResearchReport: ApiClient["reviewResearchReport"] = (id, versionId, body) =>
+    this.request("POST", `/research/${segment(id)}/report/versions/${segment(versionId)}/review`, { json: body });
+
+  createBrainstorm: ApiClient["createBrainstorm"] = (body) => this.request("POST", "/brainstorms", { json: body });
+  listBrainstorms: ApiClient["listBrainstorms"] = () => this.request("GET", "/brainstorms");
+  getBrainstorm: ApiClient["getBrainstorm"] = (id) => this.request("GET", `/brainstorms/${segment(id)}`);
+  addBrainstormVersion: ApiClient["addBrainstormVersion"] = (id, body, expectedNumber) =>
+    this.request("POST", `/brainstorms/${segment(id)}/versions`, { json: { body, expected_number: expectedNumber } });
+  deleteBrainstorm: ApiClient["deleteBrainstorm"] = (id) => this.request("DELETE", `/brainstorms/${segment(id)}`);
+  listPlans: ApiClient["listPlans"] = () => this.request("GET", "/plans");
+  createPlan: ApiClient["createPlan"] = (body) => this.request("POST", "/plans", { json: body });
+  getPlan: ApiClient["getPlan"] = (id) => this.request("GET", `/plans/${segment(id)}`);
+  updatePlan: ApiClient["updatePlan"] = (id, body, expectedVersion) =>
+    this.request("PUT", `/plans/${segment(id)}`, { json: { body }, headers: ifMatch(expectedVersion) });
+  deletePlan: ApiClient["deletePlan"] = (id) => this.request("DELETE", `/plans/${segment(id)}`);
+  setPlanStep: ApiClient["setPlanStep"] = (id, stepId, status, expectedVersion) =>
+    this.request("PUT", `/plans/${segment(id)}/steps/${segment(stepId)}`, { json: { status }, headers: ifMatch(expectedVersion) });
+  controlPlan: ApiClient["controlPlan"] = (id, action, expectedVersion) =>
+    this.request("POST", `/plans/${segment(id)}/control`, { json: { action }, headers: ifMatch(expectedVersion) });
+  getPlanVersion: ApiClient["getPlanVersion"] = (id, versionId) => this.request("GET", `/plans/${segment(id)}/versions/${segment(versionId)}`);
+  listConnections: ApiClient["listConnections"] = () => this.request("GET", "/connections");
+  dismissConnection: ApiClient["dismissConnection"] = (itemA, itemB) =>
+    this.request("POST", "/connections/dismiss", { json: { item_a: itemA, item_b: itemB } });
+
+  queueDraft: ApiClient["queueDraft"] = (body) => this.request("POST", "/drafts", { json: body });
+  listDrafts: ApiClient["listDrafts"] = (kind, parentId) => this.request("GET", `/drafts${search({ kind, parent_id: parentId })}`);
+  adoptDraft: ApiClient["adoptDraft"] = (runId, expectedVersion) =>
+    this.request("POST", `/drafts/${segment(runId)}/adopt`, { headers: ifMatch(expectedVersion) });
+  dismissDraft: ApiClient["dismissDraft"] = (runId) => this.request("POST", `/drafts/${segment(runId)}/dismiss`);
+  cancelDraft: ApiClient["cancelDraft"] = (runId) => this.request("POST", `/drafts/${segment(runId)}/cancel`);
 }
 
 function ifMatch(version: number): Record<string, string> {

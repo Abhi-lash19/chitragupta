@@ -101,3 +101,59 @@ export type MemoryEntry = Schemas["MemoryEntry"];
 export type MemoryList = Schemas["MemoryList"];
 export type MemoryAction = Schemas["MemoryUpdate"]["action"];
 export type MemoryUpdateResult = Schemas["MemoryUpdateResult"];
+
+// Phase 3 M5/M6: user-initiated research sessions with an explicit permission ledger, evidence and reports.
+export type ResearchSession = Schemas["Session"];
+export type ResearchList = Schemas["SessionList"];
+export type ResearchSummary = Schemas["SessionSummary"];
+export type ResearchCreate = Schemas["ResearchCreate"];
+export type ResearchResource = Schemas["Resource"];
+export type ResourceCreate = Schemas["ResourceCreate"];
+export type ResearchPermission = Schemas["Permission"];
+export type PermissionAction = Schemas["Grant"]["action"];
+export type PermissionGrant = Schemas["Grant"];
+export type PermissionUpdate = Schemas["PermissionUpdate"];
+export type ResearchFetch = Schemas["Fetch"];
+export type FetchResults = Schemas["FetchResults"];
+export type ResearchEvidence = Schemas["Evidence"];
+export type EvidenceSummary = Schemas["EvidenceSummary"];
+export type Assessment = Schemas["Assessment"];
+export type AssessmentCreate = Schemas["AssessmentCreate"];
+export type AssessmentList = Schemas["AssessmentList"];
+export type AssessmentLabel = Assessment["label"];
+export type CitationIn = Schemas["CitationIn"];
+export type Report = Schemas["Report"];
+export type ReportVersion = Schemas["ReportVersion"];
+export type ReportReviewIn = Schemas["ReportReviewIn"];
+
+// Phase 3 M7: speculative brainstorms, tracked action plans and explainable connections.
+export type Brainstorm = Schemas["Brainstorm"];
+export type BrainstormCreate = Schemas["BrainstormCreate"];
+export type BrainstormList = Schemas["BrainstormList"];
+export type BrainstormBody = Schemas["BrainstormBody"];
+export type BrainstormVersion = Schemas["BrainstormVersion"];
+export type Plan = Schemas["Plan"];
+export type PlanBody = Schemas["PlanBody"];
+export type PlanBodyOut = Schemas["PlanBodyOut"];
+export type PlanCreate = Schemas["PlanCreate"];
+export type PlanList = Schemas["PlanList"];
+export type PlanSummary = Schemas["PlanSummary"];
+export type PlanVersion = Schemas["PlanVersion"];
+export type PlanAction = Schemas["PlanControl"]["action"];
+export type PlanState = Plan["state"];
+export type StepStatus = Schemas["StepOut"]["status"];
+export type PlanStep = Schemas["StepOut"];
+export type Availability = Schemas["Availability"];
+export type Connection = Schemas["Connection"];
+export type ConnectionList = Schemas["ConnectionList"];
+
+// Model-assisted drafts: queued only on request, processed only by the owner's CLI worker, adopted explicitly.
+export type Draft = Schemas["Draft"];
+export type DraftList = Schemas["DraftList"];
+export type DraftRun = Schemas["DraftRun"];
+export type DraftKind = Draft["kind"];
+export type DraftCreate = Schemas["DraftCreate"];
+export type Adopted = Schemas["Adopted"];
+export type ResearchDraftBody = Schemas["ResearchDraftBody"];
+export type BrainstormDraftBody = Schemas["BrainstormDraftBody"];
+export type PlanDraftBody = Schemas["PlanDraftBody"];

@@ -3,6 +3,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from .draft_routes import router as draft_router
 from .errors import install_handlers
 from .learning_routes import router as learning_router
 from .lesson_routes import router as lesson_router
@@ -34,6 +35,7 @@ def create_app(service: Any = None, *, settings=None) -> FastAPI:
     app.include_router(memory_router)
     app.include_router(research_router)
     app.include_router(planning_router)
+    app.include_router(draft_router)
     from .security import SecurityMiddleware
     app.add_middleware(SecurityMiddleware, service=service)
     app.openapi = lambda: contract_schema(app)

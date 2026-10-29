@@ -258,6 +258,8 @@ class DispatchResult:
     content: str | None = field(default=None, repr=False)
     provider_request_id: str | None = None
     served_model: str | None = None
+    # Non-200 only: {"status", "code", "upstream"} from a fixed allowlist; never message text (see providers).
+    diagnostic: dict | None = None
 
     def __post_init__(self):
         if self.outcome == "completed" and (self.usage is None or self.content is None):

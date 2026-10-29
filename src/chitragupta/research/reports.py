@@ -39,33 +39,39 @@ def assess(repo, owner, session_id, *, claim, label, citations=(), note=None, cl
             or len(citations) > MAX_CITATIONS or (label != "insufficient" and not citations):
         raise SafeError("invalid_request")
     with repo.transaction():
-        session = sessions._session(repo, owner, session_id)
-        evidence = _evidence_rows(repo, owner, session["id"], sorted({identifier(c["evidence_id"]) for c in citations}))
-        resolved = []
-        for ordinal, c in enumerate(citations, 1):
-            row = evidence.get(c["evidence_id"])
-            start, end, quote = c.get("start"), c.get("end"), c.get("quote")
-            if row is None or type(start) is not int or type(end) is not int or not 0 <= start < end <= len(row["text"]) \
-                    or row["text"][start:end] != quote:
-                raise SafeError("citation_mismatch")
-            resolved.append((ordinal, row["id"], start, end, hashlib.sha256(quote.encode("utf-8")).hexdigest()))
-        if claim_key is None:
-            key, version = uuid4().hex, 1
-        else:
-            latest = repo._batch([("SELECT max(version) FROM research_assessments WHERE owner_id=? AND session_id=? "
-                                   "AND claim_key=?", (owner, session["id"], identifier(claim_key)))])[0][0][0]
-            if latest is None:
-                raise SafeError("not_found")
-            if latest != expected_version:
-                raise SafeError("version_mismatch")
-            key, version = claim_key, latest + 1
-        assessment_id = uuid4().hex
-        repo._batch([("INSERT INTO research_assessments VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                      (owner, assessment_id, session["id"], key, version, claim.strip(), label, note, author,
-                       int(fake), len(resolved), iso(at)))]
-                    + [("INSERT INTO assessment_citations VALUES (?,?,?,?,?,?,?)", (owner, assessment_id, *r))
-                       for r in resolved])
-        return next(a for a in assessments(repo, owner, session["id"]) if a["claim_key"] == key)
+        return _assess(repo, owner, session_id, claim=claim, label=label, citations=citations, note=note,
+                       claim_key=claim_key, expected_version=expected_version, author=author, fake=fake, at=at)
+
+
+def _assess(repo, owner, session_id, *, claim, label, citations, note, claim_key, expected_version, author, fake, at):
+    """``assess`` inside the caller's transaction (also used when adopting a model draft)."""
+    session = sessions._session(repo, owner, session_id)
+    evidence = _evidence_rows(repo, owner, session["id"], sorted({identifier(c["evidence_id"]) for c in citations}))
+    resolved = []
+    for ordinal, c in enumerate(citations, 1):
+        row = evidence.get(c["evidence_id"])
+        start, end, quote = c.get("start"), c.get("end"), c.get("quote")
+        if row is None or type(start) is not int or type(end) is not int or not 0 <= start < end <= len(row["text"]) \
+                or row["text"][start:end] != quote:
+            raise SafeError("citation_mismatch")
+        resolved.append((ordinal, row["id"], start, end, hashlib.sha256(quote.encode("utf-8")).hexdigest()))
+    if claim_key is None:
+        key, version = uuid4().hex, 1
+    else:
+        latest = repo._batch([("SELECT max(version) FROM research_assessments WHERE owner_id=? AND session_id=? "
+                               "AND claim_key=?", (owner, session["id"], identifier(claim_key)))])[0][0][0]
+        if latest is None:
+            raise SafeError("not_found")
+        if latest != expected_version:
+            raise SafeError("version_mismatch")
+        key, version = claim_key, latest + 1
+    assessment_id = uuid4().hex
+    repo._batch([("INSERT INTO research_assessments VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (owner, assessment_id, session["id"], key, version, claim.strip(), label, note, author,
+                   int(fake), len(resolved), iso(at)))]
+                + [("INSERT INTO assessment_citations VALUES (?,?,?,?,?,?,?)", (owner, assessment_id, *r))
+                   for r in resolved])
+    return next(a for a in assessments(repo, owner, session["id"]) if a["claim_key"] == key)
 
 
 def assessments(repo, owner, session_id) -> list[dict]:
@@ -107,24 +113,29 @@ def save_report(repo, owner, session_id, *, body, expected_number, author="user"
     if not isinstance(body, str) or not 1 <= len(body.strip()) <= 20000:
         raise SafeError("invalid_request")
     with repo.transaction():
-        session = sessions._session(repo, owner, session_id, at=at, open_only=True)
-        if sessions.active_permission(repo, owner, session, "save_report", at=at) is None:
-            raise SafeError("permission_required")
-        report = repo._batch([("SELECT id FROM research_reports WHERE owner_id=? AND session_id=?",
-                               (owner, session["id"]))])[0]
-        report_id = report[0][0] if report else uuid4().hex
-        latest = repo._batch([("SELECT max(number) FROM report_versions WHERE owner_id=? AND report_id=?",
-                               (owner, report_id))])[0][0][0] or 0
-        if latest != expected_number:
-            raise SafeError("version_mismatch")
-        manifest = json.dumps(_manifest(repo, owner, session["id"]), sort_keys=True, separators=(",", ":"))
-        steps = [] if report else [("INSERT INTO research_reports VALUES (?,?,?,?)",
-                                    (owner, report_id, session["id"], iso(at)))]
-        steps.append(("INSERT INTO report_versions VALUES (?,?,?,?,?,?,?,?,?,?)",
-                      (owner, uuid4().hex, report_id, latest + 1, author, int(fake), body.strip(), manifest,
-                       hashlib.sha256(manifest.encode()).hexdigest(), iso(at))))
-        repo._batch(steps)
-        return get_report(repo, owner, session["id"])
+        return _save_report(repo, owner, session_id, body=body, expected_number=expected_number, author=author,
+                            fake=fake, at=at)
+
+
+def _save_report(repo, owner, session_id, *, body, expected_number, author, fake, at):
+    session = sessions._session(repo, owner, session_id, at=at, open_only=True)
+    if sessions.active_permission(repo, owner, session, "save_report", at=at) is None:
+        raise SafeError("permission_required")
+    report = repo._batch([("SELECT id FROM research_reports WHERE owner_id=? AND session_id=?",
+                           (owner, session["id"]))])[0]
+    report_id = report[0][0] if report else uuid4().hex
+    latest = repo._batch([("SELECT max(number) FROM report_versions WHERE owner_id=? AND report_id=?",
+                           (owner, report_id))])[0][0][0] or 0
+    if latest != expected_number:
+        raise SafeError("version_mismatch")
+    manifest = json.dumps(_manifest(repo, owner, session["id"]), sort_keys=True, separators=(",", ":"))
+    steps = [] if report else [("INSERT INTO research_reports VALUES (?,?,?,?)",
+                                (owner, report_id, session["id"], iso(at)))]
+    steps.append(("INSERT INTO report_versions VALUES (?,?,?,?,?,?,?,?,?,?)",
+                  (owner, uuid4().hex, report_id, latest + 1, author, int(fake), body.strip(), manifest,
+                   hashlib.sha256(manifest.encode()).hexdigest(), iso(at))))
+    repo._batch(steps)
+    return get_report(repo, owner, session["id"])
 
 
 def review_report(repo, owner, session_id, version_id, *, decision, note=None, at=None) -> dict:

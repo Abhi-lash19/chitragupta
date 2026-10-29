@@ -23,7 +23,11 @@ const SECONDARY: NavLink[] = [
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname.startsWith("/items/");
   if (href === "/home") return pathname.startsWith("/home") || pathname.startsWith("/topics/");
-  if (href === "/learning") return pathname.startsWith("/learning") || pathname.startsWith("/lessons") || pathname.startsWith("/memory");
+  // Lessons, memory, research, plans, brainstorms and connections are reached from Learning (its section links),
+  // which keeps the phone bar at three destinations.
+  if (href === "/learning") {
+    return ["/learning", "/lessons", "/memory", "/research", "/plans", "/brainstorms", "/connections"].some((prefix) => pathname.startsWith(prefix));
+  }
   return pathname.startsWith(href);
 }
 

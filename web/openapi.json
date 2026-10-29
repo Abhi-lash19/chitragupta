@@ -1,6 +1,31 @@
 {
   "components": {
     "schemas": {
+      "Adopted": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "research_draft",
+              "brainstorm",
+              "plan"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parent_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Parent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "parent_id"
+        ],
+        "title": "Adopted",
+        "type": "object"
+      },
       "Annotation": {
         "additionalProperties": false,
         "properties": {
@@ -732,6 +757,109 @@
           "client_operation_id"
         ],
         "title": "BrainstormCreate",
+        "type": "object"
+      },
+      "BrainstormDraftBody": {
+        "additionalProperties": false,
+        "properties": {
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "missing_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Evidence",
+            "type": "array"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risks",
+            "type": "array"
+          },
+          "uses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uses",
+            "type": "array"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "uses",
+          "alternatives",
+          "assumptions",
+          "missing_evidence",
+          "risks"
+        ],
+        "title": "BrainstormDraftBody",
+        "type": "object"
+      },
+      "BrainstormList": {
+        "additionalProperties": false,
+        "properties": {
+          "brainstorms": {
+            "items": {
+              "$ref": "#/components/schemas/BrainstormSummary"
+            },
+            "title": "Brainstorms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "brainstorms"
+        ],
+        "title": "BrainstormList",
+        "type": "object"
+      },
+      "BrainstormSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "versions": {
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "created_at",
+          "versions"
+        ],
+        "title": "BrainstormSummary",
         "type": "object"
       },
       "BrainstormVersion": {
@@ -1698,6 +1826,292 @@
         "title": "Dismissal",
         "type": "object"
       },
+      "Draft": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "research_draft",
+              "brainstorm",
+              "plan"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parent_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Parent Id",
+            "type": "string"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "run_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "approval_paused",
+              "budget_paused",
+              "leased",
+              "retry_wait",
+              "uncertain",
+              "failed",
+              "completed",
+              "cancelled",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "kind",
+          "parent_id",
+          "state",
+          "reason",
+          "created_at",
+          "updated_at",
+          "proposal"
+        ],
+        "title": "Draft",
+        "type": "object"
+      },
+      "DraftCitation": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "evidence_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Evidence Id",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "evidence_id",
+          "start",
+          "end",
+          "quote"
+        ],
+        "title": "DraftCitation",
+        "type": "object"
+      },
+      "DraftClaim": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/DraftCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "label": {
+            "enum": [
+              "supported",
+              "qualified",
+              "contradicted",
+              "insufficient"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "label",
+          "citations"
+        ],
+        "title": "DraftClaim",
+        "type": "object"
+      },
+      "DraftCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "client_operation_id": {
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "title": "Client Operation Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "research_draft",
+              "brainstorm",
+              "plan"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parent_id": {
+            "description": "Research session, brainstorm or plan ID",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Parent Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "parent_id",
+          "client_operation_id"
+        ],
+        "title": "DraftCreate",
+        "type": "object"
+      },
+      "DraftList": {
+        "additionalProperties": false,
+        "properties": {
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/Draft"
+            },
+            "title": "Drafts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "drafts"
+        ],
+        "title": "DraftList",
+        "type": "object"
+      },
+      "DraftRun": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "research_draft",
+              "brainstorm",
+              "plan"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parent_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Parent Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "run_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "approval_paused",
+              "budget_paused",
+              "leased",
+              "retry_wait",
+              "uncertain",
+              "failed",
+              "completed",
+              "cancelled",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "kind",
+          "parent_id",
+          "state",
+          "reason",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DraftRun",
+        "type": "object"
+      },
+      "DraftStep": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "detail"
+        ],
+        "title": "DraftStep",
+        "type": "object"
+      },
       "EffectCounts": {
         "additionalProperties": false,
         "properties": {
@@ -1985,7 +2399,14 @@
               "operation_uncertain",
               "stale_input",
               "permission_required",
-              "topic_exists"
+              "topic_exists",
+              "session_closed",
+              "research_fetch_disabled",
+              "too_many_resources",
+              "resource_not_in_item",
+              "url_invalid",
+              "url_port_refused",
+              "citation_mismatch"
             ],
             "title": "Code",
             "type": "string"
@@ -4234,6 +4655,66 @@
         "title": "PlanCreate",
         "type": "object"
       },
+      "PlanDraftBody": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "prerequisites": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Prerequisites",
+            "type": "array"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risks",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DraftStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "success_criteria": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Success Criteria",
+            "type": "array"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "goal",
+          "assumptions",
+          "prerequisites",
+          "risks",
+          "success_criteria",
+          "steps"
+        ],
+        "title": "PlanDraftBody",
+        "type": "object"
+      },
       "PlanList": {
         "additionalProperties": false,
         "properties": {
@@ -4707,6 +5188,51 @@
           "state"
         ],
         "title": "ProgressUpdate",
+        "type": "object"
+      },
+      "Proposal": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "const": "model",
+            "title": "Author",
+            "type": "string"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchDraftBody"
+              },
+              {
+                "$ref": "#/components/schemas/BrainstormDraftBody"
+              },
+              {
+                "$ref": "#/components/schemas/PlanDraftBody"
+              }
+            ],
+            "title": "Body"
+          },
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "proposed",
+              "adopted",
+              "dismissed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "author",
+          "fake",
+          "body"
+        ],
+        "title": "Proposal",
         "type": "object"
       },
       "Provenance": {
@@ -5367,6 +5893,61 @@
           "client_operation_id"
         ],
         "title": "ResearchCreate",
+        "type": "object"
+      },
+      "ResearchDraftBody": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/DraftClaim"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "follow_ups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Follow Ups",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "supported",
+              "qualified",
+              "contradicted",
+              "insufficient"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "outcome",
+          "answer",
+          "claims",
+          "limitations",
+          "follow_ups"
+        ],
+        "title": "ResearchDraftBody",
         "type": "object"
       },
       "Resource": {
@@ -6639,6 +7220,72 @@
   "openapi": "3.1.0",
   "paths": {
     "/api/v1/brainstorms": {
+      "get": {
+        "operationId": "listBrainstorms",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrainstormList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Brainstorms"
+      },
       "post": {
         "operationId": "createBrainstorm",
         "parameters": [
@@ -7290,6 +7937,565 @@
           }
         },
         "summary": "Get Dashboard"
+      }
+    },
+    "/api/v1/drafts": {
+      "get": {
+        "operationId": "listDrafts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "research_draft",
+                "brainstorm",
+                "plan"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parent_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Parent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Drafts"
+      },
+      "post": {
+        "operationId": "queueDraft",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Queue Draft"
+      }
+    },
+    "/api/v1/drafts/{run_id}/adopt": {
+      "post": {
+        "operationId": "adoptDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Adopted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Adopt Draft"
+      }
+    },
+    "/api/v1/drafts/{run_id}/cancel": {
+      "post": {
+        "operationId": "cancelDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Cancel Draft"
+      }
+    },
+    "/api/v1/drafts/{run_id}/dismiss": {
+      "post": {
+        "operationId": "dismissDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Dismiss Draft"
       }
     },
     "/api/v1/erasure": {

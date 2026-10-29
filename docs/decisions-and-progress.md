@@ -84,6 +84,89 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 
 ### Current handover (2026-10-28)
 
+- **M5–M9 offline work complete; offline self-review PASS. Dev task BLOCKED; live provider not activated (2026-10-29, Claude Code with a UI developer subagent).** Git: `main` @ `84f8eee`; everything below is unstaged and uncommitted. The earlier workflow CLI fix was preserved, not rebuilt.
+
+  **Model-assisted drafts (M6/M7):**
+  - Migration `0003da_assist_runs.sql` adds `assist_runs`, `assist_attempts`, `assist_budget_links` and `assist_proposals`, with the same guards as the workflow tables.
+  - `learning/workflows.py` now serves both table sets (`Tables`: `WORKFLOW`/`ASSIST`).
+  - New `learning/assist.py` produces research-answer, brainstorm and plan drafts. A user action queues a run under the active policy. Only `learning-run --work drafts`, on the fake provider, processes it. There is no automatic run.
+  - **Research drafts** disclose only extracts with a current `disclose_evidence_to_model` permission. The permission is rechecked at dispatch and at acceptance. A revocation mid-dispatch leaves no proposal and keeps the charge. Every citation must quote a permitted extract exactly.
+  - **Output is a proposal only.** Adoption is explicit and takes If-Match (report number, brainstorm number or plan version), so a late result never replaces a manual edit. Adoption writes model- and fake-attributed versions in one transaction; research adoption still needs `save_report`.
+  - **Deletion:** deleting evidence, a session, a brainstorm or a plan deletes its drafts, and erasure covers all assist tables. To make this atomic, `reports.assess`/`save_report` and `add_brainstorm_version` now have inner non-transactional forms.
+  - API `/api/v1/drafts` provides queue, list, adopt, dismiss and cancel. `GET /api/v1/brainstorms` was added because the UI found brainstorms unreachable without it. The research error codes were added to the contract enum.
+
+  **Web UI (M5–M7):**
+  - Research list and session pages: permission ledger with exact-set review, fetch with honest refusal codes, evidence, exact-quote assessments, report versions and review.
+  - Plans: list with brainstorms, editable plan with stable step IDs, pause/resume/abandon, versions. There is **no step-execution control**.
+  - Brainstorm page (labelled speculative), `/connections` page, and a shared drafts panel ("Model draft" / "Fake/offline"; 412 shown as "changed since you looked"). The panel says drafts run only via the owner's CLI.
+  - New specs: `tests/ui/{research,plans}.spec.ts` and `tests/integrated/90-research-plans.spec.ts`.
+
+  **Redacted OpenRouter failure diagnostics:**
+  - On a non-200 response, at most 4 KiB of the error body is read, and only the HTTP status, a numeric `error.code` and the upstream are kept. The upstream is reported as the pinned name or the fixed word `other`.
+  - Messages, raw upstream text and echoed content are never kept. The test first leaked a free-text provider name through a slug regex; this was fixed by switching to a fixed allowlist.
+  - Worker and CLI summaries add redacted `diagnostics` counts.
+
+  **M8:** [E2/E3 record](phase3-evaluations.md).
+  - **E2:** the lexical baseline was measured (frozen 30 queries and 30 pairs; synthetic 620 and 5,580 items). Embeddings were **not adopted**: candidates are not installed, so they are unmeasured. No `0003e` migration.
+  - **E3:** app-native workflow and memory are kept. Pydantic Graph, LangGraph and Mem0 are not installed, so no comparison was claimed.
+  - A defect in my own harness (tie-break and pair selection by per-import IDs) was caught failing-first by the full suite and fixed.
+
+  **M9:** `tests/test_phase3_lifecycle.py` covers:
+  - a populated forward upgrade to `0003da`;
+  - SQLite online backup → restore (refused until private, then passes checksum `verify()` with identical rows, holds and fence);
+  - erasure of the restore, with holds charged and the source untouched.
+
+  **Defects found, reproduced failing, then fixed:**
+  - Draft session expiry was checked against wall-clock time instead of `at`.
+  - The drafts list query was rejected by the security query allowlist.
+  - Free-text upstream names leaked into diagnostics.
+  - E2 numbers were not reproducible.
+
+  **Evidence** (interpreter `C:\task\chitragupta\.venv\Scripts\python.exe` 3.12.0):
+
+  | Check | Result |
+  | --- | --- |
+  | `test_assist_drafts` + `test_draft_api` | 9/9 |
+  | `test_learning_workflow_cli` | 6/6 |
+  | `test_openrouter` + `test_learning_provider` + CLI | 30/30 |
+  | `test_phase3_evaluations` | 3/3 |
+  | `test_phase3_lifecycle` | 1/1 |
+  | `test_planning_api` + `test_api_contract` | 7/7 |
+  | Full offline Python suite | **383 run / 382 pass / 1 expected skip / 0 fail** |
+  | Web `typecheck` / `lint` / `build` | clean (19 routes) |
+  | Mock `research` + `plans` specs | 32 pass / 48 viewport skips |
+  | Lessons/memory mock specs (subagent) | 28 pass / 42 skips |
+  | `test:integrated` (final) | **112 / 112 pass** |
+
+  The subagent saw one transient `30-keyboard` "obscured" failure once in four integrated runs; it passed in the other runs, including the final one.
+
+  **Full mock `test:e2e`: 441 pass / 191 skip; every failure was a stale V12 screenshot, plus one functional test.** That test was `interactions.spec.ts:60`, which failed deterministically on two viewports with an exact-text strict-mode clash. "Your choice" is also the committed 3A manual-label badge, which the synthetic intents show on the same item. I scoped the assertion to the Revisions group; that spec now passes (22 pass / 33 skip). No product code changed and no baseline was touched. The matrix rerun gave **298 pass / 22 fail**, all 22 being the known stale V12 `toHaveScreenshot` cells; this needs owner visual review.
+
+  **Not done, and why:**
+  - **Screenshot baselines:** the 22 stale V12 Phase 2 baselines still await the owner's visual review (D-60). None was replaced.
+  - **D-65 Dev task: BLOCKED.** Plan 10.3 requires owner-provided, independently restorable backup and restore evidence before a populated migration. None was supplied, so Dev was not accessed.
+  - **Real provider: not activated.** No verified OpenRouter route exists (D-69 canary result), so drafts and E5 actual-model quality remain fake/offline only.
+  - **Integrated drafts:** only queue/list/cancel are covered there, because the integrated server runs no worker. Adoption and 412 handling are covered by unit, API and mock specs.
+  - **Connections UI:** shows item links without titles, because the API returns IDs only.
+
+  **Next owner gates:** baseline visual review; Dev backup/restore evidence; any provider activation decision. Phase acceptance and publication remain the owner's.
+- **Gap fixed: explicit CLI path for lesson/tutor/memory runs (2026-10-29, Claude Code; self-review).** Git: `main` @ `84f8eee` (the owner's WIP commit of M3–M7), clean at start; this change is unstaged.
+
+  **The gap (verified):** `learning/worker.py:run_workflows()` processed queued lesson, tutor and memory runs, but nothing called it. `learning-run` only ran the routine-card loop, so M3/M4 work queued through the API could never finish outside tests.
+
+  **Change:** `learning-run` gains `--work {cards,workflows}`, defaulting to `cards`, so existing card processing is byte-for-byte the same call. `--work workflows` runs `worker.run_workflows` with the same bounds (`--max-jobs` ≤ 620, `--max-seconds` ≤ 900) and the same local-only checks: existing database, `verify()`, no migration. It is **fake provider only**; `openrouter` or any other provider is refused before the database or a key is opened. Claiming, policy/budget recheck, dispatch reservation, fencing, the provider-mismatch pause and uncertain handling are all reused unchanged. There is no schedule, startup hook or live provider.
+
+  **Evidence:** new `tests/test_learning_workflow_cli.py` 3/3. Before the change the `--work` argument did not exist (argparse refusal). The tests show:
+  - a queued lesson, three tutor turns and the automatic memory run finish (`completed`, fake-labelled answers, one inferred preference);
+  - card runs stay untouched by the workflow loop and are still finished by the default command;
+  - a 5xx after send is reported as `uncertain` and never retried;
+  - a turn whose history was cleared is reported as `history_cleared`;
+  - `day_request_cap=1` stops with `budget_exhausted` after one dispatch;
+  - provider and argument refusals.
+
+  The new and affected suites (`test_learning_workflow_cli`, `test_learning_api`, `test_lessons`, `test_lesson_api`, `test_memory_api`) pass 32/32. Full offline suite: **368 run / 367 pass / 1 expected skip / 0 fail**. The only failure during development was a test-helper recursion in my own test (a patched factory calling itself), not a product defect.
+
+  **Limits:** the card loop labels a budget stop `budget_paused` while the workflow loop reports `budget_exhausted` (pre-existing naming difference, unchanged). The README status was refreshed (it still said Phase 3 was unauthorized). Next work is unchanged from the bullet below.
 - **Resumed after an unexpected Windows restart; M3–M7 offline work continued (2026-10-29, Claude Code).** Git: `main` @ `081abd9`, all changes unstaged and uncommitted (D-69 canary, M3–M7 code, docs).
 
   **What the restart interrupted, and what had actually completed:**

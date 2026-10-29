@@ -49,7 +49,9 @@ export default defineConfig({
     { name: "integrated-learning", testMatch: /integrated\/70-learning\.spec\.ts/, dependencies: matrix.map((p) => p.name!), use: desktop },
     // Phase 3B: lessons, tutor and memory need the fake policy set by 70-learning.
     { name: "integrated-lessons", testMatch: /integrated\/80-lessons-memory\.spec\.ts/, dependencies: ["integrated-learning"], use: desktop },
-    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-lessons"], use: desktop },
+    // Phase 3C/3D: research, plans, brainstorms, connections and drafts (drafts need the same fake policy).
+    { name: "integrated-research", testMatch: /integrated\/90-research-plans\.spec\.ts/, dependencies: ["integrated-lessons"], use: desktop },
+    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-research"], use: desktop },
     { name: "integrated-erase", testMatch: /integrated\/60-erase\.spec\.ts/, dependencies: ["integrated-security"], use: desktop },
   ],
 });

@@ -213,6 +213,8 @@ class SecurityMiddleware:
                 allowed = {"after", "limit"}
             elif method == "GET" and path.startswith("/api/v1/topics/") and path.endswith("/items"):
                 allowed = {"cursor", "limit"}
+            elif method == "GET" and path == "/api/v1/drafts":
+                allowed = {"kind", "parent_id"}
             elif method == "DELETE" and path.startswith("/api/v1/organization/topics/"):
                 allowed = {"preview"}
             elif path == "/api/v1/imports" and method == "POST":
@@ -235,7 +237,7 @@ class SecurityMiddleware:
                                                   and path.endswith(("/versions", "/messages"))
                                                   or path == "/api/v1/memory/clear"
                                                   or path in ("/api/v1/connections/dismiss", "/api/v1/brainstorms",
-                                                              "/api/v1/plans")
+                                                              "/api/v1/plans", "/api/v1/drafts")
                                                   or path.startswith(("/api/v1/brainstorms/", "/api/v1/plans/"))
                                                   and path.endswith(("/versions", "/control"))
                                                   or path == "/api/v1/research"

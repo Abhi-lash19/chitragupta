@@ -91,6 +91,35 @@ export const RUN_STATE_TEXT: Record<string, string> = {
 export const MEMORY_KIND_LABELS: Record<string, string> = { interest: "Interest", preference: "Preference", recurring_goal: "Recurring goal" };
 export const MEMORY_STATE_LABELS: Record<string, string> = { inferred: "Inferred", confirmed: "Confirmed by you", disabled: "Turned off" };
 
+/** Research permissions, worded as exactly what each one allows. */
+export const PERMISSION_LABELS: Record<string, string> = {
+  disclose_search_query: "Use the question as a search query",
+  fetch_exact_url: "Fetch this exact URL",
+  disclose_evidence_to_model: "Send this page's saved text to the model",
+  save_evidence: "Save this page's text as evidence",
+  save_report: "Save report versions",
+};
+/** Assessment labels describe how cited evidence bears on a claim; none of them is a verdict beyond that evidence. */
+export const ASSESSMENT_LABELS: Record<string, string> = {
+  supported: "Supported", qualified: "Qualified", contradicted: "Contradicted", insufficient: "Insufficient evidence",
+};
+export const FETCH_OUTCOME_LABELS: Record<string, string> = {
+  dispatching: "In progress", completed: "Fetched", redirect: "Redirected", refused: "Refused", failed: "Failed", uncertain: "Outcome unknown",
+};
+export const PLAN_STATE_LABELS: Record<string, string> = { active: "Active", paused: "Paused", abandoned: "Abandoned" };
+export const STEP_STATUS_LABELS: Record<string, string> = { todo: "To do", doing: "Doing", done: "Done", skipped: "Skipped" };
+export const PROPOSAL_STATE_LABELS: Record<string, string> = { proposed: "Proposed", adopted: "Adopted", dismissed: "Dismissed" };
+export const DRAFT_KIND_NAMES: Record<string, string> = { research_draft: "report", brainstorm: "brainstorm", plan: "plan" };
+
+/** Draft run states: a queued draft is made only by the owner's explicit CLI worker run, never by the page. */
+export const DRAFT_STATE_TEXT: Record<string, string> = {
+  ...RUN_STATE_TEXT,
+  queued: "Queued. It is made only when you run “chitragupta learning-run --work drafts” yourself.",
+  leased: "Being made by the worker now.",
+  completed: "Made. Review the proposal below.",
+  cancelled: "Cancelled before anything was made.",
+};
+
 /** Looks up a server-provided key without ever resolving through the object prototype. */
 export function labelFor(map: Record<string, string>, key: string): string {
   return Object.hasOwn(map, key) ? map[key]! : key.replaceAll("_", " ");

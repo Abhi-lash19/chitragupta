@@ -170,6 +170,52 @@ reads. New distributions installed: **0 / 200**. Package downloads: metadata onl
 files: 0. Paid services: none. OpenRouter: 6 read-only catalog/endpoint/ZDR GETs, 0 inference requests,
 USD 0.
 
-## E2–E5
+## E2 — retrieval (M8, 2026-10-29): lexical/topic retained; embeddings not adopted (unmeasured)
 
-Pending at their milestones (M8, M3–M6, M5, M1–M8).
+**Harness:** `scripts/phase3_evaluate.py` (frozen in `tests/test_phase3_evaluations.py`, 3/3).
+- **Queries:** 30 invented queries: 10 exact or tool names, 10 conceptual paraphrases that share no content word with their gold topic, and 10 sparse or conflicting.
+- **Labels:** frozen 0/1/2 rules over the synthetic generator's own topic phrases. 2 means the gold phrase is present; 1 means a declared neighbour topic is present.
+- **Pairs:** 30 pairs, 15 related (same single topic) and 15 unrelated (no shared topic), checked through `related()`.
+- **Data:** the synthetic-620 corpus, plus 9 seeds for the 5k scale. No real data is used.
+
+| Method (bm25) | Items | nDCG@5 exact | conceptual | sparse | exact top-1 | warm p95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fts_and` (production search) | 620 | 0.932 | **0.000** | 0.851 | 0.8 | 0.8 ms |
+| `fts_any` (relaxed lexical) | 620 | 0.932 | 0.156 | 0.949 | 0.8 | 3.2 ms |
+| `fts_and` | 5,580 | 0.983 | 0.000 | 0.883 | 1.0 | 8–18 ms |
+| `fts_any` | 5,580 | 0.983 | 0.174 | 0.968 | 1.0 | 25–34 ms |
+
+**Reproducibility fix.** The first runs broke bm25 ties, and chose the evaluation pairs, by item ID. Item IDs differ per import, so the full suite exposed a 0.1596 / 0.1558 drift (failing first). Ties and pairs now follow the generator's stable external ID. The numbers above are from repeated identical runs; p95 varies with host load.
+
+**Exact top-1 below 1.0 at 620.** Two topic queries rank first a long synthetic essay that contains every query word but not the phrase.
+
+**Related pairs** (`related()` only offers source-grounded topic or same-author reasons):
+- **620 and 5,580 items:** 0/15 related pairs found and 0/15 unrelated false suggestions. Before the reproducibility fix, one randomly chosen 5k pair showed a same-author suggestion, so same-author reasons can still link unrelated topics.
+- **Why recall is 0:** offline, the fake provider assigns the single topic "synthetic", so an FTS+topics baseline cannot be measured meaningfully without real topic output. It is recorded as unmeasured, not as passing.
+
+**Decision:** no embedding candidate was evaluated. FastEmbed is not installed or locked, and measuring it needs a registry install plus model-weight downloads, which this offline task does not do. Under the plan, M8 therefore finishes with the lexical/topic baseline. **`0003e_semantic_cache.sql` is not added**, and no package or vector cache is active.
+
+The recorded conceptual baseline is the bar for any later candidate:
+- nDCG@5 ≥ 0.05 above the best lexical score (0.156 at 620);
+- no exact top-1 regression;
+- p95 within 300/750 ms.
+
+Activating a candidate is optional future work under the plan 10.2 install procedure. It is not a blocker.
+
+## E3 — workflow and memory frameworks (M3–M6, 2026-10-29): app-native state machine retained
+
+Pydantic Graph, LangGraph and Mem0 are not installed or locked (`pip show`: not found), so no framework comparison was run and **no compatibility is claimed**.
+
+The app-native reference meets the E3 invariants on its own test evidence:
+- **One shared durable engine.** `learning/workflows.py` (CAS claim, lease and fence, worst-case hold plus dispatch marker, fenced finalize) serves lesson, tutor and memory runs and, through the `ASSIST` table set, research, brainstorm and plan drafts.
+- **No duplicates or resends.** No duplicate dispatch occurs, and an uncertain dispatch is never resent (`test_assist_drafts`, `test_learning_workflow_cli`, `test_lessons`).
+- **Permissions stay app-owned.** The research permission ledger is re-checked at queue time, at dispatch and at acceptance. A revocation mid-dispatch leaves no proposal and keeps the charge.
+- **Restart and resume.** These are covered by the lesson version and resume tests (`test_lesson_api`).
+- **Memory cases.** Correction, rejection, source clear, two owners, sensitive inference and stale support are covered (`test_memory`, `test_memory_api`).
+- **One authoritative store.** The application database is the only store, so a framework checkpoint store would be a second store.
+
+**Decision:** keep the small explicit state machine and app-native memory. Adopting a framework would require it to cut glue code by ≥20% without a second authoritative store, which has to be shown by a later bounded install and comparison. Rejecting Mem0 does not remove automatic memory.
+
+## E5
+
+E5 is incremental: it covers offline validator and orchestration behaviour only (fake outputs). Actual-model quality remains blocked with the provider (no verified OpenRouter route; see the D-69 result).

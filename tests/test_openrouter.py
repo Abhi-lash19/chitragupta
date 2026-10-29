@@ -239,6 +239,32 @@ class ActivationTests(OfflineCase):
         result = adapter.dispatch(providers.ProviderRequest("card", "I", SOURCE))
         self.assertEqual((result.outcome, len(net.calls)), ("rate_limited", 2))   # held; no retry or other provider
 
+    def test_failure_diagnostics_keep_only_status_numeric_code_and_upstream_slug(self):
+        secretish = "SECRET-PROMPT-ECHO " + KEY
+        cases = [
+            (502, {"error": {"code": 502, "message": secretish, "metadata": {"provider_name": "SynthUpstream",
+                                                                          "raw": secretish}}},
+             {"status": 502, "code": 502, "upstream": "SynthUpstream"}),
+            (429, {"error": {"code": "rate " + secretish, "metadata": {"provider_name": secretish}}},
+             {"status": 429, "code": None, "upstream": "other"}),                    # free text never kept
+            (400, b"not json " + secretish.encode(), {"status": 400, "code": None, "upstream": None}),
+            (503, b"x" * 9000, {"status": 503, "code": None, "upstream": None}),          # oversized body: unread
+        ]
+        for status, body, expected in cases:
+            content = body if isinstance(body, bytes) else json.dumps(body).encode()
+            net = Network(chat=lambda _p, s=status, c=content: httpx.Response(s, content=c))
+            adapter, _ = self.activate(net)
+            self.addCleanup(adapter.close)
+            result = adapter.dispatch(providers.ProviderRequest("card", "I", SOURCE))
+            with self.subTest(status=status):
+                self.assertEqual(result.diagnostic, expected)
+                self.assertNotIn("SECRET", repr(result))
+                self.assertNotIn(KEY, repr(result))
+        ok = Network(chat=chat_reply())
+        adapter, _ = self.activate(ok)
+        self.addCleanup(adapter.close)
+        self.assertIsNone(adapter.dispatch(providers.ProviderRequest("card", "I", SOURCE)).diagnostic)
+
 
 class PolicyAndBudgetTests(LearningCase):
     def zero(self, **changes):

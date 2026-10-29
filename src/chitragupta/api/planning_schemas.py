@@ -83,6 +83,17 @@ class Brainstorm(Response):
     versions: list[BrainstormVersion]
 
 
+class BrainstormSummary(Response):
+    id: ItemId
+    question: str
+    created_at: Timestamp
+    versions: int
+
+
+class BrainstormList(Response):
+    brainstorms: list[BrainstormSummary]
+
+
 class Step(Request):
     id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")] = Field(description="Stable step ID")
     title: Annotated[str, StringConstraints(min_length=1, max_length=200)]

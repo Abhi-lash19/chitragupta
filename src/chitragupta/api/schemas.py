@@ -29,6 +29,8 @@ ErrorCode = Literal[
     "policy_required", "provider_not_verified", "budget_exhausted", "context_too_large", "idempotency_conflict",
     "invalid_state", "operation_uncertain", "stale_input", "permission_required",
     "topic_exists",
+    "session_closed", "research_fetch_disabled", "too_many_resources", "resource_not_in_item", "url_invalid",
+    "url_port_refused", "citation_mismatch",
 ]
 
 

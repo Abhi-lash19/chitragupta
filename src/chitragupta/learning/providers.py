@@ -96,7 +96,7 @@ class ProviderProfile:
 @dataclass(frozen=True)
 class ProviderRequest:
     """Trusted instructions plus a bounded untrusted data DTO (never concatenated as instructions)."""
-    operation: Literal["card", "lesson", "tutor", "memory"]
+    operation: Literal["card", "lesson", "tutor", "memory", "draft"]
     instructions: str = field(repr=False)
     data: dict = field(repr=False)
     max_output_tokens: int = 1500
@@ -181,7 +181,9 @@ class OpenAICompatibleAdapter:
                 status = response.status_code
                 # Decide before reading: a compressed body is never decoded (no decompression bombs).
                 encoding = response.headers.get("content-encoding", "identity").strip().lower()
-                raw, size = [], 0
+                raw, size, error_body = [], 0, None
+                if status != 200 and encoding in ("identity", ""):
+                    error_body = _bounded(response, MAX_ERROR_BYTES, httpx.HTTPError)
                 if status == 200 and encoding in ("identity", ""):
                     for chunk in response.iter_bytes():
                         size += len(chunk)
@@ -201,13 +203,15 @@ class OpenAICompatibleAdapter:
             return DispatchResult("uncertain", "timeout_after_send")
         except httpx.HTTPError:
             return DispatchResult("uncertain", "transport_error_after_send")
-        if status == 429:
-            return DispatchResult("not_sent" if self.profile.rate_limit_not_executed else "rate_limited",
-                                  "rate_limited")
-        if status in PRE_EXECUTION_REJECTIONS:
-            return DispatchResult("rejected", f"http_{status}")
         if status != 200:
-            return DispatchResult("uncertain", "server_error" if status >= 500 else f"http_{status}"[:16])
+            diagnostic = failure_diagnostic(status, error_body, self.profile.expected_upstream)
+            if status == 429:
+                return DispatchResult("not_sent" if self.profile.rate_limit_not_executed else "rate_limited",
+                                      "rate_limited", diagnostic=diagnostic)
+            if status in PRE_EXECUTION_REJECTIONS:
+                return DispatchResult("rejected", f"http_{status}", diagnostic=diagnostic)
+            return DispatchResult("uncertain", "server_error" if status >= 500 else f"http_{status}"[:16],
+                                  diagnostic=diagnostic)
         if encoding not in ("identity", ""):
             return DispatchResult("uncertain", "unsupported_encoding")
         return self._interpret(b"".join(raw))
@@ -248,6 +252,44 @@ class OpenAICompatibleAdapter:
         if not isinstance(content, str) or not content:
             return DispatchResult("invalid_output", "missing_content", usage, None, request_id, served)
         return DispatchResult("completed", "ok", usage, content, request_id, served)
+
+
+MAX_ERROR_BYTES = 4096
+
+
+def _bounded(response, limit: int, transport_error) -> bytes | None:
+    """At most ``limit`` bytes of an error body; None if longer or unreadable (the status still decides)."""
+    raw, size = [], 0
+    try:
+        for chunk in response.iter_bytes():
+            size += len(chunk)
+            if size > limit:
+                return None
+            raw.append(chunk)
+    except transport_error:
+        return None
+    return b"".join(raw)
+
+
+def failure_diagnostic(status: int, raw: bytes | None, expected_upstream: str | None = None) -> dict:
+    """Redacted failure facts for the owner: HTTP status, a numeric error code and the upstream.
+
+    The upstream is reported only as the pinned (non-secret) name or the fixed word ``other``. Messages, raw
+    upstream text, other metadata and any echoed request content are never kept, so neither prompt/source
+    text nor a credential can reach a log or summary through here.
+    """
+    code = upstream = None
+    try:
+        error = strict_json(raw.decode("utf-8")).get("error") if raw is not None else None
+    except (UnicodeDecodeError, ValueError, AttributeError):
+        error = None
+    if isinstance(error, dict):
+        if type(error.get("code")) is int and 100 <= error["code"] <= 599:
+            code = error["code"]
+        name = error.get("metadata", {}).get("provider_name") if isinstance(error.get("metadata"), dict) else None
+        if isinstance(name, str) and name:
+            upstream = name if expected_upstream is not None and name == expected_upstream else "other"
+    return {"status": status, "code": code, "upstream": upstream}
 
 
 def _openrouter_upstream(body: dict) -> str | None:
@@ -359,8 +401,44 @@ def fake_memory(request: dict) -> dict:
                                           "evidence": [a["index"] for a in asks][:20]}]}
 
 
+def fake_research_draft(request: dict) -> dict:
+    """Cites the first sentence of the first permitted extract; otherwise reports insufficient evidence."""
+    for item in request["evidence"]:
+        if item["text"].strip():
+            start, end = _first_sentence(item["text"])
+            return {"version": 1, "outcome": "qualified",
+                    "answer": "Synthetic draft: one examined source makes a related statement; this is fake output.",
+                    "claims": [{"text": "The examined source states its opening point.", "label": "supported",
+                                "citations": [{"evidence_id": item["evidence_id"], "start": start, "end": end,
+                                               "quote": item["text"][start:end]}]}],
+                    "limitations": ["Fake offline output; only one examined source was used."],
+                    "follow_ups": ["Find an independent source."]}
+    return {"version": 1, "outcome": "insufficient", "answer": "Synthetic draft: no examined evidence was supplied.",
+            "claims": [], "limitations": ["No permitted evidence."], "follow_ups": []}
+
+
+def fake_brainstorm(request: dict) -> dict:
+    return {"version": 1, "uses": ["A small synthetic experiment based on the selected items"],
+            "alternatives": ["Read more before trying anything"], "assumptions": ["Fake output: nothing was analysed"],
+            "missing_evidence": ["Whether the idea works outside the saved posts"], "risks": ["May not generalise"]}
+
+
+def fake_plan(request: dict) -> dict:
+    return {"version": 1, "goal": request["goal"][:500],
+            "assumptions": ["Fake output: a suggestion, not an analysis"], "prerequisites": [],
+            "risks": ["Unverified idea"], "success_criteria": ["A measurable result you define"],
+            "steps": [{"title": "Write down what success looks like", "detail": "Synthetic suggested step."},
+                      {"title": "Try the smallest version", "detail": ""}]}
+
+
 def fake_output(payload: dict) -> dict:
     """Deterministic contract-valid output for each operation, derived only from its DTO."""
+    if "research_request" in payload:
+        return fake_research_draft(payload["research_request"])
+    if "brainstorm_request" in payload:
+        return fake_brainstorm(payload["brainstorm_request"])
+    if "plan_request" in payload:
+        return fake_plan(payload["plan_request"])
     if "lesson_request" in payload:
         return fake_lesson(payload["lesson_request"])
     if "tutor_request" in payload:

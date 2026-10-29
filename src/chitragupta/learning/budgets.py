@@ -38,7 +38,8 @@ def _ensure(repo, account, kind, key, currency, cap, cap_requests):
                          (account, kind, key))])[0][0]
 
 
-LINK_TABLES = ("budget_reservations", "workflow_budget_links")  # routine cards / lesson-tutor-memory work
+# routine cards / lesson-tutor-memory work / research-brainstorm-plan drafting
+LINK_TABLES = ("budget_reservations", "workflow_budget_links", "assist_budget_links")
 
 
 def reserve(repo, *, owner, run_id, ordinal, account, policy, amount, day, batch_id=None, session_id=None,

@@ -45,4 +45,7 @@ class PlanningApiTests(LessonApiCase):
             self.assertEqual(client.post("/api/v1/connections/dismiss", json=pair).status_code, 204)
             self.assertNotIn(pair, [{"item_a": c["item_a"], "item_b": c["item_b"]}
                                     for c in client.get("/api/v1/connections").json()["connections"]])
+        self.assertEqual([b["id"] for b in client.get("/api/v1/brainstorms").json()["brainstorms"]],
+                         [made.json()["id"]])
+        self.assertEqual(self.client("bob").get("/api/v1/brainstorms").json(), {"brainstorms": []})
         self.assertEqual(client.delete(base).status_code, 204)

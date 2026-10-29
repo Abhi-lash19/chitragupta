@@ -7,6 +7,10 @@ import type {
   RevisionList, SearchQuery, SessionRequest, SessionState, Topic, TopicDeleteResult, TopicItemPage, TopicMergeResult,
   TopicPage, AuthoredSection, Lesson, LessonDepth, LessonList, MemoryAction, MemoryList, MemorySettings, MemorySettingsUpdate,
   MemoryUpdateResult, ProgressUpdate, QueuedRun, SourceSelection, TurnAccepted, TutorAction, TutorMessageList,
+  Adopted, Assessment, AssessmentCreate, AssessmentList, Brainstorm, BrainstormBody, BrainstormCreate, BrainstormList, ConnectionList,
+  DraftCreate, DraftKind, DraftList, DraftRun, FetchResults, PermissionUpdate, Plan, PlanAction, PlanBody, PlanCreate,
+  PlanList, PlanVersion, Report, ReportReviewIn, ResearchCreate, ResearchEvidence, ResearchList, ResearchResource,
+  ResearchSession, ResourceCreate, StepStatus,
 } from "./types";
 
 export interface ApiClient {
@@ -86,6 +90,54 @@ export interface ApiClient {
   updateMemory(id: string, action: MemoryAction, expectedVersion: number, text?: string): Promise<MemoryUpdateResult>;
   deleteMemory(id: string): Promise<void>;
   clearMemory(confirmation: string): Promise<void>;
+
+  // Phase 3 M5/M6: research sessions. Nothing is disclosed or fetched without an exact, active permission.
+  listResearch(): Promise<ResearchList>;
+  createResearch(body: ResearchCreate): Promise<ResearchSession>;
+  getResearch(id: string): Promise<ResearchSession>;
+  /** `expectedVersion` is the session's `question_version`. */
+  updateResearchQuestion(id: string, question: string, expectedVersion: number): Promise<ResearchSession>;
+  closeResearch(id: string): Promise<ResearchSession>;
+  deleteResearch(id: string): Promise<void>;
+  addResearchResource(id: string, body: ResourceCreate): Promise<ResearchResource>;
+  /** Grants exactly the listed pairs and/or revokes permission ids; `expectedVersion` is `permission_version`. */
+  setResearchPermissions(id: string, body: PermissionUpdate, expectedVersion: number): Promise<ResearchSession>;
+  fetchResearch(id: string, resourceIds: string[]): Promise<FetchResults>;
+  getResearchEvidence(id: string, evidenceId: string): Promise<ResearchEvidence>;
+  deleteResearchEvidence(id: string, evidenceId: string): Promise<void>;
+  listResearchAssessments(id: string): Promise<AssessmentList>;
+  assessResearchClaim(id: string, body: AssessmentCreate): Promise<Assessment>;
+  getResearchReport(id: string): Promise<Report>;
+  /** `expectedNumber` is the latest report version number, or 0 when none exists. */
+  saveResearchReport(id: string, body: string, expectedNumber: number): Promise<Report>;
+  reviewResearchReport(id: string, versionId: string, body: ReportReviewIn): Promise<Report>;
+
+  // Phase 3 M7: speculative brainstorms, tracked plans (steps are never performed) and connections.
+  createBrainstorm(body: BrainstormCreate): Promise<Brainstorm>;
+  listBrainstorms(): Promise<BrainstormList>;
+  getBrainstorm(id: string): Promise<Brainstorm>;
+  /** `expectedNumber` is the latest brainstorm version number, or 0 when none exists. */
+  addBrainstormVersion(id: string, body: BrainstormBody, expectedNumber: number): Promise<Brainstorm>;
+  deleteBrainstorm(id: string): Promise<void>;
+  listPlans(): Promise<PlanList>;
+  createPlan(body: PlanCreate): Promise<Plan>;
+  getPlan(id: string): Promise<Plan>;
+  /** Edit, reorder or delete steps as a new version; `expectedVersion` is the plan's `version`. */
+  updatePlan(id: string, body: PlanBody, expectedVersion: number): Promise<Plan>;
+  deletePlan(id: string): Promise<void>;
+  setPlanStep(id: string, stepId: string, status: StepStatus, expectedVersion: number): Promise<Plan>;
+  controlPlan(id: string, action: PlanAction, expectedVersion: number): Promise<Plan>;
+  getPlanVersion(id: string, versionId: string): Promise<PlanVersion>;
+  listConnections(): Promise<ConnectionList>;
+  dismissConnection(itemA: string, itemB: string): Promise<void>;
+
+  // Model-assisted drafts: queueing only records the request; the owner's CLI worker makes the proposal.
+  queueDraft(body: DraftCreate): Promise<DraftRun>;
+  listDrafts(kind: DraftKind, parentId: string): Promise<DraftList>;
+  /** `expectedVersion` is the parent's current version as the person saw it; a stale one is refused (412). */
+  adoptDraft(runId: string, expectedVersion: number): Promise<Adopted>;
+  dismissDraft(runId: string): Promise<void>;
+  cancelDraft(runId: string): Promise<DraftRun>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
@@ -94,7 +146,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   rate_limited: 429, database_unavailable: 503, migration_required: 503, internal_error: 500,
   policy_required: 409, provider_not_verified: 409, budget_exhausted: 409, idempotency_conflict: 409,
   invalid_state: 409, operation_uncertain: 409, stale_input: 409, topic_exists: 409, permission_required: 403,
-  context_too_large: 422,
+  context_too_large: 422, session_closed: 409, research_fetch_disabled: 409, too_many_resources: 409,
+  resource_not_in_item: 422, url_invalid: 422, url_port_refused: 422, citation_mismatch: 422,
 };
 
 export class ApiError extends Error {

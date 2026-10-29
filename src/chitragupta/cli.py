@@ -62,6 +62,9 @@ def parser():
     run.add_argument("--max-seconds", type=int, required=True)
     run.add_argument("--provider", required=True,
                      help="'fake' (offline) or 'openrouter' (pinned zero-price route only; refused until pinned).")
+    run.add_argument("--work", choices=["cards", "workflows", "drafts"], default="cards",
+                     help="'cards' (routine cards/categories), 'workflows' (queued lesson, tutor and memory runs) or "
+                          "'drafts' (queued research/brainstorm/plan drafts); the last two use the fake provider only.")
     return result
 
 
@@ -73,6 +76,8 @@ def learning(args):
             raise SafeError("remote_learning_not_authorized")
         if args.provider not in ("fake", "openrouter"):
             raise SafeError("provider_not_verified")
+        if args.work != "cards" and args.provider != "fake":
+            raise SafeError("provider_not_verified")   # no real route is approved for lessons, tutor, memory or drafts
         if not (1 <= args.max_jobs <= worker.MAX_JOBS and 1 <= args.max_seconds <= worker.MAX_SECONDS):
             raise SafeError("invalid_arguments")
     if args.command == "learning-reconcile" and not 1 <= args.limit <= jobs.MAX_BATCH:
@@ -88,7 +93,7 @@ def learning(args):
             return jobs.coverage(repository, args.owner), 0
         if args.command == "learning-reconcile":
             return jobs.reconcile(repository, args.owner, limit=args.limit), 0
-        extra = {"provider": args.provider, "fake": args.provider == "fake"}
+        extra = {"provider": args.provider, "fake": args.provider == "fake", "work": args.work}
         if args.provider == "fake":
             from .learning.providers import fake_provider
             provider = fake_provider()
@@ -103,8 +108,12 @@ def learning(args):
             provider, evidence = openrouter.activate(at=jobs.utcnow())
             extra["route_evidence"] = evidence.digest
         try:
-            summary = worker.run(repository, args.owner, provider, max_jobs=args.max_jobs,
-                                 max_seconds=args.max_seconds)
+            # Same finite single-worker contract for both: claim, recheck policy/budget, reserve, dispatch, fence.
+            bounds = {"max_jobs": args.max_jobs, "max_seconds": args.max_seconds}
+            if args.work == "cards":
+                summary = worker.run(repository, args.owner, provider, **bounds)
+            else:
+                summary = worker.run_workflows(repository, args.owner, provider, drafts=args.work == "drafts", **bounds)
         finally:
             provider.close()
         return summary | extra, 0

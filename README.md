@@ -134,7 +134,19 @@ This is the selected planning architecture, not a working integration or permiss
 
 **Phase 1A and Phase 1B PASS; Phase 2 CLOSED / PASS (D-63, 2026-10-27).** The owner accepts D-62's scoped self-review and owner-confirmed import, search, notes persistence after restart and mobile UI acceptance, with the recorded operating limits. Historical final evidence: Python 224 run / 223 passed / one expected Windows symlink skip; integrated browser 105/105; permission hooks 34/34; one Dev verification used 75/100 HTTP requests. These are recorded results, not new runs. Owner testimony is not an agent-run private P2-02 count report. Earlier findings and results remain in [M5 evidence](docs/phase2-m5-verification.md), [M3/M4 evidence](docs/phase2-m34-verification.md) and [Dev evidence](docs/dev-db-integration.md).
 
-**Expanded 3A–3D programme approved; no Phase 3 implementation authorized yet (D-64).** Learning remains `not_enabled`; eleven migrations end at `0002b`. Next: when requested, prepare one comprehensive 3A–3D implementation plan for one owner review/approval (D-67), then execute all included milestones continuously. D-65 approves task-scoped Dev access under [AGENTS.md](AGENTS.md); D-67 refines D-66: ordinary technical decisions, approved dependencies, tests, repairs, self-reviews and progress updates need no repeated approval. Stop for unresolved blockers, material scope changes, paid APIs, destructive operations, unauthorized data access or deployment; Git/publication prohibitions and Phase 4 boundaries remain. This workflow/hook update creates no implementation plan or feature and activates no Dev task.
+**Phase 3 implementation in progress under the approved plan (D-68), offline only; no real provider is active.**
+
+| Milestone | Status |
+| --- | --- |
+| 3A (M0–M2) | Self-review PASS: cards, categories, topics, dashboard. |
+| M3/M4 | Lessons, tutor and automatic memory: backend, API and UI implemented. Their queued runs are processed only by an explicit, bounded command: `learning-run --work workflows --provider fake` (`--work cards`, the default, keeps routine cards unchanged). |
+| M5–M7 | Research permissions and bound exact-URL fetch (off unless `serve --research-fetch enabled`), evidence assessments and reports, and connections, brainstorms and editable plans: backend, API and UI implemented. Model-assisted research, brainstorm and plan drafts are proposals only, adopted explicitly. They are processed only by `learning-run --work drafts --provider fake`. |
+| M8 | Offline PASS: lexical retrieval baseline measured. Embeddings not adopted (candidates not installed, so unmeasured). |
+| M9 | Offline regression and local upgrade/backup/restore/erasure evidence PASS. The bounded Dev task is blocked until the owner provides backup/restore evidence. |
+
+- **OpenRouter:** the D-69 real-bookmark canary found no suitable zero-price route, so OpenRouter stays disabled.
+- **Learning:** runs only with the offline `fake` provider, visibly labelled.
+- **Evidence and gates:** see the Current handover in [decisions and progress](docs/decisions-and-progress.md). D-65/D-67 workflow rules and the Git/publication and Phase 4 boundaries still apply.
 
 ## Working with Codex and Claude Code
 

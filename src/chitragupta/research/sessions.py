@@ -313,7 +313,10 @@ def delete_evidence(repo, owner, session_id, evidence_id):
                                     "evidence_id IN (SELECT id FROM research_evidence WHERE owner_id=? AND session_id=?)",
                                     (owner, identifier(evidence_id), owner, session["id"])),
                                    ("DELETE FROM research_evidence WHERE owner_id=? AND session_id=? AND id=? "
-                                    "RETURNING id", (owner, session["id"], identifier(evidence_id)))])[1]
+                                    "RETURNING id", (owner, session["id"], identifier(evidence_id))),
+                                   # model drafts may quote the deleted extract: they go too
+                                   ("DELETE FROM assist_proposals WHERE owner_id=? AND kind='research_draft' "
+                                    "AND parent_id=?", (owner, session["id"]))])[1]
         finally:
             repo._erasure_owner = None
         if not deleted:
@@ -337,6 +340,7 @@ def delete_session(repo, owner, session_id):
                 (f"DELETE FROM assessment_citations WHERE owner_id=? AND assessment_id {in_session}",
                  (owner, owner, sid)),
                 ("DELETE FROM research_assessments WHERE owner_id=? AND session_id=?", (owner, sid)),
+                ("DELETE FROM assist_proposals WHERE owner_id=? AND kind='research_draft' AND parent_id=?", (owner, sid)),
                 *((f"DELETE FROM {table} WHERE owner_id=? AND session_id=?", (owner, sid)) for table in (
                     "research_evidence", "research_fetches", "research_permissions", "research_resources")),
                 ("DELETE FROM research_sessions WHERE owner_id=? AND id=?", (owner, sid))])

@@ -8,6 +8,7 @@ ambiguous dispatches stay ``uncertain`` with their hold and are never resent.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import timedelta
 from uuid import uuid4
 
@@ -16,7 +17,19 @@ from . import budgets, jobs
 from .contracts import CHARGED_OUTCOMES, ContractError, decode
 from .jobs import iso, owner_state, parse_iso, usable_policy
 
-LINKS = "workflow_budget_links"
+
+@dataclass(frozen=True)
+class Tables:
+    """One run/attempt/budget-link table set; both sets share this exact protocol."""
+    runs: str
+    attempts: str
+    links: str
+    kinds: tuple[str, ...]
+
+
+WORKFLOW = Tables("workflow_runs", "workflow_attempts", "workflow_budget_links", ("lesson", "tutor", "memory"))
+ASSIST = Tables("assist_runs", "assist_attempts", "assist_budget_links", ("research_draft", "brainstorm", "plan"))
+LINKS = WORKFLOW.links
 OPEN = ("queued", "budget_paused", "retry_wait")
 
 
@@ -47,59 +60,64 @@ def create(repo, owner, *, kind, lesson_id, client_operation_id, request_digest,
     return repo._batch([("SELECT * FROM workflow_runs WHERE owner_id=? AND id=?", (owner, run_id))])[0][0], True
 
 
-def _recover(repo, owner, at):
-    expired = repo._batch([("SELECT id, attempts FROM workflow_runs WHERE owner_id=? AND state='leased' "
+def _recover(repo, owner, at, t: Tables = WORKFLOW):
+    expired = repo._batch([(f"SELECT id, attempts FROM {t.runs} WHERE owner_id=? AND state='leased' "
                             "AND lease_expires_at<=?", (owner, iso(at)))])[0]
     steps = []
     for run in expired:
         if run["attempts"]:
-            steps.append(("UPDATE workflow_attempts SET state='uncertain', reason='lease_expired_after_dispatch' "
+            steps.append((f"UPDATE {t.attempts} SET state='uncertain', reason='lease_expired_after_dispatch' "
                           "WHERE owner_id=? AND run_id=? AND ordinal=? AND state='dispatched'",
                           (owner, run["id"], run["attempts"])))
-            steps.append(("UPDATE workflow_runs SET state='uncertain', reason='lease_expired_after_dispatch', "
+            steps.append((f"UPDATE {t.runs} SET state='uncertain', reason='lease_expired_after_dispatch', "
                           "lease_owner=NULL, lease_expires_at=NULL, updated_at=? WHERE owner_id=? AND id=?",
                           (iso(at), owner, run["id"])))
         else:
-            steps.append(("UPDATE workflow_runs SET state='queued', lease_owner=NULL, lease_expires_at=NULL, "
+            steps.append((f"UPDATE {t.runs} SET state='queued', lease_owner=NULL, lease_expires_at=NULL, "
                           "updated_at=? WHERE owner_id=? AND id=?", (iso(at), owner, run["id"])))
     repo._batch(steps)
 
 
-def claim_next(repo, owner, session_id, *, kinds=("lesson", "tutor", "memory"), at=None,
-               lease_seconds=jobs.LEASE_SECONDS):
+def claim_next(repo, owner, session_id, *, kinds=None, at=None, lease_seconds=jobs.LEASE_SECONDS,
+               tables: Tables = WORKFLOW):
     at = at or jobs.utcnow()
+    t, kinds = tables, kinds or tables.kinds
     marks = ",".join("?" * len(kinds))
     with repo.transaction():
-        _recover(repo, owner, at)
+        _recover(repo, owner, at, t)
         policy = usable_policy(repo, owner, at)
         if policy is None:
             return None
         state = owner_state(repo, owner, at)
         rows = repo._batch([(
-            f"SELECT * FROM workflow_runs WHERE owner_id=? AND config_hash=? AND kind IN ({marks}) AND "
+            f"SELECT * FROM {t.runs} WHERE owner_id=? AND config_hash=? AND kind IN ({marks}) AND "
             "(state IN ('queued','budget_paused') OR (state='retry_wait' AND next_attempt_at<=?)) "
             "ORDER BY next_attempt_at, created_at, id LIMIT 1", (owner, policy["config_hash"], *kinds, iso(at)))])[0]
         if not rows:
             return None
         run = rows[0]
         if run["deletion_generation"] != state["deletion_generation"]:
-            repo._batch([("UPDATE workflow_runs SET state='superseded', reason='deleted', updated_at=? "
+            repo._batch([(f"UPDATE {t.runs} SET state='superseded', reason='deleted', updated_at=? "
                           "WHERE owner_id=? AND id=?", (iso(at), owner, run["id"]))])
             return None
         fence = state["fence"] + 1
         repo._batch([
             ("UPDATE owner_learning_state SET fence=?, updated_at=? WHERE owner_id=?", (fence, iso(at), owner)),
-            ("UPDATE workflow_runs SET state='leased', lease_owner=?, lease_expires_at=?, fence=?, updated_at=? "
+            (f"UPDATE {t.runs} SET state='leased', lease_owner=?, lease_expires_at=?, fence=?, updated_at=? "
              "WHERE owner_id=? AND id=? AND state=?",
              (session_id, iso(at + timedelta(seconds=lease_seconds)), fence, iso(at), owner, run["id"], run["state"]))])
-        leased = repo._batch([("SELECT * FROM workflow_runs WHERE owner_id=? AND id=?", (owner, run["id"]))])[0][0]
+        leased = repo._batch([(f"SELECT * FROM {t.runs} WHERE owner_id=? AND id=?", (owner, run["id"]))])[0][0]
         if leased["lease_owner"] != session_id or leased["fence"] != fence:
             raise SafeError("claim_conflict")
-        return {"run": leased, "fence": fence, "policy": policy, "session_id": session_id}
+        return {"run": leased, "fence": fence, "policy": policy, "session_id": session_id, "tables": t}
+
+
+def _t(claim) -> Tables:
+    return claim.get("tables", WORKFLOW)
 
 
 def _owns(repo, owner, claim, at):
-    rows = repo._batch([("SELECT * FROM workflow_runs WHERE owner_id=? AND id=?", (owner, claim["run"]["id"]))])[0]
+    rows = repo._batch([(f"SELECT * FROM {_t(claim).runs} WHERE owner_id=? AND id=?", (owner, claim["run"]["id"]))])[0]
     if not rows:
         return False, None
     run = rows[0]
@@ -111,7 +129,7 @@ def release_lease(repo, owner, claim, state, reason, *, at):
     with repo.transaction():
         owned, _ = _owns(repo, owner, claim, at)
         if owned:
-            repo._batch([("UPDATE workflow_runs SET state=?, reason=?, lease_owner=NULL, lease_expires_at=NULL, "
+            repo._batch([(f"UPDATE {_t(claim).runs} SET state=?, reason=?, lease_owner=NULL, lease_expires_at=NULL, "
                           "updated_at=? WHERE owner_id=? AND id=?", (state, reason, iso(at), owner, claim["run"]["id"]))])
 
 
@@ -135,12 +153,13 @@ def begin(repo, owner, claim, request, *, at, lease_seconds=jobs.LEASE_SECONDS):
             ordinal = run["attempts"] + 1
             if ordinal > jobs.MAX_ATTEMPTS:
                 raise SafeError("attempts_exhausted")
-            repo._batch([("INSERT INTO workflow_attempts VALUES (?,?,?,?,?,'dispatched',NULL,NULL,?,NULL,NULL,NULL,?,NULL)",
+            t = _t(claim)
+            repo._batch([(f"INSERT INTO {t.attempts} VALUES (?,?,?,?,?,'dispatched',NULL,NULL,?,NULL,NULL,NULL,?,NULL)",
                           (owner, run["id"], ordinal, claim["fence"], claim["session_id"], amount, iso(at)))])
             budgets.reserve(repo, owner=owner, run_id=run["id"], ordinal=ordinal, account=state["budget_account"],
                             policy=policy, amount=amount, day=iso(at)[:10], session_id=claim["session_id"],
-                            links=LINKS)
-            repo._batch([("UPDATE workflow_runs SET attempts=?, lease_expires_at=?, updated_at=? WHERE owner_id=? "
+                            links=t.links)
+            repo._batch([(f"UPDATE {t.runs} SET attempts=?, lease_expires_at=?, updated_at=? WHERE owner_id=? "
                           "AND id=?", (ordinal, iso(at + timedelta(seconds=lease_seconds)), iso(at), owner, run["id"]))])
             return {"ordinal": ordinal, "policy": policy, "output_tokens": output_tokens}
     except SafeError as error:
@@ -160,10 +179,10 @@ def finalize(repo, owner, claim, dispatch, result, *, model, accept, at):
     ``accept`` raises ContractError for invalid content or SafeError(<reason>) when its inputs changed
     (e.g. lesson deleted, history cleared, memory generation advanced); both leave nothing published.
     """
-    ordinal, policy = dispatch["ordinal"], dispatch["policy"]
+    ordinal, policy, t = dispatch["ordinal"], dispatch["policy"], _t(claim)
     with repo.transaction():
         owned, run = _owns(repo, owner, claim, at)
-        attempt = repo._batch([("SELECT state FROM workflow_attempts WHERE owner_id=? AND run_id=? AND ordinal=?",
+        attempt = repo._batch([(f"SELECT state FROM {t.attempts} WHERE owner_id=? AND run_id=? AND ordinal=?",
                                 (owner, claim["run"]["id"], ordinal))])[0]
         if not owned or not attempt or attempt[0]["state"] != "dispatched":
             return "fence_lost"
@@ -188,7 +207,7 @@ def finalize(repo, owner, claim, dispatch, result, *, model, accept, at):
             stale = "policy_revoked"
         spent = budgets.actual_micros(policy, usage.input_tokens, usage.output_tokens) if usage else None
         if outcome in CHARGED_OUTCOMES:
-            budgets.settle(repo, owner, run["id"], ordinal, spent, links=LINKS)
+            budgets.settle(repo, owner, run["id"], ordinal, spent, links=t.links)
             attempt_state = "settled"
             if outcome == "completed" and stale is None:
                 try:
@@ -203,7 +222,7 @@ def finalize(repo, owner, claim, dispatch, result, *, model, accept, at):
             else:
                 new_state, new_reason = "failed", reason
         elif outcome in ("not_sent", "rejected", "cancelled"):
-            budgets.release(repo, owner, run["id"], ordinal, links=LINKS)
+            budgets.release(repo, owner, run["id"], ordinal, links=t.links)
             attempt_state, spent = "released", 0
             retry = outcome == "not_sent" and ordinal < jobs.MAX_ATTEMPTS and stale is None
             new_state, new_reason = ("retry_wait", reason) if retry else (
@@ -211,20 +230,20 @@ def finalize(repo, owner, claim, dispatch, result, *, model, accept, at):
         else:
             attempt_state, spent, new_state, new_reason = "uncertain", None, "uncertain", reason
         next_at = at + timedelta(seconds=jobs.RETRY_BACKOFF[min(ordinal, len(jobs.RETRY_BACKOFF)) - 1])
-        repo._batch([("UPDATE workflow_attempts SET state=?, outcome=?, reason=?, spent_micros=?, input_tokens=?, "
+        repo._batch([(f"UPDATE {t.attempts} SET state=?, outcome=?, reason=?, spent_micros=?, input_tokens=?, "
                       "output_tokens=?, settled_at=? WHERE owner_id=? AND run_id=? AND ordinal=?",
                       (attempt_state, result.outcome, reason[:64], spent, usage.input_tokens if usage else None,
                        usage.output_tokens if usage else None, iso(at), owner, run["id"], ordinal)),
-                     ("UPDATE workflow_runs SET state=?, reason=?, lease_owner=NULL, lease_expires_at=NULL, "
+                     (f"UPDATE {t.runs} SET state=?, reason=?, lease_owner=NULL, lease_expires_at=NULL, "
                       "next_attempt_at=?, updated_at=? WHERE owner_id=? AND id=?",
                       (new_state, new_reason and new_reason[:64], iso(next_at), iso(at), owner, run["id"]))]
                     + publish)
         return new_state
 
 
-def erase_steps(repo, owner):
-    holds = repo._batch([(f"SELECT DISTINCT run_id, ordinal FROM {LINKS} WHERE owner_id=? AND state='held'",
+def erase_steps(repo, owner, t: Tables = WORKFLOW):
+    holds = repo._batch([(f"SELECT DISTINCT run_id, ordinal FROM {t.links} WHERE owner_id=? AND state='held'",
                           (owner,))])[0]
     for hold in holds:
-        budgets.charge_worst_case(repo, owner, hold["run_id"], hold["ordinal"], links=LINKS)
-    return (LINKS, "workflow_attempts", "workflow_runs")
+        budgets.charge_worst_case(repo, owner, hold["run_id"], hold["ordinal"], links=t.links)
+    return (t.links, t.attempts, t.runs)

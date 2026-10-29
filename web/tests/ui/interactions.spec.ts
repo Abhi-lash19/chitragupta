@@ -63,7 +63,8 @@ test("revision choice succeeds, and a 409 revision change is explained", async (
   await page.getByRole("radio", { name: /Revision 3/ }).check();
   await expect(page.getByText("Update 2: the author revised this claim")).toBeVisible();
   await page.getByRole("button", { name: "Show this revision" }).click();
-  await expect(page.getByText("Your choice", { exact: true })).toBeVisible();
+  // Scoped to the revisions: a manual label badge elsewhere on the page also reads "Your choice" (3A labels).
+  await expect(page.getByRole("group", { name: "Revisions" }).getByText("Your choice", { exact: true })).toBeVisible();
 
   await page.goto(`/items/${ITEMS.conflict}?scenario=revision-changed`);
   await ready(page, "ready");

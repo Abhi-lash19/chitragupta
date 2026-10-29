@@ -10,6 +10,8 @@ export const SCENARIOS = [
   // Phase 3 M3/M4: lesson and tutor runs paused by a spending cap; a tutor turn whose first response is lost
   // after the server saved it (a retry with the same turn key must not duplicate it); memory never enabled.
   "lesson-budget", "lesson-flaky", "memory-off",
+  // Phase 3 M5-M7: a server started without research fetching; a draft whose parent changes before adoption.
+  "research-fetch-off", "draft-stale",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 

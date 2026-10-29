@@ -7,6 +7,7 @@ import type {
 } from "@/lib/api/types";
 import { MockKnowledge, type BaseDetail, type BaseSummary } from "./mock-knowledge";
 import { MockLessons } from "./mock-lessons";
+import { MockResearch } from "./mock-research";
 import { FAILING, fixedPreview, type Scenario } from "./scenarios";
 
 /** Dataset entries carry Phase 2 fields; labels, learning and category choices are derived in memory. */
@@ -34,6 +35,7 @@ export class MockApiClient implements ApiClient {
   private readonly runs: ImportRun[];
   private readonly knowledge: MockKnowledge;
   private readonly lessons: MockLessons;
+  private readonly research: MockResearch;
   private polls = 0;
   private unlocked = false;
   private ended = false;
@@ -44,6 +46,7 @@ export class MockApiClient implements ApiClient {
     this.runs = scenario === "empty" ? [] : structuredClone(dataset.import_runs);
     this.knowledge = new MockKnowledge(this.entries, scenario);
     this.lessons = new MockLessons(this.entries, scenario, () => this.knowledge.canQueue());
+    this.research = new MockResearch(this.entries, scenario, () => this.knowledge.canQueue());
   }
 
   private async respond<T>(value: () => T | Promise<T>): Promise<T> {
@@ -289,6 +292,47 @@ export class MockApiClient implements ApiClient {
   updateMemory: ApiClient["updateMemory"] = (id, action, expected, text) => this.respond(() => this.lessons.updateMemory(id, action, expected, text));
   deleteMemory: ApiClient["deleteMemory"] = (id) => this.respond(() => this.lessons.deleteMemory(id));
   clearMemory: ApiClient["clearMemory"] = (confirmation) => this.respond(() => this.lessons.clearMemory(confirmation));
+
+  // ---- Phase 3 M5-M7 research, brainstorms, plans, connections and drafts (state lives in MockResearch) ----
+
+  listResearch = () => this.respond(() => this.research.listResearch());
+  createResearch: ApiClient["createResearch"] = (body) => this.respond(() => this.research.createResearch(body));
+  getResearch: ApiClient["getResearch"] = (id) => this.respond(() => this.research.getResearch(id));
+  updateResearchQuestion: ApiClient["updateResearchQuestion"] = (id, question, expected) => this.respond(() => this.research.updateQuestion(id, question, expected));
+  closeResearch: ApiClient["closeResearch"] = (id) => this.respond(() => this.research.closeResearch(id));
+  deleteResearch: ApiClient["deleteResearch"] = (id) => this.respond(() => this.research.deleteResearch(id));
+  addResearchResource: ApiClient["addResearchResource"] = (id, body) => this.respond(() => this.research.addResource(id, body));
+  setResearchPermissions: ApiClient["setResearchPermissions"] = (id, body, expected) => this.respond(() => this.research.setPermissions(id, body, expected));
+  fetchResearch: ApiClient["fetchResearch"] = (id, resourceIds) => this.respond(() => this.research.fetch(id, resourceIds));
+  getResearchEvidence: ApiClient["getResearchEvidence"] = (id, evidenceId) => this.respond(() => this.research.evidence(id, evidenceId));
+  deleteResearchEvidence: ApiClient["deleteResearchEvidence"] = (id, evidenceId) => this.respond(() => this.research.deleteEvidence(id, evidenceId));
+  listResearchAssessments: ApiClient["listResearchAssessments"] = (id) => this.respond(() => this.research.assessments(id));
+  assessResearchClaim: ApiClient["assessResearchClaim"] = (id, body) => this.respond(() => this.research.assess(id, body));
+  getResearchReport: ApiClient["getResearchReport"] = (id) => this.respond(() => this.research.report(id));
+  saveResearchReport: ApiClient["saveResearchReport"] = (id, body, expected) => this.respond(() => this.research.saveReport(id, body, expected));
+  reviewResearchReport: ApiClient["reviewResearchReport"] = (id, versionId, body) => this.respond(() => this.research.review(id, versionId, body));
+
+  createBrainstorm: ApiClient["createBrainstorm"] = (body) => this.respond(() => this.research.createBrainstorm(body));
+  listBrainstorms: ApiClient["listBrainstorms"] = () => this.respond(() => this.research.listBrainstorms());
+  getBrainstorm: ApiClient["getBrainstorm"] = (id) => this.respond(() => this.research.getBrainstorm(id));
+  addBrainstormVersion: ApiClient["addBrainstormVersion"] = (id, body, expected) => this.respond(() => this.research.addBrainstormVersion(id, body, expected));
+  deleteBrainstorm: ApiClient["deleteBrainstorm"] = (id) => this.respond(() => this.research.deleteBrainstorm(id));
+  listPlans = () => this.respond(() => this.research.listPlans());
+  createPlan: ApiClient["createPlan"] = (body) => this.respond(() => this.research.createPlan(body));
+  getPlan: ApiClient["getPlan"] = (id) => this.respond(() => this.research.getPlan(id));
+  updatePlan: ApiClient["updatePlan"] = (id, body, expected) => this.respond(() => this.research.updatePlan(id, body, expected));
+  deletePlan: ApiClient["deletePlan"] = (id) => this.respond(() => this.research.deletePlan(id));
+  setPlanStep: ApiClient["setPlanStep"] = (id, stepId, status, expected) => this.respond(() => this.research.setStep(id, stepId, status, expected));
+  controlPlan: ApiClient["controlPlan"] = (id, action, expected) => this.respond(() => this.research.control(id, action, expected));
+  getPlanVersion: ApiClient["getPlanVersion"] = (id, versionId) => this.respond(() => this.research.planVersion(id, versionId));
+  listConnections = () => this.respond(() => this.research.listConnections());
+  dismissConnection: ApiClient["dismissConnection"] = (itemA, itemB) => this.respond(() => this.research.dismissConnection(itemA, itemB));
+
+  queueDraft: ApiClient["queueDraft"] = (body) => this.respond(() => this.research.queueDraft(body));
+  listDrafts: ApiClient["listDrafts"] = (kind, parentId) => this.respond(() => this.research.listDrafts(kind, parentId));
+  adoptDraft: ApiClient["adoptDraft"] = (runId, expected) => this.respond(() => this.research.adopt(runId, expected));
+  dismissDraft: ApiClient["dismissDraft"] = (runId) => this.respond(() => this.research.dismissDraft(runId));
+  cancelDraft: ApiClient["cancelDraft"] = (runId) => this.respond(() => this.research.cancelDraft(runId));
 
   private filtered(query: ListQuery): ItemSummary[] {
     const origin = query.label_origin ?? undefined;

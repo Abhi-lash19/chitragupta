@@ -99,14 +99,19 @@ def add_brainstorm_version(repo, owner, brainstorm_id, *, body, expected_number,
     at = at or utcnow()
     body = _model(BrainstormBody, body)
     with repo.transaction():
-        get_brainstorm(repo, owner, brainstorm_id)
-        latest = repo._batch([("SELECT max(number) FROM brainstorm_versions WHERE owner_id=? AND brainstorm_id=?",
-                               (owner, brainstorm_id))])[0][0][0] or 0
-        if latest != expected_number:
-            raise SafeError("version_mismatch")
-        repo._batch([("INSERT INTO brainstorm_versions VALUES (?,?,?,?,?,?,?,?)",
-                      (owner, uuid4().hex, brainstorm_id, latest + 1, author, int(fake), body.model_dump_json(), iso(at)))])
-        return get_brainstorm(repo, owner, brainstorm_id)
+        return _brainstorm_version(repo, owner, brainstorm_id, body, expected_number, author, fake, at)
+
+
+def _brainstorm_version(repo, owner, brainstorm_id, body: BrainstormBody, expected_number, author, fake, at) -> dict:
+    """Append inside the caller's transaction (also used when adopting a model draft)."""
+    brainstorm_id = get_brainstorm(repo, owner, brainstorm_id)["id"]
+    latest = repo._batch([("SELECT max(number) FROM brainstorm_versions WHERE owner_id=? AND brainstorm_id=?",
+                           (owner, brainstorm_id))])[0][0][0] or 0
+    if latest != expected_number:
+        raise SafeError("version_mismatch")
+    repo._batch([("INSERT INTO brainstorm_versions VALUES (?,?,?,?,?,?,?,?)",
+                  (owner, uuid4().hex, brainstorm_id, latest + 1, author, int(fake), body.model_dump_json(), iso(at)))])
+    return get_brainstorm(repo, owner, brainstorm_id)
 
 
 def get_brainstorm(repo, owner, brainstorm_id) -> dict:
@@ -123,10 +128,19 @@ def get_brainstorm(repo, owner, brainstorm_id) -> dict:
                           "created_at": v["created_at"], **json.loads(v["body_json"])} for v in versions]}
 
 
+def list_brainstorms(repo, owner) -> list[dict]:
+    rows = repo._batch([("SELECT b.id, b.question, b.created_at, (SELECT count(*) FROM brainstorm_versions v "
+                         "WHERE v.owner_id=b.owner_id AND v.brainstorm_id=b.id) n FROM brainstorms b WHERE b.owner_id=? "
+                         "ORDER BY b.created_at DESC, b.id LIMIT 100", (owner,))])[0]
+    return [{"id": r["id"], "question": r["question"], "created_at": r["created_at"], "versions": r["n"]} for r in rows]
+
+
 def delete_brainstorm(repo, owner, brainstorm_id) -> None:
     with repo.transaction():
         b = get_brainstorm(repo, owner, brainstorm_id)
         repo._batch([("UPDATE action_plans SET brainstorm_id=NULL WHERE owner_id=? AND brainstorm_id=?", (owner, b["id"])),
+                     ("DELETE FROM assist_proposals WHERE owner_id=? AND kind='brainstorm' AND parent_id=?",
+                      (owner, b["id"])),
                      ("DELETE FROM brainstorm_versions WHERE owner_id=? AND brainstorm_id=?", (owner, b["id"])),
                      ("DELETE FROM brainstorms WHERE owner_id=? AND id=?", (owner, b["id"]))])
 
@@ -259,7 +273,9 @@ def list_plans(repo, owner) -> list[dict]:
 def delete_plan(repo, owner, plan_id) -> None:
     with repo.transaction():
         plan = _plan(repo, owner, plan_id)
-        repo._batch([("DELETE FROM plan_versions WHERE owner_id=? AND plan_id=?", (owner, plan["id"])),
+        repo._batch([("DELETE FROM assist_proposals WHERE owner_id=? AND kind='plan' AND parent_id=?",
+                      (owner, plan["id"])),
+                     ("DELETE FROM plan_versions WHERE owner_id=? AND plan_id=?", (owner, plan["id"])),
                      ("DELETE FROM action_plans WHERE owner_id=? AND id=?", (owner, plan["id"]))])
 
 
