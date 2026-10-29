@@ -181,6 +181,13 @@ class IsolationBoundaryTests(unittest.TestCase):
         with self.assertRaises(SafeError):
             self.image.script("../probe.py")
 
+    def test_activation_preflight_launches_the_real_boundary_and_fails_closed(self):
+        # Real-provider activation gate: an actual zero-capability launch, not a mocked denial.
+        self.assertEqual(self.iso.preflight(), self.iso.TokenEvidence(True, 0, "S-1-16-4096"))
+        with patch.object(self.iso, "run_worker", side_effect=OSError("synthetic")), \
+                self.assertRaises(self.iso.IsolationUnavailable):
+            self.iso.preflight()
+
 
 if __name__ == "__main__":
     unittest.main()

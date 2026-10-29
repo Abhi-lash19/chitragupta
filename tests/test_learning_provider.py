@@ -146,12 +146,12 @@ class E1TransportCaseTests(OfflineCase):
                                              "model": "m", "served_model": "m", **bad})
         self.assertEqual(repr(providers.Secret(SECRET)), "Secret(***)")
 
-    def test_settings_default_to_no_provider_and_accept_only_explicit_fake(self):
+    def test_settings_default_to_no_provider_and_accept_only_explicit_choices(self):
         from chitragupta.api.settings import Settings
         self.assertEqual(Settings(database=self.root / "db.sqlite3").learning_provider, "disabled")
         self.assertEqual(Settings(database=self.root / "db.sqlite3", learning_provider="fake").learning_provider,
                          "fake")
-        for value in ("openrouter", "groq", "", None):
+        for value in ("groq", "sarvam", "", None):
             with self.subTest(value=value), self.assertRaisesRegex(SafeError, "invalid_configuration"):
                 Settings(database=self.root / "db.sqlite3", learning_provider=value)
 

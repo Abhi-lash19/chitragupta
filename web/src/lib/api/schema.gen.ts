@@ -1362,7 +1362,7 @@ export interface components {
              * Allowed Providers
              * @description Providers this server can verify
              */
-            allowed_providers: "fake"[];
+            allowed_providers: ("fake" | "openrouter")[];
             /** @description The latest policy version (it may be superseded or revoked) */
             policy: components["schemas"]["Policy"] | null;
         };

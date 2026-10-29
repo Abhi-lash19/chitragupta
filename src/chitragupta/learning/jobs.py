@@ -65,9 +65,13 @@ def owner_state(repo, owner, at):
 
 def profile_identity(provider: str) -> str:
     from .providers import FAKE_PROFILE_KW, ProviderProfile
-    if provider != "fake":
-        raise SafeError("provider_not_verified")  # no real profile is verified before the provider checkpoint
-    return ProviderProfile(**FAKE_PROFILE_KW).identity
+    if provider == "fake":
+        return ProviderProfile(**FAKE_PROFILE_KW).identity
+    if provider == "openrouter":
+        from .openrouter import PINNED_ROUTE
+        if PINNED_ROUTE is not None:   # the pinned model/upstream/preferences are part of the work identity
+            return PINNED_ROUTE.profile().identity
+    raise SafeError("provider_not_verified")  # Groq/Sarvam stay disabled; OpenRouter needs a pinned route
 
 
 def config_hash(provider: str, max_input_tokens: int, max_output_tokens: int) -> str:
@@ -92,6 +96,9 @@ def _validate_policy(body, allowed_providers, at):
     if any(not 0 <= body[k] <= budgets.MAX_MICROS for k in numbers) or not 0 <= body["margin_percent"] <= 100 \
             or not 1 <= body["max_input_tokens"] <= 32000 or not 1 <= body["max_output_tokens"] <= 8000 \
             or not 1 <= body["day_request_cap"] <= 100000:
+        raise SafeError("invalid_request")
+    # Plan 10.4: OpenRouter is zero-price only; every monetary value must be zero (no paid fallback/top-up).
+    if body["provider"] == "openrouter" and (body["currency"] != "USD" or any(body[k] for k in numbers)):
         raise SafeError("invalid_request")
     expires = parse_iso(body["expires_at"])
     if not at < expires <= at + timedelta(days=POLICY_MAX_DAYS):

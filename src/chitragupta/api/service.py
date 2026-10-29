@@ -23,7 +23,10 @@ ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "a
 
 
 def allowed_providers(settings):
-    """Settings can enable only the offline fake; no real provider is verified before its checkpoint."""
+    """The offline fake, or OpenRouter once a route is pinned; Groq and Sarvam stay disabled."""
+    if settings.learning_provider == "openrouter":
+        from ..learning.openrouter import PINNED_ROUTE
+        return {"openrouter"} if PINNED_ROUTE is not None else set()
     return {"fake"} if settings.learning_provider == "fake" else set()
 
 

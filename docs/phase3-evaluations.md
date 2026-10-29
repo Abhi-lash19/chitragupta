@@ -95,6 +95,16 @@ Short-lived Sarvam/Groq/OpenRouter credentials and the local secret mechanism, p
 consent, finite canary limits, verified zero-price exact OpenRouter routes, and human E5 review. Until then
 the provider setting accepts only `disabled` (default) or explicitly labelled `fake`.
 
+### OpenRouter-only offline setup (2026-10-29)
+
+The owner chose OpenRouter only; Groq and Sarvam stay disabled. The exact-route pin, the zero-price
+endpoint verifier, the served-upstream check through `openrouter_metadata`, the local key loader and the
+activation gate are all implemented. The gate runs the pin, policy, a real AppContainer preflight, the
+key and then a single catalog lookup. Everything is tested with synthetic transports only
+([checkpoint record](phase3-provider-checkpoint.md)). No route is pinned and no live price, privacy,
+quality or availability evidence exists yet: E5 and plan 10.5 criteria remain **unverified**. Isolation
+is now also checked at every real activation (`isolation.preflight`, an actual zero-capability launch).
+
 ### Network and download consumption (cumulative, plan 10.2 ceilings)
 
 Two `pip lock` resolutions (metadata only via PEP 658 files; no wheel installed) and three PyPI JSON metadata

@@ -65,7 +65,7 @@ class Policy(Response):
 
 class PolicyState(Response):
     policy: Policy | None = Field(description="The latest policy version (it may be superseded or revoked)")
-    allowed_providers: list[Literal["fake"]] = Field(max_length=4, description="Providers this server can verify")
+    allowed_providers: list[Literal["fake", "openrouter"]] = Field(max_length=4, description="Providers this server can verify")
 
 
 class Buckets(Response):

@@ -562,3 +562,32 @@ def call_worker(image: RuntimeImage, script: str, message: dict, **kwargs) -> di
 
 def _reject_constant(_name):
     raise ValueError("non-finite JSON number")
+
+
+def preflight() -> TokenEvidence:
+    """Prove the boundary on this host now: one real zero-capability launch echoing a nonce.
+
+    Real-provider activation calls this first; any failure leaves real providers disabled.
+    Every artifact is created here and removed afterwards (profile, image, scratch).
+    """
+    import tempfile
+    from uuid import uuid4
+    nonce = uuid4().hex
+    expected = (json.dumps({"nonce": nonce}) + "\n").encode()
+    base = Path(tempfile.mkdtemp()).resolve()
+    try:
+        with AppContainer("chitragupta.preflight." + nonce[:16]) as container:
+            image = create_runtime_image(base / "image", container,
+                                         {"echo.py": Path(__file__).with_name("isolation_echo_worker.py")})
+            run = run_worker(image, "echo.py", expected, container=container,
+                             scratch=create_scratch(base / "scratch", container))
+    except IsolationUnavailable:
+        raise
+    except (OSError, SafeError):
+        raise IsolationUnavailable("preflight") from None
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    if (run.timed_out or run.oversized or run.exit_code != 0 or run.stdout != expected
+            or run.token != TokenEvidence(True, 0, _LOW_INTEGRITY)):
+        raise IsolationUnavailable("preflight")
+    return run.token

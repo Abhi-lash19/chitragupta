@@ -43,7 +43,8 @@ def parser():
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--frontend-port", type=int, default=3000)
     # No provider unless chosen: "fake" is the offline, visibly labelled stand-in and must be explicit.
-    serve.add_argument("--learning-provider", choices=["disabled", "fake"], default="disabled")
+    # "openrouter" only lets a policy name the pinned route; serve never dispatches or reads the key.
+    serve.add_argument("--learning-provider", choices=["disabled", "fake", "openrouter"], default="disabled")
     commands.add_parser("verify-dev", help="One approved Dev preflight/migration/synthetic check, at most 100 HTTP requests.")
     status = commands.add_parser("learning-status", help="Read-only routine-learning coverage, holds and policy state.")
     status.add_argument("--database", required=True)
@@ -58,7 +59,8 @@ def parser():
     run.add_argument("--owner", default="local")
     run.add_argument("--max-jobs", type=int, required=True)
     run.add_argument("--max-seconds", type=int, required=True)
-    run.add_argument("--provider", required=True, help="Only the offline 'fake' provider is available in M1.")
+    run.add_argument("--provider", required=True,
+                     help="'fake' (offline) or 'openrouter' (pinned zero-price route only; refused until pinned).")
     return result
 
 
@@ -68,7 +70,7 @@ def learning(args):
     if args.command == "learning-run":
         if args.backend != "local":
             raise SafeError("remote_learning_not_authorized")
-        if args.provider != "fake":
+        if args.provider not in ("fake", "openrouter"):
             raise SafeError("provider_not_verified")
         if not (1 <= args.max_jobs <= worker.MAX_JOBS and 1 <= args.max_seconds <= worker.MAX_SECONDS):
             raise SafeError("invalid_arguments")
@@ -85,14 +87,26 @@ def learning(args):
             return jobs.coverage(repository, args.owner), 0
         if args.command == "learning-reconcile":
             return jobs.reconcile(repository, args.owner, limit=args.limit), 0
-        from .learning.providers import fake_provider
-        provider = fake_provider()
+        extra = {"provider": args.provider, "fake": args.provider == "fake"}
+        if args.provider == "fake":
+            from .learning.providers import fake_provider
+            provider = fake_provider()
+        else:
+            # Pin, policy, isolation preflight and key file are checked locally before the one catalog request.
+            from .learning import openrouter
+            if openrouter.PINNED_ROUTE is None:
+                raise SafeError("provider_not_verified")
+            policy = jobs.usable_policy(repository, args.owner, jobs.utcnow())
+            if policy is None or policy["provider"] != "openrouter":
+                raise SafeError("policy_required")
+            provider, evidence = openrouter.activate(at=jobs.utcnow())
+            extra["route_evidence"] = evidence.digest
         try:
             summary = worker.run(repository, args.owner, provider, max_jobs=args.max_jobs,
                                  max_seconds=args.max_seconds)
         finally:
             provider.close()
-        return summary | {"provider": "fake", "fake": True}, 0
+        return summary | extra, 0
 
 
 def execute(args):

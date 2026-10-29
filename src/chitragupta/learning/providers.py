@@ -26,6 +26,9 @@ MAX_RESPONSE_BYTES = 256 * 1024
 # non-200 (408, 409, 499, 5xx, ...) may follow execution and is therefore uncertain.
 PRE_EXECUTION_REJECTIONS = frozenset({400, 401, 403, 404, 413, 422})
 ProviderName = Literal["openrouter", "groq", "sarvam", "fake"]
+# Body keys that would let a provider pick another model, route, plugin or tool for us.
+FORBIDDEN_BODY_KEYS = frozenset({"models", "route", "plugins", "tools", "tool_choice", "functions",
+                                 "function_call", "transforms"})
 
 
 class Secret:
@@ -71,7 +74,8 @@ class ProviderProfile:
         if not (0 < self.timeout_seconds <= 120 and 0 < self.connect_seconds <= 30
                 and 1 <= self.max_output_tokens <= 8000 and self.model and self.served_model
                 and (self.token_estimate == "utf8_bytes"
-                     or (self.token_estimate == "fake_quarter_bytes" and self.provider == "fake"))):
+                     or (self.token_estimate == "fake_quarter_bytes" and self.provider == "fake"))
+                and not FORBIDDEN_BODY_KEYS & set(self.extra_body)):
             raise SafeError("invalid_configuration")
         object.__setattr__(self, "extra_body", MappingProxyType(json.loads(json.dumps(dict(self.extra_body)))))
 
@@ -155,6 +159,8 @@ class OpenAICompatibleAdapter:
         if cancel is not None and cancel.is_set():
             return DispatchResult("cancelled", "cancelled_before_send")
         headers = {"Content-Type": "application/json"}
+        if self.profile.provider == "openrouter":
+            headers["X-OpenRouter-Metadata"] = "enabled"   # the served upstream is reported only here
         if self._secret is not None:
             headers["Authorization"] = "Bearer " + self._secret.reveal()
         url = self.profile.base_url.rstrip("/") + "/chat/completions"
@@ -211,7 +217,7 @@ class OpenAICompatibleAdapter:
         request_id = body.get("id") if isinstance(body.get("id"), str) and len(body["id"]) <= 128 else None
         served = body.get("model") if isinstance(body.get("model"), str) and len(body["model"]) <= 200 else None
         usage = _usage(body.get("usage"))
-        upstream = body.get("provider")
+        upstream = _openrouter_upstream(body) if self.profile.provider == "openrouter" else body.get("provider")
         route_ok = served == self.profile.served_model and (
             self.profile.expected_upstream is None or upstream == self.profile.expected_upstream)
         if not route_ok:
@@ -235,6 +241,24 @@ class OpenAICompatibleAdapter:
         if not isinstance(content, str) or not content:
             return DispatchResult("invalid_output", "missing_content", usage, None, request_id, served)
         return DispatchResult("completed", "ok", usage, content, request_id, served)
+
+
+def _openrouter_upstream(body: dict) -> str | None:
+    """The one selected upstream in ``openrouter_metadata``; None if absent, ambiguous or retried."""
+    metadata = body.get("openrouter_metadata")
+    if not isinstance(metadata, dict):
+        return None
+    attempts = metadata.get("attempts")
+    if attempts is not None and (not isinstance(attempts, list) or len(attempts) > 1):
+        return None     # more than one upstream attempt means a fallback happened
+    endpoints = metadata.get("endpoints")
+    available = endpoints.get("available") if isinstance(endpoints, dict) else None
+    if not isinstance(available, list):
+        return None
+    selected = [e for e in available if isinstance(e, dict) and e.get("selected") is True]
+    if len(selected) != 1 or not isinstance(selected[0].get("provider"), str):
+        return None
+    return selected[0]["provider"]
 
 
 def _usage(value) -> Usage | None:

@@ -2390,7 +2390,10 @@
           "allowed_providers": {
             "description": "Providers this server can verify",
             "items": {
-              "const": "fake",
+              "enum": [
+                "fake",
+                "openrouter"
+              ],
               "type": "string"
             },
             "maxItems": 4,
