@@ -77,11 +77,15 @@ class Route:
     zdr: bool = True
     max_output_tokens: int = 1500
     min_context_tokens: int = 16000
+    served_aliases: tuple[str, ...] = ()   # the same model's catalog canonical slug, with/without variant
+    reasoning_off: bool = False            # ask the upstream not to spend output tokens on reasoning
 
     def __post_init__(self):
-        if (not _MODEL.match(self.model) or self.model.lower().startswith("openrouter/")
+        names = (self.model, *self.served_aliases) if isinstance(self.served_aliases, tuple) else ("",)
+        if (any(not isinstance(n, str) or not _MODEL.match(n) or n.lower().startswith("openrouter/") for n in names)
+                or (self.served_model is not None and self.served_aliases)
                 or not _SLUG.match(self.upstream_slug) or not self.upstream_name
-                or len(self.upstream_name) > 64 or type(self.zdr) is not bool
+                or len(self.upstream_name) > 64 or type(self.zdr) is not bool or type(self.reasoning_off) is not bool
                 or not 1 <= self.max_output_tokens <= 8000 or not 1 <= self.min_context_tokens <= 1_000_000):
             raise SafeError("invalid_configuration")   # no router/auto/free-router aliases, no guessing
 
@@ -91,10 +95,13 @@ class Route:
                 "max_price": {"prompt": 0, "completion": 0, "request": 0, "image": 0}}
 
     def profile(self) -> ProviderProfile:
+        extra = {"provider": self.preferences()}
+        if self.reasoning_off:
+            extra["reasoning"] = {"enabled": False}
         return ProviderProfile(provider="openrouter", base_url=BASE_URL, model=self.model,
-                               served_model=self.served_model or self.model,
+                               served_model=self.served_model or self.model, served_aliases=self.served_aliases,
                                max_output_tokens=self.max_output_tokens, expected_upstream=self.upstream_name,
-                               extra_body={"provider": self.preferences()})
+                               extra_body=extra)
 
 
 # No route is pinned: verification and owner consent come first (docs/phase3-provider-checkpoint.md).
@@ -157,8 +164,9 @@ def verify_endpoints(route: Route, payload, *, at: datetime) -> RouteEvidence:
     parameters = endpoint.get("supported_parameters")
     context = endpoint.get("context_length")
     completion = endpoint.get("max_completion_tokens")
+    required = REQUIRED_PARAMETERS | ({"reasoning"} if route.reasoning_off else set())
     if (endpoint.get("status", 0) != 0 or not isinstance(parameters, list)
-            or not REQUIRED_PARAMETERS <= set(parameters)
+            or not required <= set(parameters)
             or type(context) is not int or context < route.min_context_tokens
             or (completion is not None and (type(completion) is not int or completion < route.max_output_tokens))):
         raise SafeError("route_capability_mismatch")

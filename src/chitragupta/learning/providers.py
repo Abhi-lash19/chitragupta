@@ -61,6 +61,7 @@ class ProviderProfile:
     max_output_tokens: int = 4000
     extra_body: dict = field(default_factory=dict)
     expected_upstream: str | None = None
+    served_aliases: tuple[str, ...] = ()   # other names of the same pinned model, e.g. its dated slug
     rate_limit_not_executed: bool = False  # only when provider documentation proves it
     # Conservative token bound for input ceilings: UTF-8 bytes bound tokens for any byte-level tokenizer.
     # Only the fake provider, whose usage accounting is defined by this code, may use its own rule.
@@ -75,7 +76,9 @@ class ProviderProfile:
                 and 1 <= self.max_output_tokens <= 8000 and self.model and self.served_model
                 and (self.token_estimate == "utf8_bytes"
                      or (self.token_estimate == "fake_quarter_bytes" and self.provider == "fake"))
-                and not FORBIDDEN_BODY_KEYS & set(self.extra_body)):
+                and not FORBIDDEN_BODY_KEYS & set(self.extra_body)
+                and isinstance(self.served_aliases, tuple)
+                and all(isinstance(a, str) and a for a in self.served_aliases)):
             raise SafeError("invalid_configuration")
         object.__setattr__(self, "extra_body", MappingProxyType(json.loads(json.dumps(dict(self.extra_body)))))
 
@@ -85,6 +88,8 @@ class ProviderProfile:
         fields = {k: getattr(self, k) for k in ("provider", "base_url", "model", "served_model",
                                                 "max_output_tokens", "expected_upstream", "token_estimate")}
         fields["extra_body"] = dict(self.extra_body)
+        if self.served_aliases:
+            fields["served_aliases"] = sorted(self.served_aliases)
         return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
@@ -218,10 +223,12 @@ class OpenAICompatibleAdapter:
         served = body.get("model") if isinstance(body.get("model"), str) and len(body["model"]) <= 200 else None
         usage = _usage(body.get("usage"))
         upstream = _openrouter_upstream(body) if self.profile.provider == "openrouter" else body.get("provider")
-        route_ok = served == self.profile.served_model and (
+        route_ok = served in (self.profile.served_model, *self.profile.served_aliases) and (
             self.profile.expected_upstream is None or upstream == self.profile.expected_upstream)
         if not route_ok:
             return DispatchResult("uncertain", "route_mismatch", usage, None, request_id, served)
+        if self.profile.provider == "openrouter" and not _zero_cost(body.get("usage")):
+            return DispatchResult("uncertain", "nonzero_cost", usage, None, request_id, served)
         if usage is None:
             return DispatchResult("uncertain", "missing_usage", None, None, request_id, served)
         choices = body.get("choices")
@@ -259,6 +266,14 @@ def _openrouter_upstream(body: dict) -> str | None:
     if len(selected) != 1 or not isinstance(selected[0].get("provider"), str):
         return None
     return selected[0]["provider"]
+
+
+def _zero_cost(usage) -> bool:
+    """OpenRouter reports the charged amount as ``usage.cost``; anything but an explicit 0 (or absence) fails."""
+    if not isinstance(usage, dict) or "cost" not in usage:
+        return True
+    cost = usage["cost"]
+    return type(cost) in (int, float) and cost == 0
 
 
 def _usage(value) -> Usage | None:

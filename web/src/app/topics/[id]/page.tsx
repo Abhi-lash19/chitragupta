@@ -4,6 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { BackIcon, InboxIcon } from "@/components/icons";
 import { ItemRow, ItemRowSkeleton } from "@/components/item-row";
+import { TeachMe, suggestionLabel } from "@/components/source-selector";
 import { ErrorState } from "@/components/states";
 import { TopicEditor } from "@/components/topic-editor";
 import { Button, LiveStatus, StatePanel } from "@/components/ui";
@@ -86,6 +87,10 @@ export default function TopicPage() {
             ) : <p className="text-base text-ink-2">No items in your library currently have this topic.</p>}
           </section>
           <aside aria-label="Topic actions" className="flex min-w-0 flex-col gap-6">
+            {items.length ? (
+              <TeachMe defaultTitle={`Learn: ${topic.name}`} label="Teach me from this topic…"
+                suggestions={items.filter((i) => !i.removed).map((i) => ({ id: i.id, label: suggestionLabel(i), metadataOnly: i.body_state === "metadata_only" }))} />
+            ) : null}
             <TopicEditor key={topic.id} topic={topic} onRenamed={setRenamed}
               onMerged={(target) => router.replace(`/topics/${target.id}`)} onDeleted={setDeleted} />
           </aside>

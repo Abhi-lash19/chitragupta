@@ -23,6 +23,9 @@ class Settings:
     # orchestration evidence; a real provider needs an approved policy, credentials and isolation.
     # "openrouter" lets policies name it only once a route is pinned; this process never dispatches.
     learning_provider: str = "disabled"
+    # Phase 3C: approved exact-URL fetches leave this machine only when the owner starts the server with
+    # it enabled; even then every fetch needs a per-resource permission. Local backend only.
+    research_fetch: bool = False
 
     def __post_init__(self):
         from ..libsql_compat import Phase1BConfig
@@ -35,7 +38,8 @@ class Settings:
         if (self.host != "127.0.0.1" or any(type(p) is not int or not 1024 <= p <= 65535 for p in (self.port, self.frontend_port))
             or type(self.idle_seconds) is not int or type(self.absolute_seconds) is not int
             or not 1 <= self.idle_seconds <= self.absolute_seconds <= 86400
-            or self.learning_provider not in ("disabled", "fake", "openrouter")):
+            or self.learning_provider not in ("disabled", "fake", "openrouter")
+            or type(self.research_fetch) is not bool or (self.research_fetch and self.backend != "local")):
             raise SafeError("invalid_configuration")
 
     @property

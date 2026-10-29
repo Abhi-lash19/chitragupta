@@ -7,6 +7,9 @@ export const SCENARIOS = [
   // Phase 3 learning and organization. "learning-active"/"learning-flaky" stand in for a separately started
   // `chitragupta learning-run` worker: queued work advances only there, and only on status reads.
   "learning-off", "learning-setup", "learning-queued", "learning-active", "learning-flaky", "topic-conflict",
+  // Phase 3 M3/M4: lesson and tutor runs paused by a spending cap; a tutor turn whose first response is lost
+  // after the server saved it (a retry with the same turn key must not duplicate it); memory never enabled.
+  "lesson-budget", "lesson-flaky", "memory-off",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 

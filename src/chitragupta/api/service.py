@@ -18,6 +18,20 @@ LEARNING_WRITES = {"set_learning_policy", "revoke_learning_policy", "reconcile_l
 # Phase 3 organization: owner-scoped label/topic reads and versioned, membership-only mutations.
 ORGANIZATION_READS = {"list_categories", "list_topics", "topic_items", "dashboard", "related_items"}
 ORGANIZATION_WRITES = {"create_topic", "rename_topic", "merge_topic", "delete_topic", "set_item_categories"}
+# Phase 3 lessons/tutor: owner-scoped reads; mutations append versions/turns or queue work, never run a provider.
+LESSON_READS = {"list_lessons", "get_lesson", "get_lesson_version", "list_tutor_messages"}
+LESSON_WRITES = {"create_lesson", "create_lesson_version", "set_lesson_progress", "ask_tutor", "edit_tutor_message",
+                 "delete_tutor_message", "clear_lesson_history", "delete_lesson"}
+RESEARCH_READS = {"list_research", "get_research", "list_research_fetches", "get_research_evidence",
+                  "list_research_assessments", "get_research_report"}
+RESEARCH_WRITES = {"create_research", "update_research_question", "close_research", "add_research_resource",
+                   "set_research_permissions", "fetch_research_resources", "delete_research_evidence",
+                   "assess_research_claim", "save_research_report", "review_research_report", "delete_research"}
+PLANNING_READS = {"list_connections", "get_brainstorm", "list_plans", "get_plan", "get_plan_version"}
+PLANNING_WRITES = {"dismiss_connection", "create_brainstorm", "add_brainstorm_version", "delete_brainstorm",
+                   "create_plan", "update_plan", "set_plan_step", "control_plan", "delete_plan"}
+MEMORY_READS = {"get_memory_settings", "list_memory"}
+MEMORY_WRITES = {"set_memory_settings", "update_memory", "delete_memory", "clear_memory"}
 ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "approval_paused": "paused",
                "budget_paused": "paused"}
 
@@ -213,6 +227,177 @@ def learning_write(repository, owner, operation, settings, **arguments):
     return jobs.regenerate(repository, owner, arguments["item_id"], arguments["client_operation_id"])
 
 
+def lesson_read(repository, owner, operation, **arguments):
+    from ..learning import lessons
+    with repository.snapshot():
+        if operation == "list_lessons":
+            return {"lessons": lessons.list_lessons(repository, owner)}
+        if operation == "list_tutor_messages":
+            return {"messages": lessons.messages(repository, owner, arguments["lesson_id"])}
+        return lessons.get_lesson(repository, owner, arguments["lesson_id"], version_id=arguments.get("version_id"))
+
+
+def planning_read(repository, owner, operation, **arguments):
+    from .. import action_plans as plans, connections
+    if operation == "list_connections":
+        return {"connections": connections.connections(repository, owner)}
+    with repository.snapshot():
+        if operation == "get_brainstorm":
+            return plans.get_brainstorm(repository, owner, arguments["brainstorm_id"])
+        if operation == "list_plans":
+            return {"plans": plans.list_plans(repository, owner)}
+        if operation == "get_plan_version":
+            return plans.plan_version(repository, owner, arguments["plan_id"], arguments["version_id"])
+        return plans.get_plan(repository, owner, arguments["plan_id"])
+
+
+def planning_write(repository, owner, operation, **arguments):
+    from .. import action_plans as plans, connections
+    if operation == "dismiss_connection":
+        connections.dismiss(repository, owner, arguments["item_a"], arguments["item_b"])
+        return None
+    if operation == "create_brainstorm":
+        return plans.create_brainstorm(repository, owner, question=arguments["question"],
+                                       item_ids=arguments["item_ids"], client_operation_id=arguments["client_operation_id"])
+    if operation == "add_brainstorm_version":
+        return plans.add_brainstorm_version(repository, owner, arguments["brainstorm_id"], body=arguments["body"],
+                                            expected_number=arguments["expected_number"])
+    if operation == "delete_brainstorm":
+        plans.delete_brainstorm(repository, owner, arguments["brainstorm_id"])
+        return None
+    if operation == "create_plan":
+        return plans.create_plan(repository, owner, body=arguments["body"], brainstorm_id=arguments["brainstorm_id"],
+                                 client_operation_id=arguments["client_operation_id"])
+    if operation == "update_plan":
+        return plans.update_plan(repository, owner, arguments["plan_id"], body=arguments["body"],
+                                 expected_version=arguments["expected_version"])
+    if operation == "set_plan_step":
+        return plans.set_step(repository, owner, arguments["plan_id"], arguments["step_id"],
+                              status=arguments["status"], expected_version=arguments["expected_version"])
+    if operation == "control_plan":
+        return plans.control(repository, owner, arguments["plan_id"], action=arguments["action"],
+                             expected_version=arguments["expected_version"])
+    plans.delete_plan(repository, owner, arguments["plan_id"])
+    return None
+
+
+def research_read(repository, owner, operation, **arguments):
+    from ..research import reports, sessions
+    with repository.snapshot():
+        if operation == "list_research_assessments":
+            return {"assessments": reports.assessments(repository, owner, arguments["session_id"])}
+        if operation == "get_research_report":
+            return reports.get_report(repository, owner, arguments["session_id"])
+        if operation == "list_research":
+            return {"sessions": sessions.list_sessions(repository, owner)}
+        if operation == "get_research_evidence":
+            return sessions.get_evidence(repository, owner, arguments["session_id"], arguments["evidence_id"])
+        session = sessions.get_session(repository, owner, arguments["session_id"])
+        return {"fetches": session["fetches"]} if operation == "list_research_fetches" else session
+
+
+def research_write(service, repository, owner, operation, **arguments):
+    from ..research import reports, sessions
+    session_id = arguments.get("session_id")
+    if operation == "assess_research_claim":
+        return reports.assess(repository, owner, session_id, claim=arguments["claim"], label=arguments["label"],
+                              note=arguments["note"], citations=arguments["citations"],
+                              claim_key=arguments["claim_key"], expected_version=arguments["expected_version"])
+    if operation == "save_research_report":
+        return reports.save_report(repository, owner, session_id, body=arguments["body"],
+                                   expected_number=arguments["expected_number"])
+    if operation == "review_research_report":
+        return reports.review_report(repository, owner, session_id, arguments["version_id"],
+                                     decision=arguments["decision"], note=arguments["note"])
+    if operation == "delete_research":
+        sessions.delete_session(repository, owner, session_id)
+        return None
+    if operation == "create_research":
+        return sessions.create_session(repository, owner, question=arguments["question"],
+                                       anchor_item_id=arguments["anchor_item_id"],
+                                       client_operation_id=arguments["client_operation_id"])
+    if operation == "update_research_question":
+        return sessions.update_question(repository, owner, session_id, question=arguments["question"],
+                                        expected_version=arguments["expected_version"])
+    if operation == "close_research":
+        return sessions.close_session(repository, owner, session_id)
+    if operation == "add_research_resource":
+        return sessions.add_resource(repository, owner, session_id, url=arguments["url"], item_id=arguments["item_id"])
+    if operation == "set_research_permissions":
+        return sessions.set_permissions(repository, owner, session_id, expected_version=arguments["expected_version"],
+                                        grant=arguments["grant"], revoke=arguments["revoke"],
+                                        purpose=arguments["purpose"])
+    if operation == "fetch_research_resources":
+        if not service.settings.research_fetch:
+            raise SafeError("research_fetch_disabled")
+        # Sequential and bounded (≤ 3 per request); each one rechecks its permission at dispatch and commit.
+        return {"fetches": [sessions.run_fetch(repository, owner, session_id, resource_id,
+                                               fetcher=service.research_fetcher, extractor=service.research_extractor)
+                            for resource_id in arguments["resource_ids"]]}
+    sessions.delete_evidence(repository, owner, session_id, arguments["evidence_id"])
+    return None
+
+
+def memory_read(repository, owner, operation, **arguments):
+    from ..learning import memory
+    with repository.snapshot():
+        if operation == "get_memory_settings":
+            return memory.settings(repository, owner)
+        return {"entries": memory.entries(repository, owner), "inferred_limit": memory.MAX_INFERRED}
+
+
+def memory_write(repository, owner, operation, **arguments):
+    from ..learning import memory
+    if operation == "set_memory_settings":
+        keys = ("extraction", "storage", "use_in_context", "disclosure")
+        return memory.update_settings(repository, owner, {k: arguments[k] for k in keys}, arguments["expected_version"])
+    if operation == "update_memory":
+        updated = memory.update_entry(repository, owner, arguments["entry_id"], arguments["action"],
+                                      arguments["expected_version"], text=arguments.get("text"))
+        if updated is None:
+            return {"entry": None}     # rejected: deleted and suppressed
+        return {"entry": next(e for e in memory.entries(repository, owner) if e["id"] == updated["id"])}
+    if operation == "delete_memory":
+        memory.delete_entry(repository, owner, arguments["entry_id"])
+    else:
+        memory.clear(repository, owner, arguments["confirmation"])
+    return None
+
+
+def lesson_write(repository, owner, operation, **arguments):
+    from ..learning import lessons
+    lesson_id = arguments.get("lesson_id")
+    if operation == "create_lesson":
+        sources = arguments["sources"]
+        return lessons.create_lesson(repository, owner, title=arguments["title"], objective=arguments["objective"],
+                                     depth=arguments["depth"], item_ids=[s["item_id"] for s in sources],
+                                     revision_ids=[s["revision_id"] for s in sources],
+                                     client_operation_id=arguments["client_operation_id"])
+    if operation == "create_lesson_version":
+        if arguments["mode"] == "regenerate":
+            return {"mode": "regenerate",
+                    "run": lessons.regenerate(repository, owner, lesson_id, arguments["client_operation_id"])}
+        return {"mode": "authored", "lesson": lessons.author_version(
+            repository, owner, lesson_id, sections=arguments["sections"], expected_version=arguments["expected_version"])}
+    if operation == "set_lesson_progress":
+        return lessons.set_progress(repository, owner, lesson_id, version_id=arguments["version_id"],
+                                    section=arguments["section"], state=arguments["state"],
+                                    expected_version=arguments["expected_version"])
+    if operation == "ask_tutor":
+        return lessons.ask(repository, owner, lesson_id, turn_key=arguments["turn_key"], action=arguments["action"],
+                           text=arguments["text"])
+    if operation == "edit_tutor_message":
+        return lessons.edit_message(repository, owner, arguments["message_id"], lesson_id=lesson_id,
+                                    text=arguments["text"], turn_key=arguments["turn_key"])
+    if operation == "delete_tutor_message":
+        lessons.delete_message(repository, owner, lesson_id, arguments["message_id"])
+    elif operation == "clear_lesson_history":
+        lessons.clear_history(repository, owner, lesson_id)
+    else:
+        lessons.delete_lesson(repository, owner, lesson_id)
+    return None
+
+
 def safe_failure(error):
     if isinstance(error, SafeError):
         if error.code.startswith(("remote_", "libsql_")) or error.code == "foreign_keys_unavailable":
@@ -237,6 +422,9 @@ class LocalService:
         self.import_lock = threading.Lock()
         self.epoch = 0
         self.remote_stopped = False
+        from ..research import extract, fetch
+        # Real exact-URL fetch and isolated extraction; tests substitute in-memory fakes.
+        self.research_fetcher, self.research_extractor = fetch.fetch, extract.extract
 
     def bind(self, request):
         return BoundService(self, request)
@@ -266,9 +454,19 @@ class LocalService:
             owner = request.state.session.owner
             if owner != self.settings.owner_id:
                 raise ApiError("unauthenticated")
-            if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS:
+            if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS \
+                    or operation in LESSON_READS or operation in MEMORY_READS or operation in RESEARCH_READS \
+                    or operation in PLANNING_READS:
                 with open_library(self.settings, readonly=True) as repository:
                     repository.verify()
+                    if operation in PLANNING_READS:
+                        return planning_read(repository, owner, operation, **arguments)
+                    if operation in RESEARCH_READS:
+                        return research_read(repository, owner, operation, **arguments)
+                    if operation in MEMORY_READS:
+                        return memory_read(repository, owner, operation, **arguments)
+                    if operation in LESSON_READS:
+                        return lesson_read(repository, owner, operation, **arguments)
                     if operation in LEARNING_READS:
                         return learning_read(repository, owner, operation, self.settings, **arguments)
                     if operation in ORGANIZATION_READS:
@@ -296,6 +494,14 @@ class LocalService:
                         return learning_write(repository, owner, operation, self.settings, **arguments)
                     if operation in ORGANIZATION_WRITES:
                         return organization_write(repository, owner, operation, **arguments)
+                    if operation in LESSON_WRITES:
+                        return lesson_write(repository, owner, operation, **arguments)
+                    if operation in MEMORY_WRITES:
+                        return memory_write(repository, owner, operation, **arguments)
+                    if operation in RESEARCH_WRITES:
+                        return research_write(self, repository, owner, operation, **arguments)
+                    if operation in PLANNING_WRITES:
+                        return planning_write(repository, owner, operation, **arguments)
                     if operation in ("commit_import", "set_removed"):
                         arguments["collection"] = self.settings.collection
                     if operation not in {"commit_import", "set_removed", "update_annotation", "select_current_revision", "erase_library"}:

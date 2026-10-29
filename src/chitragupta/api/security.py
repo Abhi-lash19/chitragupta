@@ -229,7 +229,19 @@ class SecurityMiddleware:
                                                   or path.startswith("/api/v1/learning/batches/") and path.endswith("/control")
                                                   or path.startswith("/api/v1/items/") and path.endswith("/learning")
                                                   or path == "/api/v1/organization/topics"
-                                                  or path.startswith("/api/v1/organization/topics/") and path.endswith("/merge")))
+                                                  or path.startswith("/api/v1/organization/topics/") and path.endswith("/merge")
+                                                  or path == "/api/v1/lessons"
+                                                  or path.startswith("/api/v1/lessons/")
+                                                  and path.endswith(("/versions", "/messages"))
+                                                  or path == "/api/v1/memory/clear"
+                                                  or path in ("/api/v1/connections/dismiss", "/api/v1/brainstorms",
+                                                              "/api/v1/plans")
+                                                  or path.startswith(("/api/v1/brainstorms/", "/api/v1/plans/"))
+                                                  and path.endswith(("/versions", "/control"))
+                                                  or path == "/api/v1/research"
+                                                  or path.startswith("/api/v1/research/")
+                                                  and path.endswith(("/resources", "/fetches", "/assessments",
+                                                                     "/report/versions", "/review"))))
             if json_body and (one(headers, "content-type") or "").split(";", 1)[0].strip().lower() != "application/json":
                 raise ApiError("unsupported_media_type")
             if one(headers, "content-encoding") not in (None, "identity"):

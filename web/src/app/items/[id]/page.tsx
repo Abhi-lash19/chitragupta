@@ -8,6 +8,7 @@ import { BackIcon } from "@/components/icons";
 import { ItemBadges, Monogram } from "@/components/item-row";
 import { CapturedDetails, ImageNotice, LinksAndMedia, ProvenancePanel, RemovalPanel, RevisionsPanel, SourceText, TriageForm } from "@/components/item-panels";
 import { DetailImages } from "@/components/post-images";
+import { TeachMe, suggestionLabel } from "@/components/source-selector";
 import { ErrorState } from "@/components/states";
 import { LiveStatus, Skeleton } from "@/components/ui";
 import { useApi, useResource } from "@/lib/api/provider";
@@ -88,6 +89,11 @@ export default function ItemPage() {
             }} />
             <LabelsPanel key={`labels-${item.id}`} item={item} onSaved={(state) => setItem({ ...item, labels: state.labels, category_override: state.category_override,
               annotation: { ...item.annotation, version: state.version } })} />
+            {!item.removed ? (
+              <TeachMe key={`teach-${item.id}-${item.current_revision_id}`} defaultTitle={`Learn: ${item.annotation.user_title ?? item.author_label ?? "this item"}`}
+                label="Teach me from this item…"
+                suggestions={[{ id: item.id, label: suggestionLabel(item), metadataOnly: item.quality.body_state === "metadata_only", revisionId: item.current_revision_id }]} />
+            ) : null}
             <RevisionsPanel item={item} onChanged={setItem} />
             <RemovalPanel item={item} onChanged={(removed) => setItem({ ...item, removed })} />
           </aside>

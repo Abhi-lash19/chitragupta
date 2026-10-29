@@ -6,6 +6,7 @@ import type {
   RevisionDetail, RevisionSummary, SearchQuery,
 } from "@/lib/api/types";
 import { MockKnowledge, type BaseDetail, type BaseSummary } from "./mock-knowledge";
+import { MockLessons } from "./mock-lessons";
 import { FAILING, fixedPreview, type Scenario } from "./scenarios";
 
 /** Dataset entries carry Phase 2 fields; labels, learning and category choices are derived in memory. */
@@ -32,6 +33,7 @@ export class MockApiClient implements ApiClient {
   private readonly entries: Map<string, MockEntry>;
   private readonly runs: ImportRun[];
   private readonly knowledge: MockKnowledge;
+  private readonly lessons: MockLessons;
   private polls = 0;
   private unlocked = false;
   private ended = false;
@@ -41,6 +43,7 @@ export class MockApiClient implements ApiClient {
     this.entries = new Map(items.map((entry) => [entry.detail.id, structuredClone(entry)]));
     this.runs = scenario === "empty" ? [] : structuredClone(dataset.import_runs);
     this.knowledge = new MockKnowledge(this.entries, scenario);
+    this.lessons = new MockLessons(this.entries, scenario, () => this.knowledge.canQueue());
   }
 
   private async respond<T>(value: () => T | Promise<T>): Promise<T> {
@@ -263,6 +266,29 @@ export class MockApiClient implements ApiClient {
       entry.detail.annotation = { ...entry.detail.annotation, version: expected + 1, updated_at: "2026-10-19T12:00:00Z" };
       return { ...state, version: expected + 1 };
     });
+
+  // ---- Phase 3 M3 lessons/tutor and M4 memory (state lives in MockLessons) ----
+
+  createLesson: ApiClient["createLesson"] = (body) => this.respond(() => this.lessons.createLesson(body));
+  listLessons = () => this.respond(() => this.lessons.listLessons());
+  getLesson: ApiClient["getLesson"] = (id) => this.respond(() => this.lessons.getLesson(id));
+  getLessonVersion: ApiClient["getLessonVersion"] = (id, versionId) => this.respond(() => this.lessons.getVersion(id, versionId));
+  regenerateLesson: ApiClient["regenerateLesson"] = (id, operation) => this.respond(() => this.lessons.regenerate(id, operation));
+  authorLessonVersion: ApiClient["authorLessonVersion"] = (id, sections, expected) => this.respond(() => this.lessons.author(id, sections, expected));
+  setLessonProgress: ApiClient["setLessonProgress"] = (id, body, expected) => this.respond(() => this.lessons.setProgress(id, body, expected));
+  deleteLesson: ApiClient["deleteLesson"] = (id) => this.respond(() => this.lessons.deleteLesson(id));
+  listTutorMessages: ApiClient["listTutorMessages"] = (id) => this.respond(() => this.lessons.messages(id));
+  askTutor: ApiClient["askTutor"] = (id, body) => this.respond(() => this.lessons.ask(id, body));
+  editTutorMessage: ApiClient["editTutorMessage"] = (id, messageId, body) => this.respond(() => this.lessons.edit(id, messageId, body));
+  deleteTutorMessage: ApiClient["deleteTutorMessage"] = (id, messageId) => this.respond(() => this.lessons.deleteMessage(id, messageId));
+  clearLessonHistory: ApiClient["clearLessonHistory"] = (id) => this.respond(() => this.lessons.clearHistory(id));
+
+  getMemorySettings = () => this.respond(() => this.lessons.getMemorySettings());
+  setMemorySettings: ApiClient["setMemorySettings"] = (body, expected) => this.respond(() => this.lessons.setMemorySettings(body, expected));
+  listMemory = () => this.respond(() => this.lessons.listMemory());
+  updateMemory: ApiClient["updateMemory"] = (id, action, expected, text) => this.respond(() => this.lessons.updateMemory(id, action, expected, text));
+  deleteMemory: ApiClient["deleteMemory"] = (id) => this.respond(() => this.lessons.deleteMemory(id));
+  clearMemory: ApiClient["clearMemory"] = (confirmation) => this.respond(() => this.lessons.clearMemory(confirmation));
 
   private filtered(query: ListQuery): ItemSummary[] {
     const origin = query.label_origin ?? undefined;

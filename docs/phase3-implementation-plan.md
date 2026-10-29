@@ -110,11 +110,11 @@ Every milestone includes its schema, domain behavior, APIs, typed mocks, usable 
 | M0 | Baseline, provider contract, isolation prototype, dependency evaluation envelope | Sections 10.1–10.3 approved; prerequisites apply | E1 contract/isolation evidence; **self-review PASS 2026-10-28** ([E1 record](phase3-evaluations.md)) |
 | M1 | Durable routine learning, cards, budgets, coverage | M0 contract; isolation required before real SDK work | P3-01–P3-04, P3-06 backend; **self-review PASS 2026-10-28** (offline; fake provider only) |
 | M2 | Categories/topics, manual authority, cards/dashboard/learning UI | M1 | Full 3A self-review, P3-01–P3-06; **self-review PASS 2026-10-28** (offline; live E5 semantics pending checkpoint) |
-| M3 | Selected-source lessons, sections, progress and tutor history | M1–M2 | 3B lesson/resume/disclosure checks, E3 lesson flow; **not started** |
-| M4 | Automatic non-sensitive memory and My Memory | M3 | E3 memory comparison and correction/deletion gate; **not started** |
-| M5 | Research discovery, permissions, secure acquisition | M1, M3 context; M4 for optional memory | E4 fetch/permission gate; **not started** |
-| M6 | Evidence, assessments, durable research and reviewed report versions | M5, E3 workflow selection | 3C version/citation/resume gate; **not started** |
-| M7 | Connections, explicit brainstorming and editable plans | M2–M4, M6 evidence | 3D attribution/edit/no-execution gate; **not started** |
+| M3 | Selected-source lessons, sections, progress and tutor history | M1–M2 | 3B lesson/resume/disclosure checks, E3 lesson flow; **backend, API and UI implemented 2026-10-29** (offline, fake provider); integrated run and E3 record pending |
+| M4 | Automatic non-sensitive memory and My Memory | M3 | E3 memory comparison and correction/deletion gate; **backend, API and UI implemented 2026-10-29**; Mem0 comparison not run (app-native kept) |
+| M5 | Research discovery, permissions, secure acquisition | M1, M3 context; M4 for optional memory | E4 fetch/permission gate; **backend/API implemented 2026-10-29, E4 offline PASS** (stdlib bound fetch + isolated extraction; discovery manual); UI pending |
+| M6 | Evidence, assessments, durable research and reviewed report versions | M5, E3 workflow selection | 3C version/citation/resume gate; **backend/API implemented 2026-10-29** (human-authored assessments/reports); model drafting/control and UI pending |
+| M7 | Connections, explicit brainstorming and editable plans | M2–M4, M6 evidence | 3D attribution/edit/no-execution gate; **backend/API implemented 2026-10-29** (manual brainstorms/plans); model generation and UI pending |
 | M8 | E2 optional semantic retrieval and cross-stage E5 evaluation | M2 lexical baseline; M7 integration | Recorded measured decisions and honest quality limits; **not started** |
 | M9 | Full regression, lifecycle documentation and bounded Dev compatibility | All implemented milestones; Dev prerequisites | Final self-review with separate offline/live dispositions; **not started** |
 

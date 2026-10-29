@@ -55,6 +55,42 @@ export const LIMITATION_LABELS: Record<string, string> = {
   non_english: "Not in English", insufficient_context: "Not enough context",
 };
 
+/** Lesson section labels: only source-supported sections restate a selected source, and none is a checked fact. */
+export const SECTION_LABELS: Record<string, string> = {
+  source_supported: "From your sources", explanatory: "General explanation", user_interpretation: "Your interpretation",
+};
+export const SECTION_HINTS: Record<string, string> = {
+  source_supported: "Restates a source you selected. It has not been independently checked.",
+  explanatory: "General explanation or example. It makes no claim about your sources.",
+  user_interpretation: "Written by you. It is your interpretation, not evidence.",
+};
+export const DEPTH_LABELS: Record<string, string> = { intro: "Introductory", standard: "Standard", deep: "In depth" };
+export const SECTION_KIND_LABELS: Record<string, string> = {
+  overview: "Overview", explanation: "Explanation", example: "Example", analogy: "Analogy", exercise: "Exercise", summary: "Summary",
+};
+export const PROGRESS_LABELS: Record<string, string> = { opened: "Opened", in_progress: "In progress", completed: "Completed (marked by you)" };
+export const TUTOR_ACTION_LABELS: Record<string, string> = {
+  ask: "Ask", explain_simply: "Explain simply", show_example: "Show example", go_deeper: "Go deeper", practice: "Practice", answer: "Answer",
+};
+
+/** What a queued lesson or tutor run's state means, stated without implying success. */
+export const RUN_STATE_TEXT: Record<string, string> = {
+  queued: "Queued. It is made only while the learning worker is running.",
+  leased: "Being generated now.",
+  retry_wait: "Waiting to retry after an attempt that was not sent.",
+  approval_paused: "Paused: learning needs an active policy.",
+  budget_paused: "Paused: a spending cap was reached. Nothing more is sent until the cap allows it.",
+  uncertain: "The outcome is unknown. It is not retried automatically.",
+  failed: "The attempt failed. Nothing was saved.",
+  completed: "Done.",
+  completed_limited: "Done, with limited context.",
+  cancelled: "Cancelled before anything was made.",
+  superseded: "Replaced by newer work.",
+};
+
+export const MEMORY_KIND_LABELS: Record<string, string> = { interest: "Interest", preference: "Preference", recurring_goal: "Recurring goal" };
+export const MEMORY_STATE_LABELS: Record<string, string> = { inferred: "Inferred", confirmed: "Confirmed by you", disabled: "Turned off" };
+
 /** Looks up a server-provided key without ever resolving through the object prototype. */
 export function labelFor(map: Record<string, string>, key: string): string {
   return Object.hasOwn(map, key) ? map[key]! : key.replaceAll("_", " ");

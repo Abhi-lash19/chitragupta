@@ -488,7 +488,11 @@ class LibraryRepository(Repository):
             self._erasure_owner = owner
             try:
                 from .learning.lessons import erase as erase_lessons
-                learning_tables = erase_lessons(self, owner)          # 3B rows reference policies: first
+                from .research.sessions import erase as erase_research
+                from .action_plans import erase as erase_plans
+                learning_tables = erase_plans(self, owner)            # 3D rows reference items by ID
+                learning_tables += erase_research(self, owner)        # 3C rows reference items/revisions
+                learning_tables += erase_lessons(self, owner)         # 3B rows reference policies: first
                 learning_tables += erase_learning_steps(self, owner)
                 learning_tables += erase_organization(self, owner)
             finally:

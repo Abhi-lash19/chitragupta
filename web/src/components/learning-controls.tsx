@@ -2,6 +2,7 @@
 // Learning status and controls (plan M1 "UI baseline", M2 "UI"; invariants I6, I10). Coverage counts each
 // current library item exactly once; money, holds and caps are shown separately and never as progress.
 // Mutations only record a policy or queue work: cards are made by the separately started worker.
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { ApiClient, ApiError } from "@/lib/api/client";
 import { asApiError, useApi } from "@/lib/api/provider";
@@ -83,7 +84,12 @@ export function LearningDashboard() {
   const uiState = error ? "error" : !data ? "loading" : data.coverage.paused_reason ? "paused" : "ready";
   return (
     <div data-ui-state={uiState} data-polling={poll.phase} data-poll-delay={poll.delay} data-refreshes={poll.refreshes} className="flex flex-col gap-6">
-      <PageHeader title="Learning" description="Automatic categories and short, evidence-aware cards for every saved item." />
+      <PageHeader title="Learning" description="Automatic categories and short, evidence-aware cards for every saved item.">
+        <nav aria-label="Learning sections" className="flex flex-wrap gap-4">
+          <Link href="/lessons" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">Lessons</Link>
+          <Link href="/memory" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">My memory</Link>
+        </nav>
+      </PageHeader>
       {error ? (
         <ErrorState error={error} onRetry={() => { setError(null); reload(); }} />
       ) : !data ? (

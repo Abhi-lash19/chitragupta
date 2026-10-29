@@ -71,15 +71,18 @@ def _sources(repo, owner, lesson_id):
 
 # --- Creation, generation and versions ----------------------------------------
 
-def create_lesson(repo, owner, *, title, objective, depth, item_ids, client_operation_id, at=None):
+def create_lesson(repo, owner, *, title, objective, depth, item_ids, client_operation_id, revision_ids=None, at=None):
+    """`revision_ids`, when given, are the exact revisions the user selected; a changed one is `stale_input`."""
     at = at or utcnow()
     title, objective = _text(title, 120), _text(objective, 300)
     if depth not in DEPTHS or not isinstance(item_ids, list) or not 1 <= len(item_ids) <= 8 \
-            or len(set(item_ids)) != len(item_ids):
+            or len(set(item_ids)) != len(item_ids) \
+            or revision_ids is not None and (not isinstance(revision_ids, list) or len(revision_ids) != len(item_ids)):
         raise SafeError("invalid_request")
-    for item in item_ids:
+    for item in item_ids + (revision_ids or []):
         identifier(item)
-    digest = _digest({"title": title, "objective": objective, "depth": depth, "items": item_ids})
+    request = {"title": title, "objective": objective, "depth": depth, "items": item_ids}
+    digest = _digest(request if revision_ids is None else request | {"revisions": revision_ids})
     with repo.transaction():
         prior = repo._batch([("SELECT lesson_id FROM workflow_runs WHERE owner_id=? AND client_operation_id=?",
                               (owner, client_operation_id))])[0]
@@ -95,6 +98,8 @@ def create_lesson(repo, owner, *, title, objective, depth, item_ids, client_oper
         revision = {r["item_id"]: r["revision_id"] for r in current}
         if set(revision) != set(item_ids):
             raise SafeError("not_found")  # unselectable: other owner, removed or unknown
+        if revision_ids is not None and [revision[i] for i in item_ids] != revision_ids:
+            raise SafeError("stale_input")  # the selected revision is no longer current: never substitute another
         lesson_id = uuid4().hex
         repo._batch([("INSERT INTO lessons VALUES (?,?,?,?,?,NULL,1,?,?)",
                       (owner, lesson_id, title, objective, depth, iso(at), iso(at)))]
@@ -340,12 +345,18 @@ def tutor_context(repo, owner, lesson_id, *, before=None) -> dict:
             "recent": [{"role": r["role"], "action": r["action"], "text": r["text"]} for r in recent]}
 
 
-def edit_message(repo, owner, message_id, *, text, turn_key, at=None):
+def edit_message(repo, owner, message_id, *, text, turn_key, lesson_id=None, at=None):
     """Append a replacement user turn; the original and its answer leave the active history."""
     at = at or utcnow()
     text = _text(text, 2000)
     with repo.transaction():
-        old = _message(repo, owner, identifier(message_id))
+        if lesson_id is not None:
+            _lesson(repo, owner, lesson_id)
+        rows = repo._batch([("SELECT * FROM tutor_messages WHERE owner_id=? AND id=?",
+                             (owner, identifier(message_id)))])[0]
+        if not rows or lesson_id is not None and rows[0]["lesson_id"] != lesson_id:
+            raise SafeError("not_found")  # unknown, cleared or another lesson's message
+        old = rows[0]
         if old["role"] != "user" or old["state"] != "current":
             raise SafeError("invalid_state")
         new_id = uuid4().hex
@@ -355,7 +366,51 @@ def edit_message(repo, owner, message_id, *, text, turn_key, at=None):
                       (owner, new_id, old["lesson_id"], turn_key, old["action"], text, old["id"], iso(at)))])
         run, _ = workflows.create(repo, owner, kind="tutor", lesson_id=old["lesson_id"], message_id=new_id,
                                   client_operation_id="tutor-" + turn_key, request_digest=_digest({"m": new_id}), at=at)
-        return {"message_id": new_id, "run_id": run["id"]}
+        return {"message_id": new_id, "run_id": run["id"], "state": run["state"]}
+
+
+def delete_message(repo, owner, lesson_id, message_id):
+    """Delete one user question with all its edits and answers, plus everything derived from them.
+
+    Summaries that drew on any deleted turn and the activity/memory support behind it go too; a
+    queued answer is superseded and an in-flight one cannot recreate it (``accept_tutor``).
+    """
+    with repo.transaction():
+        _lesson(repo, owner, lesson_id)
+        rows = repo._batch([("SELECT id, role, replaces_id, reply_to_id FROM tutor_messages "
+                             "WHERE owner_id=? AND lesson_id=?", (owner, lesson_id))])[0]
+        target = next((r for r in rows if r["id"] == identifier(message_id)), None)
+        if target is None:
+            raise SafeError("not_found")
+        if target["role"] != "user":
+            raise SafeError("invalid_state")   # answers leave with their question, never alone
+        chain, grown = {target["id"]}, True
+        while grown:                           # every earlier and later edit of the same question
+            replaced = {r["replaces_id"] for r in rows if r["id"] in chain}
+            linked = {r["id"] for r in rows if r["role"] == "user" and (r["replaces_id"] in chain or r["id"] in replaced)}
+            grown = not linked <= chain
+            chain |= linked
+        chain |= {r["id"] for r in rows if r["role"] == "assistant" and r["reply_to_id"] in chain}
+        ids = sorted(chain)
+        marks = ",".join("?" * len(ids))
+        from . import memory
+        activities = [r[0] for r in repo._batch([(
+            f"SELECT id FROM learning_activities WHERE owner_id=? AND message_id IN ({marks})", (owner, *ids))])[0]]
+        memory.drop_support(repo, owner, activities)
+        summaries = sorted({r[0] for r in repo._batch([(
+            f"SELECT summary_id FROM summary_support WHERE owner_id=? AND message_id IN ({marks})",
+            (owner, *ids))])[0]})
+        steps = [("UPDATE workflow_runs SET state='superseded', reason='message_deleted' WHERE owner_id=? AND "
+                  f"message_id IN ({marks}) AND state IN ('queued','budget_paused','retry_wait','approval_paused')",
+                  (owner, *ids))]
+        if summaries:
+            held = ",".join("?" * len(summaries))
+            steps += [(f"DELETE FROM summary_support WHERE owner_id=? AND summary_id IN ({held})", (owner, *summaries)),
+                      (f"DELETE FROM context_summaries WHERE owner_id=? AND id IN ({held})", (owner, *summaries))]
+        steps += [(f"DELETE FROM learning_activities WHERE owner_id=? AND message_id IN ({marks})", (owner, *ids)),
+                  (f"DELETE FROM tutor_messages WHERE owner_id=? AND id IN ({marks})", (owner, *ids))]
+        repo._batch(steps)
+        return {"deleted": len(ids)}
 
 
 def clear_history(repo, owner, lesson_id):
@@ -442,6 +497,8 @@ def get_lesson(repo, owner, lesson_id, *, version_id=None) -> dict:
     sources = _sources(repo, owner, lesson_id)
     versions = repo._batch([("SELECT id, number, author, fake, created_at, source_digest FROM lesson_versions "
                              "WHERE owner_id=? AND lesson_id=? ORDER BY number", (owner, lesson_id))])[0]
+    if version_id is not None and version_id not in {v["id"] for v in versions}:
+        raise SafeError("not_found")  # never show another lesson's version through this one
     shown = version_id or lesson["current_version_id"]
     sections, citations, progress = repo._batch([
         ("SELECT * FROM lesson_sections WHERE owner_id=? AND version_id=? ORDER BY ordinal", (owner, shown or "")),
@@ -479,5 +536,6 @@ def messages(repo, owner, lesson_id) -> list[dict]:
 def list_lessons(repo, owner) -> list[dict]:
     return [{"id": r["id"], "title": r["title"], "depth": r["depth"], "updated_at": r["updated_at"],
              "has_version": r["current_version_id"] is not None}
-            for r in repo._batch([("SELECT * FROM lessons WHERE owner_id=? ORDER BY updated_at DESC, id LIMIT 50",
-                                   (owner,))])[0]]
+            for r in repo._batch([("SELECT * FROM lessons l WHERE owner_id=? AND EXISTS (SELECT 1 FROM lesson_sources s "
+                                   "WHERE s.owner_id=l.owner_id AND s.lesson_id=l.id) "   # not deleted tombstones
+                                   "ORDER BY updated_at DESC, id LIMIT 50", (owner,))])[0]]

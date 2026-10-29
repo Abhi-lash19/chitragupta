@@ -1,6 +1,6 @@
 // Same-origin `/api/v1` client (integrated in M5). No caching, no storage, cookies same-origin only.
 import { ApiClient, ApiError } from "./client";
-import type { ErrorCode, Health, SessionState } from "./types";
+import type { ErrorCode, Health, Lesson, QueuedRun, SessionState } from "./types";
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -102,6 +102,33 @@ export class HttpApiClient implements ApiClient {
   listRelatedItems: ApiClient["listRelatedItems"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/related`);
   setItemCategories: ApiClient["setItemCategories"] = (itemId, body, expectedVersion) =>
     this.request("PUT", `/items/${segment(itemId)}/categories`, { json: body, headers: ifMatch(expectedVersion) });
+
+  createLesson: ApiClient["createLesson"] = (body) => this.request("POST", "/lessons", { json: body });
+  listLessons: ApiClient["listLessons"] = () => this.request("GET", "/lessons");
+  getLesson: ApiClient["getLesson"] = (id) => this.request("GET", `/lessons/${segment(id)}`);
+  getLessonVersion: ApiClient["getLessonVersion"] = (id, versionId) => this.request("GET", `/lessons/${segment(id)}/versions/${segment(versionId)}`);
+  regenerateLesson: ApiClient["regenerateLesson"] = async (id, clientOperationId) =>
+    (await this.request<{ run: QueuedRun }>("POST", `/lessons/${segment(id)}/versions`, { json: { mode: "regenerate", client_operation_id: clientOperationId } })).run;
+  authorLessonVersion: ApiClient["authorLessonVersion"] = async (id, sections, expectedVersion) =>
+    (await this.request<{ lesson: Lesson }>("POST", `/lessons/${segment(id)}/versions`, { json: { mode: "authored", expected_version: expectedVersion, sections } })).lesson;
+  setLessonProgress: ApiClient["setLessonProgress"] = (id, body, expectedVersion) =>
+    this.request("PUT", `/lessons/${segment(id)}/progress`, { json: body, headers: ifMatch(expectedVersion) });
+  deleteLesson: ApiClient["deleteLesson"] = (id) => this.request("DELETE", `/lessons/${segment(id)}`);
+  listTutorMessages: ApiClient["listTutorMessages"] = (id) => this.request("GET", `/lessons/${segment(id)}/messages`);
+  askTutor: ApiClient["askTutor"] = (id, body) => this.request("POST", `/lessons/${segment(id)}/messages`, { json: body });
+  editTutorMessage: ApiClient["editTutorMessage"] = (id, messageId, body) =>
+    this.request("PUT", `/lessons/${segment(id)}/messages/${segment(messageId)}`, { json: body });
+  deleteTutorMessage: ApiClient["deleteTutorMessage"] = (id, messageId) => this.request("DELETE", `/lessons/${segment(id)}/messages/${segment(messageId)}`);
+  clearLessonHistory: ApiClient["clearLessonHistory"] = (id) => this.request("DELETE", `/lessons/${segment(id)}/history`);
+
+  getMemorySettings: ApiClient["getMemorySettings"] = () => this.request("GET", "/memory/settings");
+  setMemorySettings: ApiClient["setMemorySettings"] = (body, expectedVersion) =>
+    this.request("PUT", "/memory/settings", { json: body, headers: ifMatch(expectedVersion) });
+  listMemory: ApiClient["listMemory"] = () => this.request("GET", "/memory");
+  updateMemory: ApiClient["updateMemory"] = (id, action, expectedVersion, text) =>
+    this.request("PUT", `/memory/${segment(id)}`, { json: text === undefined ? { action } : { action, text }, headers: ifMatch(expectedVersion) });
+  deleteMemory: ApiClient["deleteMemory"] = (id) => this.request("DELETE", `/memory/${segment(id)}`);
+  clearMemory: ApiClient["clearMemory"] = (confirmation) => this.request("POST", "/memory/clear", { json: { confirmation } });
 }
 
 function ifMatch(version: number): Record<string, string> {

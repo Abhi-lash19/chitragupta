@@ -23,6 +23,7 @@ const SECONDARY: NavLink[] = [
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname.startsWith("/items/");
   if (href === "/home") return pathname.startsWith("/home") || pathname.startsWith("/topics/");
+  if (href === "/learning") return pathname.startsWith("/learning") || pathname.startsWith("/lessons") || pathname.startsWith("/memory");
   return pathname.startsWith(href);
 }
 

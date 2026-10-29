@@ -70,3 +70,34 @@ export type Dashboard = Schemas["Dashboard"];
 export type Shelf = Dashboard["shelves"][number];
 export type RelatedList = Schemas["RelatedList"];
 export type RelatedItem = Schemas["RelatedItem"];
+
+// Phase 3 M3: selected-source lessons, versions, progress and the tutor.
+export type Lesson = Schemas["Lesson"];
+export type LessonCreate = Schemas["LessonCreate"];
+export type LessonList = Schemas["LessonList"];
+export type LessonSummary = Schemas["LessonSummary"];
+export type LessonSection = Schemas["LessonSection"];
+export type LessonSource = Schemas["LessonSource"];
+export type LessonVersion = Schemas["LessonVersion"];
+export type LessonDepth = Lesson["depth"];
+export type SectionKind = LessonSection["kind"];
+export type SectionCitation = Schemas["SectionCitation"];
+export type SectionProgress = Schemas["SectionProgress"];
+export type ProgressState = SectionProgress["state"];
+export type ProgressUpdate = Schemas["ProgressUpdate"];
+export type SourceSelection = Schemas["SourceSelection"];
+export type AuthoredSection = Schemas["AuthoredSection"];
+export type QueuedRun = Schemas["QueuedRun"];
+export type QueuedRunState = QueuedRun["state"];
+export type TutorMessage = Schemas["TutorMessage"];
+export type TutorMessageList = Schemas["TutorMessageList"];
+export type TutorAction = Schemas["TutorTurn"]["action"];
+export type TurnAccepted = Schemas["TurnAccepted"];
+
+// Phase 3 M4: automatic non-sensitive personal memory under four independent settings.
+export type MemorySettings = Schemas["MemorySettings"];
+export type MemorySettingsUpdate = Schemas["MemorySettingsUpdate"];
+export type MemoryEntry = Schemas["MemoryEntry"];
+export type MemoryList = Schemas["MemoryList"];
+export type MemoryAction = Schemas["MemoryUpdate"]["action"];
+export type MemoryUpdateResult = Schemas["MemoryUpdateResult"];

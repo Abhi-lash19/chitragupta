@@ -138,6 +138,11 @@ export class MockKnowledge {
     return p && p.state === "active" && Date.parse(p.expires_at) > Date.now() && p.disclose_source && p.persist_cards ? p : null;
   }
 
+  /** Whether new work may be queued (an active, unexpired policy that allows disclosure and storage). */
+  canQueue(): boolean {
+    return this.usable() !== null;
+  }
+
   private inactiveReason(): "policy_required" | "policy_inactive" {
     return this.policy ? "policy_inactive" : "policy_required";
   }

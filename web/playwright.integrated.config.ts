@@ -47,7 +47,9 @@ export default defineConfig({
     ...matrix,
     // Phase 3A: after the unchanged Phase 2 matrix, before security/erasure (erasure must also remove learning data).
     { name: "integrated-learning", testMatch: /integrated\/70-learning\.spec\.ts/, dependencies: matrix.map((p) => p.name!), use: desktop },
-    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-learning"], use: desktop },
+    // Phase 3B: lessons, tutor and memory need the fake policy set by 70-learning.
+    { name: "integrated-lessons", testMatch: /integrated\/80-lessons-memory\.spec\.ts/, dependencies: ["integrated-learning"], use: desktop },
+    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-lessons"], use: desktop },
     { name: "integrated-erase", testMatch: /integrated\/60-erase\.spec\.ts/, dependencies: ["integrated-security"], use: desktop },
   ],
 });

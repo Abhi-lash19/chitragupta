@@ -105,11 +105,70 @@ key and then a single catalog lookup. Everything is tested with synthetic transp
 quality or availability evidence exists yet: E5 and plan 10.5 criteria remain **unverified**. Isolation
 is now also checked at every real activation (`isolation.preflight`, an actual zero-capability launch).
 
+### OpenRouter read-only discovery (2026-10-29, owner-authorized; no inference)
+
+The owner authorized 1 catalog + 4 endpoint lookups, then 1 ZDR list request. **6 GET requests** were
+made in total (ledger enforced; all HTTP 200; no retries). The key was loaded through `load_secret` and
+never displayed. Of 457 catalog models, 18 are zero-price, and 4 passed the capability screen. All 4 pass
+`verify_endpoints` against live data, each with exactly one free upstream. Only
+**`xingchen-agi/xing4.0-29b-a4b:free` on Phala** appears in the ZDR list at zero price. The free Nvidia
+(Nemotron 3.5 Super VL) and Google AI Studio (Gemma 4 31B/26B) routes are not ZDR. Under the retained
+`zdr:true`, `data_collection:"deny"` and zero-price rules, there is therefore **one eligible route** and
+no independent comparison candidate. Details, the request accounting and its discrepancy note are in the
+[checkpoint record](phase3-provider-checkpoint.md#read-only-discovery-2026-10-29-owner-authorized-no-inference).
+E5 quality, served-model naming, rate limits and real availability remain **unverified**. No route is
+pinned.
+
+**D-69 real-bookmark canary (approved 2026-10-29):** Xing4.0/Phala and Nemotron 3.5 Super VL/Nvidia.
+The second runs with `zdr:false`, the owner having accepted unknown Nvidia terms. The test set is 12
+owner-selected real posts with minimised fields; per model ≤ 24 inference + 2 checks, USD 0, on
+2026-10-30 UTC. The runner is implemented and tested offline
+([checkpoint record](phase3-provider-checkpoint.md#d-69-real-bookmark-canary--approved-2026-10-29-runner-implemented-record-of-the-setup)).
+**Result (run 2026-10-29 UTC; day and automatic selection amended by the owner): no suitable verified
+candidate.**
+
+| Route | Requests | Outcome |
+| --- | --- | --- |
+| Xing/Phala | 2 inference + 2 zero-price checks (passed) | 429 in both windows |
+| Nemotron/Nvidia | 1 inference + 1 check (passed) | HTTP 404 `rejected` → halted |
+
+USD 0; 0 completed outputs, so no E5 sample and no quality comparison. Availability fails the plan 10.5
+criterion. OpenRouter stays disabled for real learning. Details are in the
+[checkpoint record](phase3-provider-checkpoint.md#d-69-canary-result-2026-10-29-utc-as-amended-no-suitable-verified-candidate).
+
+### E4 — research acquisition and extraction (M5, 2026-10-29)
+
+**Fetch: standard-library `http.client` on a socket we open to the validated address (0 new
+dependencies).** Pinned HTTPX 0.28.1 exposes no public way to bind a connection to a pre-validated IP
+(its network backend sits behind private `httpcore` internals), and a hostname-only check is
+prohibited. The selected path:
+- resolves once and refuses any non-global answer (mixed answers included);
+- connects to that address and re-checks the peer;
+- verifies TLS against the hostname (SNI, TLS ≥ 1.2);
+- sends no proxy, cookie, auth, compression, retry or redirect (3xx becomes a new proposed resource,
+  three hops at most);
+- accepts only HTML or text up to 2 MiB.
+
+**Extraction: a stdlib `html.parser` worker inside the zero-capability AppContainer** (same hash-verified
+image as M0). Trafilatura and the safe-web helpers were **not installed**: the stdlib path passes the E4
+controls with no new dependency.
+
+**Search: no adapter selected** (Brave/Tavily need a paid or provider policy and no search call is
+authorized), so discovery stays manual: exact URLs from the user or a saved item.
+
+**Evidence:** `tests.test_research_fetch` 8/8, stable over 3 reruns, using a loopback server, an
+injected resolver and claimed public peers. It covers port, userinfo, encoding, control-character and
+IDNA rules; private, link-local, metadata, mapped and tunnelled addresses; peer change; no redirect
+following; and content refusals. `tests.test_research_extract` 3/3, including a real AppContainer
+launch. Limits: no public address was contacted, and TLS verification is shown by configuration (no
+live handshake).
+
 ### Network and download consumption (cumulative, plan 10.2 ceilings)
 
 Two `pip lock` resolutions (metadata only via PEP 658 files; no wheel installed) and three PyPI JSON metadata
 reads. New distributions installed: **0 / 200**. Package downloads: metadata only (well under 3 GiB). Model
-files: 0. Paid services: none.
+files: 0. Paid services: none. OpenRouter: 6 read-only catalog/endpoint/ZDR GETs, 0 inference requests,
+USD 0.
 
 ## E2–E5
 

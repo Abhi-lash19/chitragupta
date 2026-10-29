@@ -103,6 +103,29 @@ export const CELLS: Cell[] = [
       await expect(page.getByRole("dialog", { name: "Evidence" }).locator("mark")).toBeVisible();
     },
   },
+  // Phase 3 M3/M4: lessons, the tutor and memory (asserted at every viewport, no V12 baselines).
+  { name: "lessons-ready", path: "/lessons", state: "ready" },
+  { name: "lessons-empty", path: "/lessons?scenario=empty", state: "empty" },
+  { name: "lessons-unavailable", path: "/lessons?scenario=unavailable", state: "error" },
+  { name: "lesson-ready", path: `/lessons/${hexId("lesson", "seed-1")}`, state: "ready" },
+  { name: "lesson-stale", path: `/lessons/${hexId("lesson", "seed-2")}`, state: "ready" },
+  { name: "lesson-not-found", path: `/lessons/${"0".repeat(32)}`, state: "not-found" },
+  {
+    name: "lesson-edit-dialog", path: `/lessons/${hexId("lesson", "seed-1")}`, state: "ready", dialog: true, prepare: async (page) => {
+      await ready(page, "ready");
+      await page.getByRole("button", { name: "Edit as a new version…" }).click();
+      await expect(page.getByRole("dialog", { name: "Edit as a new version" })).toBeVisible();
+    },
+  },
+  {
+    name: "topic-teach-me", path: `/topics/${hexId("topic", "databases")}`, state: "ready", dialog: true, prepare: async (page) => {
+      await ready(page, "ready");
+      await page.getByRole("button", { name: "Teach me from this topic…" }).click();
+      await expect(page.getByRole("dialog", { name: "Teach me" })).toBeVisible();
+    },
+  },
+  { name: "memory-ready", path: "/memory", state: "ready" },
+  { name: "memory-off", path: "/memory?scenario=memory-off", state: "empty" },
   { name: "data-ready", path: "/data-controls", state: "ready" },
   {
     name: "data-confirm", path: "/data-controls", state: "confirming", dialog: true, prepare: async (page) => {

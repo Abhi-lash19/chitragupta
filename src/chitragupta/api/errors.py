@@ -18,6 +18,9 @@ STATUS = {
     "permission_required": 403,
     # Phase 3 organization.
     "topic_exists": 409,
+    # Phase 3C research.
+    "session_closed": 409, "research_fetch_disabled": 409, "too_many_resources": 409,
+    "resource_not_in_item": 422, "url_invalid": 422, "url_port_refused": 422, "citation_mismatch": 422,
 }
 
 

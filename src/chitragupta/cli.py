@@ -45,6 +45,7 @@ def parser():
     # No provider unless chosen: "fake" is the offline, visibly labelled stand-in and must be explicit.
     # "openrouter" only lets a policy name the pinned route; serve never dispatches or reads the key.
     serve.add_argument("--learning-provider", choices=["disabled", "fake", "openrouter"], default="disabled")
+    serve.add_argument("--research-fetch", choices=["disabled", "enabled"], default="disabled")
     commands.add_parser("verify-dev", help="One approved Dev preflight/migration/synthetic check, at most 100 HTTP requests.")
     status = commands.add_parser("learning-status", help="Read-only routine-learning coverage, holds and policy state.")
     status.add_argument("--database", required=True)
@@ -123,7 +124,8 @@ def execute(args):
             raise SafeError("invalid_configuration")
         remote = load_dev_config(max_requests=200) if args.backend == "turso" else None
         settings = Settings(args.database, args.owner, args.host, args.port, args.frontend_port, args.collection,
-                            backend=args.backend, remote=remote, learning_provider=args.learning_provider)
+                            backend=args.backend, remote=remote, learning_provider=args.learning_provider,
+                            research_fetch=args.research_fetch == "enabled")
         with open_library(settings, readonly=True) as repository:
             repository.verify()
         app = create_app(settings=settings)

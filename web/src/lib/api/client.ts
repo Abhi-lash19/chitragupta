@@ -5,7 +5,8 @@ import type {
   Health, ImportPreview, ImportRun, ImportRunDetail, ImportRunPage, ItemDetail, ItemPage, KnowledgeCard, LearningRun,
   ListQuery, Policy, PolicyState, PolicyUpdate, Provenance, ReconcileResult, RelatedList, RemovalState, RevisionDetail,
   RevisionList, SearchQuery, SessionRequest, SessionState, Topic, TopicDeleteResult, TopicItemPage, TopicMergeResult,
-  TopicPage,
+  TopicPage, AuthoredSection, Lesson, LessonDepth, LessonList, MemoryAction, MemoryList, MemorySettings, MemorySettingsUpdate,
+  MemoryUpdateResult, ProgressUpdate, QueuedRun, SourceSelection, TurnAccepted, TutorAction, TutorMessageList,
 } from "./types";
 
 export interface ApiClient {
@@ -58,6 +59,33 @@ export interface ApiClient {
   listRelatedItems(itemId: string): Promise<RelatedList>;
   /** `expectedVersion` is the item's annotation version. */
   setItemCategories(itemId: string, body: CategoryUpdate, expectedVersion: number): Promise<CategoryState>;
+
+  // Phase 3 M3: lessons from explicitly selected sources. Generation and answers are only queued here.
+  createLesson(body: { title: string; objective: string; depth: LessonDepth; sources: SourceSelection[]; client_operation_id: string }): Promise<Lesson>;
+  listLessons(): Promise<LessonList>;
+  getLesson(id: string): Promise<Lesson>;
+  getLessonVersion(id: string, versionId: string): Promise<Lesson>;
+  /** Queues a generated version; it never replaces a user-authored current version. */
+  regenerateLesson(id: string, clientOperationId: string): Promise<QueuedRun>;
+  /** Appends a user-attributed version; `expectedVersion` is the lesson's `version`. */
+  authorLessonVersion(id: string, sections: AuthoredSection[], expectedVersion: number): Promise<Lesson>;
+  /** `expectedVersion` is the section's progress version, or 0 when none exists. */
+  setLessonProgress(id: string, body: ProgressUpdate, expectedVersion: number): Promise<Lesson>;
+  deleteLesson(id: string): Promise<void>;
+  listTutorMessages(id: string): Promise<TutorMessageList>;
+  /** Repeating a turn key returns the same turn; it never adds another. */
+  askTutor(id: string, body: { turn_key: string; action: TutorAction; text: string }): Promise<TurnAccepted>;
+  editTutorMessage(id: string, messageId: string, body: { turn_key: string; text: string }): Promise<TurnAccepted>;
+  deleteTutorMessage(id: string, messageId: string): Promise<void>;
+  clearLessonHistory(id: string): Promise<void>;
+
+  // Phase 3 M4: personal memory. Settings and entries are versioned (If-Match).
+  getMemorySettings(): Promise<MemorySettings>;
+  setMemorySettings(body: MemorySettingsUpdate, expectedVersion: number): Promise<MemorySettings>;
+  listMemory(): Promise<MemoryList>;
+  updateMemory(id: string, action: MemoryAction, expectedVersion: number, text?: string): Promise<MemoryUpdateResult>;
+  deleteMemory(id: string): Promise<void>;
+  clearMemory(confirmation: string): Promise<void>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
