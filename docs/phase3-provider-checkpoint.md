@@ -175,6 +175,39 @@ result is **no suitable verified candidate**. Real-provider learning stays disab
 None`), and card quality could not be compared. The D-69 budget for 2026-10-29 is spent as recorded;
 the ledger refuses any further run. Offline M3–M9 work continues unaffected.
 
+## D-70 OpenRouter diagnostics (2026-10-30 IST; 19:11Z on 2026-10-29): causes of the D-69 429/404
+
+**Logging:** opt-in structured JSON-lines diagnostics ([`learning/diagnostics.py`](../src/chitragupta/learning/diagnostics.py)). It is enabled by `learning-run --diagnostic-log tmp/<name>.jsonl` and by the probe runner. It covers:
+- route selection;
+- the catalog lookup;
+- the request lifecycle (start/end, latency, token counts);
+- HTTP errors with a **fixed error category** derived from the provider message (the text is never stored);
+- the upstream as pinned name or `other`;
+- integer rate-limit headers, account limits and the validation outcome.
+
+Field names come from an allowlist, and values must be numbers, booleans or short tokens without spaces. A prompt, bookmark text, raw response, provider message or key cannot pass. Offline tests: `tests/test_openrouter_diagnostics.py` 11/11.
+
+**Live probes** ([`learning/openrouter_diagnose.py`](../src/chitragupta/learning/openrouter_diagnose.py)):
+- **Ledger:** `tmp/openrouter-diagnostics-2026-10-30.json`, charged before each request and run once.
+- **Content:** one invented sentence as a card request.
+- **Routes:** each pinned to one upstream, with fallbacks off and `max_price` 0, after an endpoints check that verified zero price.
+- **Retries:** none.
+
+**Requests: 7 of 20 authorized.**
+
+| Probe | Result |
+| --- | --- |
+| Account before / after (`GET /key`) | Free tier; usage **0 → 0**, daily usage 0 → **USD 0 spent** |
+| Xing / Phala endpoints, then chat | Zero price verified; chat **HTTP 200 on the first request**, 7.2 s, 467 in / 310 out tokens, cost 0, served model and upstream matched. **The card output failed the strict contract (`schema_violation`).** |
+| Nemotron / Nvidia endpoints, then chat | Zero price verified; chat **404, category `data_policy_training`** |
+| Nemotron with request `data_collection: allow` (synthetic text only) | **404, `data_policy_training` again** |
+
+**Causes:**
+- **Nvidia 404: identified.** The account's privacy setting that disables free-model training excludes Nvidia's free endpoint. Changing the request's `data_collection` makes no difference. The route can only work if the owner allows free-model training in the account settings, which this record does not recommend.
+- **Phala 429: not reproduced.** The account was not near a quota (free tier, usage 0, no rate-limit headers returned), and the identical route answered on the first request today. The D-69 429s therefore point to transient upstream (Phala) rate limiting, but no error body was captured at the time, so this is the best supported explanation, not a confirmation.
+
+**New blocker for activation:** Xing's real output does not meet the card contract. The content is not inspected (by design), so which constraint fails is unknown. No route is pinned (`PINNED_ROUTE = None`).
+
 ## D-69 real-bookmark canary — APPROVED 2026-10-29; runner implemented (record of the setup)
 
 **Owner approval (D-69):** Xing4.0 on Phala (ZDR) and Nemotron 3.5 Super VL on Nvidia (`zdr:false`;

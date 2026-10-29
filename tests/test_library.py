@@ -329,7 +329,7 @@ class LibraryTests(OfflineCase):
             old.migrate()
             old.commit_export(parse_export_bytes(json.dumps(envelope(record())).encode()))
         with LibraryRepository(path) as upgraded:
-            with patch("chitragupta.search.sync_item", side_effect=RuntimeError("injected")):
+            with patch("chitragupta.search.rebuild_batched", side_effect=RuntimeError("injected")):
                 with self.assertRaisesRegex(RuntimeError, "injected"):
                     upgraded.migrate()
             self.assertEqual(upgraded.connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0], 8)

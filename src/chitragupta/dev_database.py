@@ -19,7 +19,7 @@ ENV_KEYS = frozenset({"CHITRAGUPTA_DB_BACKEND", "CHITRAGUPTA_DB_ENV",
     "CHITRAGUPTA_TURSO_AUTH_TOKEN"})
 
 
-def load_dev_config(*, max_requests=100):
+def load_dev_config(*, max_requests=100, max_seconds=900):
     """Read only the task-approved file. Never interpolate, export or log values."""
     values = {}
     try:
@@ -45,7 +45,7 @@ def load_dev_config(*, max_requests=100):
         raise SafeError("invalid_dev_configuration")
     values.update(CHITRAGUPTA_PHASE1B_ALLOW_REMOTE=REMOTE_OPT_IN,
                   CHITRAGUPTA_PHASE1B_RUN_ID=str(uuid4()),
-                  CHITRAGUPTA_PHASE1B_MAX_SECONDS="900",
+                  CHITRAGUPTA_PHASE1B_MAX_SECONDS=str(max_seconds),
                   CHITRAGUPTA_PHASE1B_MAX_REQUESTS=str(max_requests))
     return Phase1BConfig.from_mapping(values)
 

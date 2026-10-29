@@ -65,6 +65,9 @@ def parser():
     run.add_argument("--work", choices=["cards", "workflows", "drafts"], default="cards",
                      help="'cards' (routine cards/categories), 'workflows' (queued lesson, tutor and memory runs) or "
                           "'drafts' (queued research/brainstorm/plan drafts); the last two use the fake provider only.")
+    run.add_argument("--diagnostic-log", metavar="PATH",
+                     help="Opt-in JSON-lines provider diagnostics under the ignored tmp/ directory (fixed fields only; "
+                          "never prompts, content, responses or keys).")
     return result
 
 
@@ -94,9 +97,11 @@ def learning(args):
         if args.command == "learning-reconcile":
             return jobs.reconcile(repository, args.owner, limit=args.limit), 0
         extra = {"provider": args.provider, "fake": args.provider == "fake", "work": args.work}
+        from .learning.diagnostics import log_under_tmp
+        log = log_under_tmp(args.diagnostic_log) if args.diagnostic_log else None
         if args.provider == "fake":
             from .learning.providers import fake_provider
-            provider = fake_provider()
+            provider = fake_provider(log=log) if log else fake_provider()
         else:
             # Pin, policy, isolation preflight and key file are checked locally before the one catalog request.
             from .learning import openrouter
@@ -105,7 +110,7 @@ def learning(args):
             policy = jobs.usable_policy(repository, args.owner, jobs.utcnow())
             if policy is None or policy["provider"] != "openrouter":
                 raise SafeError("policy_required")
-            provider, evidence = openrouter.activate(at=jobs.utcnow())
+            provider, evidence = openrouter.activate(at=jobs.utcnow(), log=log)
             extra["route_evidence"] = evidence.digest
         try:
             # Same finite single-worker contract for both: claim, recheck policy/budget, reserve, dispatch, fence.

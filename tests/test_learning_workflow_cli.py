@@ -75,6 +75,8 @@ class WorkflowCliTests(LearningDatabaseCase):
         self.assertEqual(summary["states"], {"uncertain": 1, "history_cleared": 1})  # lesson: 5xx after send
         self.assertEqual(summary["diagnostics"], {"http_500/code_-/-": 1})            # redacted: no message text
         self.assertNotIn("synthetic upstream failure", json.dumps(summary))
+        self.assertEqual(self.run_workflows("--diagnostic-log", str(self.root / "outside.jsonl"))[1],
+                         {"error": "diagnostic_log_outside_tmp"})                   # opt-in log only under tmp/
         code, again = self.run_workflows()
         self.assertEqual((again["claimed"], again["stopped"]), (0, "no_due_work"))   # uncertain is never retried
 

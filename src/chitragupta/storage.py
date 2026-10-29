@@ -237,19 +237,21 @@ class Repository:
                         if name == "0001b_capture_sealing":
                             for run in self.connection.execute("SELECT owner_id,id FROM import_runs").fetchall():
                                 self._seal_capture(run["owner_id"], run["id"])
+                        # Follow-ups use bounded batches: a populated remote upgrade must cost O(items/chunk)
+                        # requests, not several dependent round trips per item.
                         if name == "0002_library_search":
-                            from .search import rebuild
-                            rebuild(self.connection)
+                            from .search import rebuild_batched
+                            rebuild_batched(self)
                         if name == "0003a_organization":
                             # Backfill manual topic strings into stable identities (annotation bytes unchanged).
                             from .organization import recompute
-                            from .search import rebuild
+                            from .search import rebuild_batched
                             for owner, in self.connection.execute(
                                     "SELECT DISTINCT owner_id FROM items ORDER BY owner_id").fetchall():
                                 recompute(self, owner, [r[0] for r in self.connection.execute(
                                     "SELECT id FROM items WHERE owner_id=? AND current_revision_id IS NOT NULL",
                                     (owner,)).fetchall()])
-                            rebuild(self.connection)
+                            rebuild_batched(self)
                 self._batch(pending)
                 if self.connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise SafeError("foreign_key_violation")

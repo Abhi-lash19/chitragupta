@@ -19,6 +19,7 @@ import json
 from pathlib import Path
 import re
 import stat
+import time
 from urllib.parse import quote
 
 from ..contracts import SafeError
@@ -176,22 +177,26 @@ def verify_endpoints(route: Route, payload, *, at: datetime) -> RouteEvidence:
     return RouteEvidence(route.model, route.upstream_name, digest, at, at + timedelta(hours=EVIDENCE_HOURS))
 
 
-def fetch_endpoints(route: Route, secret: Secret, *, transport=None) -> dict:
+def fetch_endpoints(route: Route, secret: Secret, *, transport=None, log=None) -> dict:
     """Exactly one GET of the model's endpoint list: no retries, redirects, proxies or compression."""
     import httpx
+    from .diagnostics import emit, ratelimit_fields
     author, slug = route.model.split("/", 1)
     url = f"{BASE_URL}/models/{quote(author, safe='')}/{quote(slug, safe=':')}/endpoints"
     headers = {"Accept": "application/json", "Accept-Encoding": "identity",
                "Authorization": "Bearer " + secret.reveal()}
+    started, status, size = time.monotonic(), None, 0
     try:
         with httpx.Client(transport=transport or httpx.HTTPTransport(retries=0, trust_env=False),
                           timeout=httpx.Timeout(15.0, connect=10.0), follow_redirects=False,
                           trust_env=False) as client:
             with client.stream("GET", url, headers=headers) as response:
+                status = response.status_code
+                emit(log, "catalog.response", model=route.model, status=status, **ratelimit_fields(response.headers))
                 encoding = response.headers.get("content-encoding", "identity").strip().lower()
                 if response.status_code != 200 or encoding not in ("identity", ""):
                     raise SafeError("route_lookup_failed")
-                raw, size = [], 0
+                raw = []
                 for chunk in response.iter_bytes():
                     size += len(chunk)
                     if size > MAX_CATALOG_BYTES:
@@ -201,17 +206,71 @@ def fetch_endpoints(route: Route, secret: Secret, *, transport=None) -> dict:
         return strict_json(b"".join(raw).decode("utf-8"))
     except (httpx.HTTPError, UnicodeDecodeError, ValueError):
         raise SafeError("route_lookup_failed") from None
+    finally:
+        emit(log, "catalog.end", model=route.model, status=status, bytes=size,
+             latency_ms=round((time.monotonic() - started) * 1000))
+
+
+def key_info(secret: Secret, *, transport=None, log=None) -> dict:
+    """One ``GET /api/v1/key``: the account's limit facts as numbers/booleans only (never the key label)."""
+    import httpx
+    from .contracts import strict_json
+    from .diagnostics import emit, ratelimit_fields
+    headers = {"Accept": "application/json", "Accept-Encoding": "identity",
+               "Authorization": "Bearer " + secret.reveal()}
+    started, status = time.monotonic(), None
+    try:
+        with httpx.Client(transport=transport or httpx.HTTPTransport(retries=0, trust_env=False),
+                          timeout=httpx.Timeout(15.0, connect=10.0), follow_redirects=False,
+                          trust_env=False) as client:
+            response = client.get(f"{BASE_URL}/key", headers=headers)
+            status = response.status_code
+            limits = ratelimit_fields(response.headers)
+            if status != 200 or len(response.content) > 65536:
+                raise SafeError("key_info_failed")
+            data = strict_json(response.content.decode("utf-8")).get("data")
+    except (httpx.HTTPError, UnicodeDecodeError, ValueError, AttributeError):
+        raise SafeError("key_info_failed") from None
+    finally:
+        emit(log, "account.end", status=status, latency_ms=round((time.monotonic() - started) * 1000))
+    if not isinstance(data, dict):
+        raise SafeError("key_info_failed")
+
+    def number(name):
+        value = data.get(name)
+        return value if type(value) in (int, float) and value == value else None
+    info = {"is_free_tier": data.get("is_free_tier") if type(data.get("is_free_tier")) is bool else None,
+            "key_limit": number("limit"), "key_limit_remaining": number("limit_remaining"),
+            "key_usage": number("usage"), "key_usage_daily": number("usage_daily"), **limits}
+    emit(log, "account.limits", **info)
+    return info
+
+
+def route_fields(route: Route) -> dict:
+    """The non-secret routing configuration of a pin, as diagnostic fields."""
+    prefs = route.preferences()
+    return {"model": route.model, "upstream": route.upstream_name, "upstream_slug": route.upstream_slug,
+            "zdr": route.zdr, "data_collection": prefs["data_collection"], "fallbacks": prefs["allow_fallbacks"],
+            "require_parameters": prefs["require_parameters"],
+            "max_price_zero": all(v == 0 for v in prefs["max_price"].values()), "reasoning_off": route.reasoning_off}
 
 
 def activate(route: Route | None = None, *, at: datetime, secret: Secret | None = None, transport=None,
-             isolation_check=None) -> tuple[OpenAICompatibleAdapter, RouteEvidence]:
+             isolation_check=None, log=None) -> tuple[OpenAICompatibleAdapter, RouteEvidence]:
     """Local gates first (pin, isolation, key); the one catalog request only after all of them pass."""
+    from .diagnostics import emit
     route = route or PINNED_ROUTE
     if route is None:
         raise SafeError("provider_not_verified")
+    emit(log, "route.selected", **route_fields(route))
     if isolation_check is None:
         from .isolation import preflight as isolation_check
     isolation_check()
     secret = secret or load_secret()
-    evidence = verify_endpoints(route, fetch_endpoints(route, secret, transport=transport), at=at)
-    return OpenAICompatibleAdapter(route.profile(), secret, transport=transport), evidence
+    try:
+        evidence = verify_endpoints(route, fetch_endpoints(route, secret, transport=transport, log=log), at=at)
+    except SafeError as error:
+        emit(log, "route.verified", model=route.model, outcome="refused", reason=error.code)
+        raise
+    emit(log, "route.verified", model=route.model, outcome="ok", evidence_digest=evidence.digest[:16])
+    return OpenAICompatibleAdapter(route.profile(), secret, transport=transport, log=log), evidence

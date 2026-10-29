@@ -133,7 +133,7 @@ class OpenAICompatibleAdapter:
     """
     fake = False
 
-    def __init__(self, profile: ProviderProfile, secret: Secret | None, *, transport=None):
+    def __init__(self, profile: ProviderProfile, secret: Secret | None, *, transport=None, log=None):
         import httpx
         if profile.provider == "fake" and transport is None:
             raise SafeError("invalid_configuration")
@@ -142,6 +142,7 @@ class OpenAICompatibleAdapter:
         self.profile, self.name = profile, profile.provider
         self._secret = secret
         self._httpx = httpx
+        self.log, self._seq, self._facts = log, 0, {}   # opt-in diagnostics (learning/diagnostics.py)
         self._client = httpx.Client(
             transport=transport or httpx.HTTPTransport(retries=0, trust_env=False),
             timeout=httpx.Timeout(profile.timeout_seconds, connect=profile.connect_seconds),
@@ -160,6 +161,30 @@ class OpenAICompatibleAdapter:
         return body
 
     def dispatch(self, request: ProviderRequest, cancel: threading.Event | None = None) -> DispatchResult:
+        if self.log is None:
+            return self._dispatch(request, cancel)
+        from .diagnostics import emit
+        self._seq += 1
+        self._facts = {}
+        emit(self.log, "request.start", seq=self._seq, provider=self.name, operation=request.operation,
+             model=self.profile.model, input_token_estimate=request.input_token_estimate,
+             max_output_tokens=min(request.max_output_tokens, self.profile.max_output_tokens))
+        started = time.monotonic()
+        result = self._dispatch(request, cancel)
+        latency = round((time.monotonic() - started) * 1000)
+        usage, facts, d = result.usage, self._facts, result.diagnostic or {}
+        if d:
+            emit(self.log, "http.error", seq=self._seq, status=d.get("status"), code=d.get("code"),
+                 category=d.get("category"), upstream=d.get("upstream"),
+                 **{k: v for k, v in facts.items() if k.startswith(("ratelimit_", "retry_"))})
+        emit(self.log, "request.end", seq=self._seq, outcome=result.outcome, reason=result.reason,
+             status=facts.get("status"), latency_ms=latency, input_tokens=usage.input_tokens if usage else None,
+             output_tokens=usage.output_tokens if usage else None,
+             served_model_match=facts.get("served_model_match"), upstream_match=facts.get("upstream_match"),
+             cost_zero=facts.get("cost_zero"), attempts=facts.get("attempts"))
+        return result
+
+    def _dispatch(self, request: ProviderRequest, cancel: threading.Event | None) -> DispatchResult:
         httpx = self._httpx
         if cancel is not None and cancel.is_set():
             return DispatchResult("cancelled", "cancelled_before_send")
@@ -179,6 +204,9 @@ class OpenAICompatibleAdapter:
             response = self._client.send(outgoing, stream=True)
             try:
                 status = response.status_code
+                if self.log is not None:
+                    from .diagnostics import ratelimit_fields
+                    self._facts = {"status": status, **ratelimit_fields(response.headers)}
                 # Decide before reading: a compressed body is never decoded (no decompression bombs).
                 encoding = response.headers.get("content-encoding", "identity").strip().lower()
                 raw, size, error_body = [], 0, None
@@ -205,6 +233,9 @@ class OpenAICompatibleAdapter:
             return DispatchResult("uncertain", "transport_error_after_send")
         if status != 200:
             diagnostic = failure_diagnostic(status, error_body, self.profile.expected_upstream)
+            if self.log is not None:
+                from .diagnostics import error_category
+                diagnostic["category"] = error_category(*_error_texts(error_body))
             if status == 429:
                 return DispatchResult("not_sent" if self.profile.rate_limit_not_executed else "rate_limited",
                                       "rate_limited", diagnostic=diagnostic)
@@ -227,8 +258,15 @@ class OpenAICompatibleAdapter:
         served = body.get("model") if isinstance(body.get("model"), str) and len(body["model"]) <= 200 else None
         usage = _usage(body.get("usage"))
         upstream = _openrouter_upstream(body) if self.profile.provider == "openrouter" else body.get("provider")
-        route_ok = served in (self.profile.served_model, *self.profile.served_aliases) and (
-            self.profile.expected_upstream is None or upstream == self.profile.expected_upstream)
+        served_ok = served in (self.profile.served_model, *self.profile.served_aliases)
+        upstream_ok = self.profile.expected_upstream is None or upstream == self.profile.expected_upstream
+        route_ok = served_ok and upstream_ok
+        if self.log is not None:
+            metadata = body.get("openrouter_metadata")
+            attempts = metadata.get("attempts") if isinstance(metadata, dict) else None
+            self._facts.update(served_model_match=served_ok, upstream_match=upstream_ok,
+                               cost_zero=_zero_cost(body.get("usage")) if self.profile.provider == "openrouter" else None,
+                               attempts=len(attempts) if isinstance(attempts, list) else None)
         if not route_ok:
             return DispatchResult("uncertain", "route_mismatch", usage, None, request_id, served)
         if self.profile.provider == "openrouter" and not _zero_cost(body.get("usage")):
@@ -290,6 +328,20 @@ def failure_diagnostic(status: int, raw: bytes | None, expected_upstream: str | 
         if isinstance(name, str) and name:
             upstream = name if expected_upstream is not None and name == expected_upstream else "other"
     return {"status": status, "code": code, "upstream": upstream}
+
+
+def _error_texts(raw: bytes | None) -> list[str]:
+    """Error text used *only* for ``diagnostics.error_category`` matching; never returned to a log or caller."""
+    try:
+        error = strict_json(raw.decode("utf-8")).get("error") if raw is not None else None
+    except (UnicodeDecodeError, ValueError, AttributeError):
+        return []
+    if isinstance(error, str):
+        return [error]
+    if not isinstance(error, dict):
+        return []
+    metadata = error.get("metadata") if isinstance(error.get("metadata"), dict) else {}
+    return [t for t in (error.get("message"), metadata.get("raw")) if isinstance(t, str)]
 
 
 def _openrouter_upstream(body: dict) -> str | None:
@@ -467,7 +519,8 @@ def fake_transport(script: Callable[[dict], tuple[int, dict | bytes]] | None = N
     return httpx.MockTransport(handler)
 
 
-def fake_provider(script=None) -> OpenAICompatibleAdapter:
-    adapter = OpenAICompatibleAdapter(ProviderProfile(**FAKE_PROFILE_KW), None, transport=fake_transport(script))
+def fake_provider(script=None, *, log=None) -> OpenAICompatibleAdapter:
+    adapter = OpenAICompatibleAdapter(ProviderProfile(**FAKE_PROFILE_KW), None, transport=fake_transport(script),
+                                      log=log)
     adapter.fake = True
     return adapter

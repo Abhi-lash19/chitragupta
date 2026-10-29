@@ -19,6 +19,12 @@ MAX_JOBS = 620
 MAX_SECONDS = 900
 
 
+def _validated(provider, operation, state):
+    """Opt-in diagnostics: the fenced, contract-validated final state (never the content)."""
+    from .diagnostics import emit
+    emit(getattr(provider, "log", None), "validation", operation=operation, state=state)
+
+
 def _diagnose(summary, result):
     """Count redacted provider failure facts (status/code/upstream only); absent when nothing failed."""
     d = getattr(result, "diagnostic", None)
@@ -82,6 +88,7 @@ def run_workflows(repo, owner, provider, *, max_jobs: int, max_seconds: int, clo
             result = DispatchResult("uncertain", "adapter_error")
         _diagnose(summary, result)
         state = workflows.finalize(repo, owner, claim, dispatch, result, model=model, accept=accept, at=clock())
+        _validated(provider, run["kind"], state)
         summary["states"][state] = summary["states"].get(state, 0) + 1
     return summary
 
@@ -129,5 +136,6 @@ def run(repo, owner, provider, *, max_jobs: int, max_seconds: int, clock=jobs.ut
             result = DispatchResult("uncertain", "adapter_error")
         _diagnose(summary, result)
         state = jobs.finalize(repo, owner, claim, dispatch, result, revision, fake=bool(policy["fake"]), at=clock())
+        _validated(provider, "card", state)
         summary["states"][state] = summary["states"].get(state, 0) + 1
     return summary

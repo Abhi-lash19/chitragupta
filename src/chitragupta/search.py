@@ -102,6 +102,76 @@ def rebuild(connection):
         sync_item(connection, row[0], row[1])
 
 
+_SELECTED_MIN = (
+    "SELECT i.current_revision_id, o.normalized_json FROM items i JOIN item_revisions r "
+    "ON r.owner_id=i.owner_id AND r.item_id=i.id AND r.id=i.current_revision_id "
+    "JOIN current_item_observations c ON c.owner_id=i.owner_id AND c.item_id=i.id "
+    "AND c.revision_id=i.current_revision_id JOIN import_records o "
+    "ON o.owner_id=c.owner_id AND o.id=c.import_record_id "
+    "JOIN import_runs u ON u.owner_id=o.owner_id AND u.id=o.run_id AND u.status='completed' "
+    "WHERE i.owner_id=? AND i.id=?")
+
+
+def rebuild_batched(repo, *, chunk=50):
+    """``rebuild`` with bounded round trips: one read batch and one write batch per ``chunk`` items.
+
+    Produces exactly the rows ``rebuild`` produces (same projection, conflict count, topic source and
+    sequential rowids after emptying), so a populated remote upgrade costs O(items / chunk) requests
+    instead of ~11 dependent single-statement requests per item. Caller holds the write transaction.
+    """
+    if not repo.connection.in_transaction:
+        raise SafeError("index_requires_transaction")
+    ids, labels = repo._batch([
+        ("DELETE FROM items_fts", ()), ("DELETE FROM library_entries", ()),
+        ("SELECT owner_id,id FROM items WHERE current_revision_id IS NOT NULL ORDER BY owner_id,id", ()),
+        ("SELECT 1 FROM sqlite_master WHERE type='table' AND name='item_topic_memberships'", ())])[2:]
+    labels, rowid, width = bool(labels), 0, 5
+    for start in range(0, len(ids), chunk):
+        part = [(r[0], r[1]) for r in ids[start:start + chunk]]
+        reads = []
+        for owner, item in part:
+            reads += [(_SELECTED_MIN, (owner, item)),
+                      ("SELECT * FROM item_annotations WHERE owner_id=? AND item_id=?", (owner, item)),
+                      ("SELECT 1 FROM revision_selections WHERE owner_id=? AND item_id=? LIMIT 1", (owner, item)),
+                      ("SELECT content_json FROM item_revisions WHERE owner_id=? AND item_id=?", (owner, item)),
+                      ("SELECT t.display_name FROM item_topic_memberships m JOIN topics t ON t.owner_id=m.owner_id "
+                       "AND t.id=m.topic_id WHERE m.owner_id=? AND m.item_id=? AND t.state='active' ORDER BY t.name_key",
+                       (owner, item)) if labels else ("SELECT 1 WHERE 0", ())]
+        results = repo._batch(reads)
+        writes = []
+        for index, (owner, item) in enumerate(part):
+            selected_rows, annotation, pinned, revisions, topic_rows = results[width * index:width * index + width]
+            if not selected_rows:
+                raise SafeError("not_found")
+            observed = json.loads(selected_rows[0][1])
+            content = observed["content"]
+            current = evidence_content(content)
+            conflicts = 0
+            for revision in revisions:
+                alternative = evidence_content(json.loads(revision[0]))
+                if not contains(alternative, current) and (bool(pinned) or not contains(current, alternative)):
+                    conflicts += 1
+            a = annotation[0] if annotation else None
+            if labels:
+                topics = [r[0] for r in topic_rows]
+            else:
+                topics = json.loads(a["topics_json"]) if a and a["topics_override_set"] else []
+            rowid += 1
+            revision_id = selected_rows[0][0]
+            writes += [("INSERT INTO library_entries VALUES (?,?,?,?,?,?,?) ON CONFLICT(owner_id,item_id) "
+                        "DO UPDATE SET revision_id=excluded.revision_id,published_at=excluded.published_at,"
+                        "body_state=excluded.body_state,conflict_count=excluded.conflict_count",
+                        (owner, item, revision_id, rowid, content["published_at"], observed["quality"]["body_state"],
+                         conflicts)),
+                       ("INSERT INTO items_fts(rowid,owner_id,item_id,revision_id,body,author_label,user_title,topics) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
+                        (rowid, owner, item, revision_id, content["original_text"],
+                         content["author"].get("authorName") or content["author"].get("author"),
+                         a["user_title"] if a else None, " ".join(topics)))]
+        if writes:
+            repo._batch(writes)
+
+
 def check(connection):
     expected = {}
     for row in connection.execute("SELECT owner_id,id FROM items WHERE current_revision_id IS NOT NULL"):
