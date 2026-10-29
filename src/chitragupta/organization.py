@@ -24,9 +24,17 @@ def topic_name(value) -> tuple[str, str]:
     if not isinstance(value, str):
         raise SafeError("invalid_request")
     display = " ".join(unicodedata.normalize("NFC", value).split())
-    if not 1 <= len(display) <= 40 or any(unicodedata.category(c).startswith("C") for c in display):
+    # Format characters (ZWJ emoji sequences, soft hyphens) are legitimate Phase 2 topic text.
+    if not 1 <= len(display) <= 40 or any(unicodedata.category(c) in ("Cc", "Cs", "Co", "Cn") for c in display):
         raise SafeError("invalid_request")
     return display, display.casefold()
+
+
+def _key_or_none(name):
+    try:
+        return topic_name(name)[1]
+    except SafeError:
+        return None
 
 
 def _lookup(repo, owner, key):
@@ -90,6 +98,8 @@ def _label_writes(repo, owner, item_id, annotation, override, choices, suggestio
     topics = {}
     if a is not None and a["topics_override_set"]:
         for name in json.loads(a["topics_json"]):
+            if _key_or_none(name) is None:
+                continue  # a legacy string with no usable key (e.g. blank) keeps its bytes, gets no identity
             topic_id = _ensure(repo, owner, name, manual=True, at=at)
             topics.setdefault(topic_id, "manual")
     elif s is not None:
@@ -273,7 +283,7 @@ def delete_topic(repo, owner, topic_id, expected_version, *, reindex, preview=Fa
         for row in repo._batch([("SELECT item_id, topics_json FROM item_annotations WHERE owner_id=? "
                                  "AND topics_override_set=1", (owner,))])[0]:
             names = json.loads(row["topics_json"])
-            kept = [n for n in names if topic_name(n)[1] not in keys]
+            kept = [n for n in names if _key_or_none(n) not in keys]
             if kept != names:
                 repo._batch([("UPDATE item_annotations SET topics_json=?, version=version+1, updated_at=? "
                               "WHERE owner_id=? AND item_id=?",

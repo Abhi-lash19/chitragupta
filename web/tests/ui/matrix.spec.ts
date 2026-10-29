@@ -3,6 +3,7 @@
 // Mock-mode evidence is UI evidence only, never backend (P2-02/P2-05) evidence.
 import type { Page } from "@playwright/test";
 import { join } from "node:path";
+import { hexId } from "../../src/mocks/mock-knowledge";
 import { ITEMS, axeViolations, expect, overflowOffenders, ready, targetOffenders, test, typography } from "./support";
 
 type Cell = { name: string; path: string; state: string; dialog?: boolean; prepare?: (page: Page) => Promise<void> };
@@ -78,6 +79,30 @@ export const CELLS: Cell[] = [
   },
   { name: "import-too-large", path: "/import?scenario=upload-too-large", state: "error", prepare: async (page) => { await ready(page, "ready"); await chooseExport(page); } },
   { name: "learning", path: "/learning", state: "ready" },
+  // Phase 3 M1/M2 states: asserted at every viewport, no V12 baselines (not in the A4 set below).
+  { name: "learning-paused", path: "/learning?scenario=learning-off", state: "paused" },
+  { name: "learning-active", path: "/learning?scenario=learning-active", state: "ready" },
+  {
+    name: "learning-policy-dialog", path: "/learning?scenario=learning-setup", state: "paused", dialog: true, prepare: async (page) => {
+      await ready(page, "paused");
+      await page.getByRole("button", { name: "Set up a policy…" }).click();
+      await expect(page.getByRole("dialog", { name: "Set up learning" })).toBeVisible();
+    },
+  },
+  { name: "learning-unavailable", path: "/learning?scenario=unavailable", state: "error" },
+  { name: "home-ready", path: "/home", state: "ready" },
+  { name: "home-empty", path: "/home?scenario=empty", state: "empty" },
+  { name: "home-unavailable", path: "/home?scenario=unavailable", state: "error" },
+  { name: "topic-ready", path: `/topics/${hexId("topic", "databases")}`, state: "ready" },
+  { name: "topic-not-found", path: `/topics/${"0".repeat(32)}`, state: "not-found" },
+  { name: "item-learning-off", path: `/items/${ITEMS.typical}?scenario=learning-off`, state: "ready" },
+  {
+    name: "item-card-evidence", path: `/items/${ITEMS.typical}`, state: "ready", dialog: true, prepare: async (page) => {
+      await ready(page, "ready");
+      await page.getByRole("button", { name: "Show evidence 1 for claim 1" }).click();
+      await expect(page.getByRole("dialog", { name: "Evidence" }).locator("mark")).toBeVisible();
+    },
+  },
   { name: "data-ready", path: "/data-controls", state: "ready" },
   {
     name: "data-confirm", path: "/data-controls", state: "confirming", dialog: true, prepare: async (page) => {

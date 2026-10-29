@@ -29,6 +29,51 @@ export const WORKFLOW_LABELS: Record<string, string> = {
   inbox: "Inbox", in_progress: "In progress", archived: "Archived",
 };
 
+/** The six stable category identities (migration 0003a); the server's list carries the same labels. */
+export const CATEGORY_LABELS: Record<string, string> = {
+  technology: "Technology", science: "Science", business_economics: "Business & Economics",
+  politics_policy: "Politics & Policy", career_learning: "Career & Learning", other: "Other",
+};
+export const CATEGORY_IDS = ["technology", "science", "business_economics", "politics_policy", "career_learning", "other"] as const;
+
+/** Where a label came from. Generated labels are suggestions, never facts. */
+export const ORIGIN_LABELS: Record<string, string> = { manual: "Your choice", suggested: "AI suggestion" };
+
+/** Claim labels say what kind of statement a claim is; none of them means the claim was checked. */
+export const CLAIM_LABELS: Record<string, string> = {
+  source_report: "Source report", inference: "Inference", recommendation: "Recommendation", unknown: "Unknown basis",
+};
+export const CLAIM_HINTS: Record<string, string> = {
+  source_report: "What the saved post says. It has not been independently checked.",
+  inference: "An interpretation drawn from the post, not stated in it.",
+  recommendation: "A suggested next step, not a fact.",
+  unknown: "The basis for this statement is unclear.",
+};
+
+export const LIMITATION_LABELS: Record<string, string> = {
+  metadata_only: "No source text", truncated_source: "Source may be truncated", ambiguous_source: "Ambiguous source",
+  non_english: "Not in English", insufficient_context: "Not enough context",
+};
+
+/** Looks up a server-provided key without ever resolving through the object prototype. */
+export function labelFor(map: Record<string, string>, key: string): string {
+  return Object.hasOwn(map, key) ? map[key]! : key.replaceAll("_", " ");
+}
+
+/** Integer micro-units (one millionth of the currency unit) for display; never floating-point money math. */
+export function formatMicros(micros: number, currency: string | null | undefined): string {
+  const units = Math.trunc(micros / 1_000_000);
+  const fraction = String(micros % 1_000_000).padStart(6, "0").replace(/0{1,4}$/, "").padEnd(2, "0");
+  return `${NUMBER.format(units)}.${fraction}${currency ? ` ${currency}` : ""}`;
+}
+
+/** Parses a non-negative decimal amount (up to 6 places) into integer micro-units, or null. */
+export function parseMicros(value: string): number | null {
+  const match = /^\s*(\d{1,9})(?:\.(\d{1,6}))?\s*$/.exec(value);
+  if (!match) return null;
+  return Number(match[1]) * 1_000_000 + Number((match[2] ?? "").padEnd(6, "0"));
+}
+
 /** Very long URLs are shortened in the middle for display; the full URL stays the link target. */
 export function displayUrl(url: string, max = 120): string {
   return url.length <= max ? url : `${url.slice(0, max - 31)}…${url.slice(-30)}`;

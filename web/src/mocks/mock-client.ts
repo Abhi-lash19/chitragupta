@@ -5,11 +5,13 @@ import type {
   Annotation, ImportRun, ImportRunPage, ItemDetail, ItemPage, ItemSummary, ListQuery, Provenance,
   RevisionDetail, RevisionSummary, SearchQuery,
 } from "@/lib/api/types";
+import { MockKnowledge, type BaseDetail, type BaseSummary } from "./mock-knowledge";
 import { FAILING, fixedPreview, type Scenario } from "./scenarios";
 
+/** Dataset entries carry Phase 2 fields; labels, learning and category choices are derived in memory. */
 export interface MockEntry {
-  summary: ItemSummary;
-  detail: ItemDetail;
+  summary: BaseSummary;
+  detail: BaseDetail;
   revisions: RevisionSummary[];
   revision_details: Record<string, RevisionDetail>;
   provenance: Provenance;
@@ -29,6 +31,7 @@ export const MOCK_LAUNCH_TOKEN = "synthetic-launch-token-not-a-secret";
 export class MockApiClient implements ApiClient {
   private readonly entries: Map<string, MockEntry>;
   private readonly runs: ImportRun[];
+  private readonly knowledge: MockKnowledge;
   private polls = 0;
   private unlocked = false;
   private ended = false;
@@ -37,9 +40,10 @@ export class MockApiClient implements ApiClient {
     const items = scenario === "empty" ? [] : dataset.items;
     this.entries = new Map(items.map((entry) => [entry.detail.id, structuredClone(entry)]));
     this.runs = scenario === "empty" ? [] : structuredClone(dataset.import_runs);
+    this.knowledge = new MockKnowledge(this.entries, scenario);
   }
 
-  private async respond<T>(value: () => T): Promise<T> {
+  private async respond<T>(value: () => T | Promise<T>): Promise<T> {
     if (this.scenario === "loading") return new Promise<T>(() => undefined);
     const failure = FAILING[this.scenario];
     if (failure && !(failure === "unauthenticated" && this.unlocked)) throw new ApiError(failure);
@@ -51,6 +55,15 @@ export class MockApiClient implements ApiClient {
     const entry = this.entries.get(id);
     if (!entry) throw new ApiError("not_found");   // unknown and other-owner ids look the same
     return entry;
+  }
+
+  private summary = (entry: Pick<MockEntry, "summary" | "detail">): ItemSummary =>
+    structuredClone({ ...entry.summary, labels: this.knowledge.labels(entry) });
+
+  private detail(entry: MockEntry): ItemDetail {
+    const id = entry.detail.id;
+    return structuredClone({ ...entry.detail, learning: this.knowledge.learning(id), labels: this.knowledge.labels(entry),
+                             category_override: this.knowledge.categoryOverride(id) });
   }
 
   health = () => this.respond(() => ({ status: "ok" as const }));
@@ -76,14 +89,14 @@ export class MockApiClient implements ApiClient {
       const terms = query.q.normalize("NFC").toLocaleLowerCase("en-US").split(/\s+/).filter(Boolean);
       const matches = this.filtered(query).filter((summary) => {
         const d = this.entry(summary.id).detail;
-        const haystack = [d.text, d.author_label, d.author_handle, d.annotation.user_title, d.annotation.topics.join(" ")]
+        const haystack = [d.text, d.author_label, d.author_handle, d.annotation.user_title, summary.labels.topics.map((t) => t.name).join(" ")]
           .filter(Boolean).join(" ").toLocaleLowerCase("en-US");
         return terms.every((term) => haystack.includes(term));
       });
       return this.page(matches.slice(0, SEARCH_CAP), query);
     });
 
-  getItem = (id: string) => this.respond(() => structuredClone(this.entry(id).detail));
+  getItem = (id: string) => this.respond(() => this.detail(this.entry(id)));
 
   listRevisions = (id: string) => this.respond(() => ({ revisions: structuredClone(this.entry(id).revisions) }));
 
@@ -141,7 +154,8 @@ export class MockApiClient implements ApiClient {
       entry.detail.current_revision_id = body.revision_id;
       entry.detail.text = text;
       entry.summary.excerpt = excerpt(text);
-      return structuredClone(entry.detail);
+      this.knowledge.revisionChanged(id);
+      return this.detail(entry);
     });
 
   setRemoved = (id: string, removed: boolean) =>
@@ -207,15 +221,69 @@ export class MockApiClient implements ApiClient {
       return result;
     });
 
+  // ---- Phase 3 learning, cards and organization (state lives in MockKnowledge) ----
+
+  getLearningCoverage = () => this.respond(() => this.knowledge.coverage());
+  getLearningPolicy = () => this.respond(() => this.knowledge.policyState());
+  setLearningPolicy: ApiClient["setLearningPolicy"] = (body, expected) => this.respond(() => this.knowledge.setPolicy(body, expected));
+  revokeLearningPolicy: ApiClient["revokeLearningPolicy"] = (expected) => this.respond(() => this.knowledge.revokePolicy(expected));
+  reconcileLearning: ApiClient["reconcileLearning"] = (limit) => this.respond(() => this.knowledge.reconcile(limit));
+  listLearningBatches = () => this.respond(() => ({ batches: this.knowledge.listBatches() }));
+  createLearningBatch: ApiClient["createLearningBatch"] = (body) => this.respond(() => this.knowledge.createBatch(body));
+  getLearningBatch: ApiClient["getLearningBatch"] = (id) => this.respond(() => this.knowledge.getBatch(id));
+  controlLearningBatch: ApiClient["controlLearningBatch"] = (id, action) => this.respond(() => this.knowledge.controlBatch(id, action));
+  listCards: ApiClient["listCards"] = (itemId) => this.respond(async () => ({ cards: await this.knowledge.cards(this.entry(itemId).detail.id) }));
+  getCard: ApiClient["getCard"] = (itemId, cardId) =>
+    this.respond(async () => {
+      const card = (await this.knowledge.cards(this.entry(itemId).detail.id)).find((c) => c.id === cardId);
+      if (!card) throw new ApiError("not_found");
+      return card;
+    });
+  regenerateCard: ApiClient["regenerateCard"] = (itemId, operation) => this.respond(() => this.knowledge.regenerate(itemId, operation));
+
+  listCategories = () => this.respond(() => this.knowledge.listCategories());
+  listTopics: ApiClient["listTopics"] = (after) => this.respond(() => this.knowledge.listTopics(after));
+  createTopic: ApiClient["createTopic"] = (name) => this.respond(() => this.knowledge.createTopic(name));
+  renameTopic: ApiClient["renameTopic"] = (id, name, expected) => this.respond(() => this.knowledge.renameTopic(id, name, expected));
+  mergeTopic: ApiClient["mergeTopic"] = (id, target, expected, preview) => this.respond(() => this.knowledge.mergeTopic(id, target, expected, preview));
+  deleteTopic: ApiClient["deleteTopic"] = (id, expected, preview) => this.respond(() => this.knowledge.deleteTopic(id, expected, preview));
+  listTopicItems: ApiClient["listTopicItems"] = (id, cursor) =>
+    this.respond(() => {
+      const [topic, members] = this.knowledge.topicItems(id);
+      const page = this.page(this.sorted(members.map(this.summary), "imported_desc"), { cursor, limit: 25 });
+      return { topic, items: page.items, total: page.total, next_cursor: page.next_cursor };
+    });
+  getDashboard = () => this.respond(() => this.knowledge.dashboard(this.summary));
+  listRelatedItems: ApiClient["listRelatedItems"] = (itemId) => this.respond(() => ({ related: this.knowledge.related(this.entry(itemId), this.summary) }));
+  setItemCategories: ApiClient["setItemCategories"] = (itemId, body, expected) =>
+    this.respond(() => {
+      const entry = this.entry(itemId);
+      if (this.scenario === "annotation-conflict" || expected !== entry.detail.annotation.version) throw new ApiError("version_mismatch");
+      const state = this.knowledge.setCategories(entry, body);
+      entry.detail.annotation = { ...entry.detail.annotation, version: expected + 1, updated_at: "2026-10-19T12:00:00Z" };
+      return { ...state, version: expected + 1 };
+    });
+
   private filtered(query: ListQuery): ItemSummary[] {
-    const summaries = [...this.entries.values()].map((entry) => entry.summary).filter((s) =>
-      (query.include_removed || !s.removed) &&
-      (!query.workflow || s.workflow_state === query.workflow) &&
-      (!query.intent || (query.intent === "unset" ? s.intent === null : s.intent === query.intent)) &&
-      (!query.body_state || s.body_state === query.body_state) &&
-      (query.has_conflict === undefined || query.has_conflict === null || (s.conflict_count > 0) === query.has_conflict) &&
-      (!query.topic || s.topics.includes(query.topic)));
-    const key = query.sort === "published_desc"
+    const origin = query.label_origin ?? undefined;
+    const topicKey = query.topic ? query.topic.normalize("NFC").split(/\s+/).filter(Boolean).join(" ").toLowerCase() : null;
+    const summaries = [...this.entries.values()].map(this.summary).filter((s) => {
+      const { intent, categories, topics } = s.labels;
+      return (query.include_removed || !s.removed) &&
+        (!query.workflow || s.workflow_state === query.workflow) &&
+        (!query.intent || (query.intent === "unset" ? intent === null : intent?.value === query.intent && (!origin || intent.origin === origin))) &&
+        (!query.category ? !origin || (query.intent && query.intent !== "unset")
+          || [intent, ...categories, ...topics].some((label) => label?.origin === origin)
+          : categories.some((c) => c.id === query.category && (!origin || c.origin === origin))) &&
+        (!query.body_state || s.body_state === query.body_state) &&
+        (query.has_conflict === undefined || query.has_conflict === null || (s.conflict_count > 0) === query.has_conflict) &&
+        (!topicKey || topics.some((t) => t.name.toLowerCase() === topicKey));
+    });
+    return this.sorted(summaries, query.sort ?? "imported_desc");
+  }
+
+  private sorted(summaries: ItemSummary[], sort: NonNullable<ListQuery["sort"]>): ItemSummary[] {
+    const key = sort === "published_desc"
       ? (s: ItemSummary) => s.published_at ?? ""
       : (s: ItemSummary) => s.imported_at;
     return summaries.sort((a, b) => {
@@ -225,7 +293,7 @@ export class MockApiClient implements ApiClient {
     });
   }
 
-  private page(summaries: ItemSummary[], query: ListQuery): ItemPage {
+  private page(summaries: ItemSummary[], query: Pick<ListQuery, "cursor" | "limit">): ItemPage {
     const limit = Math.min(Math.max(query.limit ?? 25, 1), 50);
     const offset = query.cursor?.startsWith("m:") ? Number.parseInt(query.cursor.slice(2), 10) || 0 : 0;
     const items = summaries.slice(offset, offset + limit);

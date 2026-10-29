@@ -49,7 +49,8 @@ const CELLS: Cell[] = [
   { name: "item-metadata-only", path: (i) => `/items/${i.metadataOnly}`, state: "ready" },
   { name: "item-conflict", path: (i) => `/items/${i.conflict}`, state: "ready" },
   { name: "import", path: () => "/import", state: "ready" },
-  { name: "learning", path: () => "/learning", state: "ready" },
+  // Phase 3: with no policy yet (70-learning runs after this matrix) the real page is honestly paused.
+  { name: "learning", path: () => "/learning", state: "paused" },
   { name: "data-controls", path: () => "/data-controls", state: "ready" },
   { name: "unlock", path: () => "/unlock", state: "ready" },
 ];

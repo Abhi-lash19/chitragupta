@@ -62,7 +62,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 test("V2: content reflows at 320 CSS px without horizontal scrolling", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile-360", "reflow check runs once at 320 px");
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ["/", `/items/${ITEMS.unbroken}`, `/items/${ITEMS.long}`, `/items/${ITEMS.rtl}`, "/import", "/learning", "/data-controls"]) {
+  for (const path of ["/", `/items/${ITEMS.unbroken}`, `/items/${ITEMS.long}`, `/items/${ITEMS.rtl}`, "/import", "/learning", "/home", "/data-controls"]) {
     await page.goto(path);
     await ready(page);
     expect(await overflowOffenders(page), path).toEqual([]);

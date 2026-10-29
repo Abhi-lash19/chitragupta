@@ -51,8 +51,9 @@ def main(argv: list[str]) -> int:
     if cli(["migrate", "--database", str(database)]) != 0:
         return 2
     print(f"E2E directory: {root}", flush=True)
+    # Phase 3: the explicit offline fake provider lets 70-learning set a policy; no provider is ever contacted.
     return cli(["serve", "--database", str(database), "--port", str(args.api_port),
-                "--frontend-port", str(args.frontend_port)])
+                "--frontend-port", str(args.frontend_port), "--learning-provider", "fake"])
 
 
 if __name__ == "__main__":

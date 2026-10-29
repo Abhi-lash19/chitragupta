@@ -1,20 +1,29 @@
 "use client";
 // Responsive shell. One navigation is visible per breakpoint so tab order always matches the
 // visual order: bottom bar after the content on phones, header tabs on tablets, a 240 px sidebar on desktop.
+// Library, Home and Learning are primary; Import and Data are secondary (header links on phones, a separate
+// group on larger screens), so the phone bar never holds more than three destinations.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { DataIcon, ImportIcon, LearningIcon, LibraryIcon } from "./icons";
+import { DataIcon, HomeIcon, ImportIcon, LearningIcon, LibraryIcon } from "./icons";
 
-const NAV = [
+type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => ReactNode };
+
+const PRIMARY: NavLink[] = [
   { href: "/", label: "Library", Icon: LibraryIcon },
-  { href: "/import", label: "Import", Icon: ImportIcon },
+  { href: "/home", label: "Home", Icon: HomeIcon },
   { href: "/learning", label: "Learning", Icon: LearningIcon },
+];
+const SECONDARY: NavLink[] = [
+  { href: "/import", label: "Import", Icon: ImportIcon },
   { href: "/data-controls", label: "Data", Icon: DataIcon },
 ];
 
 function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" || pathname.startsWith("/items/") : pathname.startsWith(href);
+  if (href === "/") return pathname === "/" || pathname.startsWith("/items/");
+  if (href === "/home") return pathname.startsWith("/home") || pathname.startsWith("/topics/");
+  return pathname.startsWith(href);
 }
 
 function Brand() {
@@ -26,22 +35,23 @@ function Brand() {
   );
 }
 
-function NavLinks({ layout }: { layout: "sidebar" | "tabs" | "bar" }) {
+function NavLinks({ layout, links, labelledBy }: { layout: "sidebar" | "tabs" | "bar" | "compact"; links: NavLink[]; labelledBy?: string }) {
   const pathname = usePathname();
   const base = {
     sidebar: "flex min-h-11 items-center gap-3 rounded-md px-3 text-base font-medium",
     tabs: "flex min-h-11 items-center gap-2 rounded-md px-3 text-base font-medium",
     bar: "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-sm font-medium",
+    compact: "flex min-h-11 min-w-11 items-center justify-center rounded-md px-2.5 text-sm font-medium",
   }[layout];
   return (
-    <ul className={layout === "sidebar" ? "flex flex-col gap-2" : "flex w-full gap-2"}>
-      {NAV.map(({ href, label, Icon }) => {
+    <ul aria-labelledby={labelledBy} className={layout === "sidebar" ? "flex flex-col gap-2" : layout === "compact" ? "flex gap-2" : "flex w-full gap-2"}>
+      {links.map(({ href, label, Icon }) => {
         const active = isActive(pathname, href);
         const tone = active ? "bg-accent-soft text-accent-strong" : "text-ink-2 hover:bg-subtle hover:text-ink";
         return (
           <li key={href} className={layout === "bar" ? "flex flex-1" : undefined}>
             <Link href={href} prefetch={false} aria-current={active ? "page" : undefined} className={`${base} ${tone}`}>
-              <Icon />
+              {layout === "compact" ? null : <Icon />}
               <span>{label}</span>
             </Link>
           </li>
@@ -72,17 +82,24 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="lg:flex">
         <nav aria-label="Primary" className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-r border-line bg-surface px-4 py-5 lg:flex">
           <Brand />
-          <NavLinks layout="sidebar" />
+          <NavLinks layout="sidebar" links={PRIMARY} />
+          <div className="flex flex-col gap-2 border-t border-line pt-4">
+            <p id="nav-manage" className="px-3 text-sm text-ink-3">Manage</p>
+            <NavLinks layout="sidebar" links={SECONDARY} labelledBy="nav-manage" />
+          </div>
           <p className="mt-auto px-3 text-sm text-ink-3">Private · local only</p>
         </nav>
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-20 border-b border-line bg-surface lg:hidden">
-            <div className="flex items-center justify-between gap-4 px-4 py-2 md:px-6">
+            <div className="flex items-center justify-between gap-2 px-4 py-2 md:px-6">
               <Brand />
-              <span className="text-sm text-ink-3">Private · local only</span>
+              <span className="hidden text-sm text-ink-3 md:inline">Private · local only</span>
+              <nav aria-label="More" className="md:hidden">
+                <NavLinks layout="compact" links={SECONDARY} />
+              </nav>
             </div>
             <nav aria-label="Primary" className="hidden px-4 pb-2 md:block md:px-6">
-              <NavLinks layout="tabs" />
+              <NavLinks layout="tabs" links={[...PRIMARY, ...SECONDARY]} />
             </nav>
           </header>
           <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-32 pt-5 outline-none md:px-6 md:pb-12 lg:px-8 lg:pt-8">
@@ -90,9 +107,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
-      {/* Persistent four-tab bar on phones: fixed on every route, clear of the home indicator. */}
+      {/* Persistent three-tab bar on phones: fixed on every route, clear of the home indicator. */}
       <nav aria-label="Primary" className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-2 pt-1 shadow-md md:hidden">
-        <NavLinks layout="bar" />
+        <NavLinks layout="bar" links={PRIMARY} />
       </nav>
     </>
   );

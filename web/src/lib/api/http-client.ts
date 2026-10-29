@@ -70,6 +70,46 @@ export class HttpApiClient implements ApiClient {
   getImport: ApiClient["getImport"] = (runId, cursor) => this.request("GET", `/imports/${runId}${search({ cursor })}`);
   previewErasure: ApiClient["previewErasure"] = () => this.request("GET", "/erasure");
   eraseLibrary: ApiClient["eraseLibrary"] = (body) => this.request("POST", "/erasure", { json: body });
+
+  getLearningCoverage: ApiClient["getLearningCoverage"] = () => this.request("GET", "/learning");
+  getLearningPolicy: ApiClient["getLearningPolicy"] = () => this.request("GET", "/learning/policy");
+  setLearningPolicy: ApiClient["setLearningPolicy"] = (body, expectedVersion) =>
+    this.request("PUT", "/learning/policy", { json: body, headers: ifMatch(expectedVersion) });
+  revokeLearningPolicy: ApiClient["revokeLearningPolicy"] = (expectedVersion) =>
+    this.request("DELETE", "/learning/policy", { headers: ifMatch(expectedVersion) });
+  reconcileLearning: ApiClient["reconcileLearning"] = (limit) => this.request("POST", "/learning/reconcile", { json: { limit } });
+  listLearningBatches: ApiClient["listLearningBatches"] = () => this.request("GET", "/learning/batches");
+  createLearningBatch: ApiClient["createLearningBatch"] = (body) => this.request("POST", "/learning/batches", { json: body });
+  getLearningBatch: ApiClient["getLearningBatch"] = (id) => this.request("GET", `/learning/batches/${segment(id)}`);
+  controlLearningBatch: ApiClient["controlLearningBatch"] = (id, action) =>
+    this.request("POST", `/learning/batches/${segment(id)}/control`, { json: { action } });
+  listCards: ApiClient["listCards"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/cards`);
+  getCard: ApiClient["getCard"] = (itemId, cardId) => this.request("GET", `/items/${segment(itemId)}/cards/${segment(cardId)}`);
+  regenerateCard: ApiClient["regenerateCard"] = (itemId, clientOperationId) =>
+    this.request("POST", `/items/${segment(itemId)}/learning`, { json: { client_operation_id: clientOperationId } });
+
+  listCategories: ApiClient["listCategories"] = () => this.request("GET", "/organization/categories");
+  listTopics: ApiClient["listTopics"] = (after) => this.request("GET", `/organization/topics${search({ after })}`);
+  createTopic: ApiClient["createTopic"] = (name) => this.request("POST", "/organization/topics", { json: { name } });
+  renameTopic: ApiClient["renameTopic"] = (id, name, expectedVersion) =>
+    this.request("PUT", `/organization/topics/${segment(id)}`, { json: { name }, headers: ifMatch(expectedVersion) });
+  mergeTopic: ApiClient["mergeTopic"] = (id, targetId, expectedVersion, preview) =>
+    this.request("POST", `/organization/topics/${segment(id)}/merge`, { json: { target_id: targetId, preview }, headers: ifMatch(expectedVersion) });
+  deleteTopic: ApiClient["deleteTopic"] = (id, expectedVersion, preview) =>
+    this.request("DELETE", `/organization/topics/${segment(id)}${search({ preview: preview || undefined })}`, { headers: ifMatch(expectedVersion) });
+  listTopicItems: ApiClient["listTopicItems"] = (id, cursor) => this.request("GET", `/topics/${segment(id)}/items${search({ cursor })}`);
+  getDashboard: ApiClient["getDashboard"] = () => this.request("GET", "/dashboard");
+  listRelatedItems: ApiClient["listRelatedItems"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/related`);
+  setItemCategories: ApiClient["setItemCategories"] = (itemId, body, expectedVersion) =>
+    this.request("PUT", `/items/${segment(itemId)}/categories`, { json: body, headers: ifMatch(expectedVersion) });
+}
+
+function ifMatch(version: number): Record<string, string> {
+  return { "If-Match": String(version) };
+}
+
+function segment(value: string): string {
+  return encodeURIComponent(value);
 }
 
 function search(query: object): string {

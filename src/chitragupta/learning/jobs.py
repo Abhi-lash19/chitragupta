@@ -205,6 +205,11 @@ def sync_learning(repo, owner, item_ids, *, at=None):
             steps += [
                 ("UPDATE knowledge_cards SET state='stale' WHERE owner_id=? AND item_id=? AND state='current' "
                  "AND revision_id<>?", (owner, item, revision)),
+                # Re-selecting a revision restores its newest card rather than leaving finished work uncarded.
+                ("UPDATE knowledge_cards SET state='current' WHERE owner_id=? AND id=(SELECT id FROM knowledge_cards "
+                 "WHERE owner_id=? AND item_id=? AND revision_id=? AND state='stale' ORDER BY created_at DESC, id DESC "
+                 "LIMIT 1) AND NOT EXISTS (SELECT 1 FROM knowledge_cards WHERE owner_id=? AND item_id=? "
+                 "AND state='current')", (owner, owner, item, revision, owner, item)),
                 ("UPDATE analysis_runs SET state='superseded', reason='revision_changed', updated_at=? "
                  f"WHERE owner_id=? AND item_id=? AND revision_id<>? AND state IN {OPEN_STATES}",
                  (iso(at), owner, item, revision))]
@@ -575,11 +580,15 @@ def coverage(repo, owner, *, at=None):
     with repo.snapshot():
         policy = usable_policy(repo, owner, at)
         config = policy["config_hash"] if policy else None
+        # Full/limited only when a current card exists for the item's *current* revision (review D3).
         rows = repo._batch([(
-            "SELECT coalesce((SELECT r.state FROM analysis_runs r WHERE r.owner_id=e.owner_id AND r.item_id=e.item_id "
-            "AND r.revision_id=e.revision_id AND (? IS NULL OR r.config_hash=?) "
-            "ORDER BY r.generation DESC, r.created_at DESC, r.id DESC LIMIT 1), 'none') s, count(*) n "
-            f"FROM library_entries e WHERE e.owner_id=? AND {_MEMBER.format(a='e')} GROUP BY s", (config, config, owner))])[0]
+            "SELECT s, c, count(*) n FROM (SELECT coalesce((SELECT r.state FROM analysis_runs r WHERE "
+            "r.owner_id=e.owner_id AND r.item_id=e.item_id AND r.revision_id=e.revision_id "
+            "AND (? IS NULL OR r.config_hash=?) ORDER BY r.generation DESC, r.created_at DESC, r.id DESC LIMIT 1), "
+            "'none') s, EXISTS (SELECT 1 FROM knowledge_cards k WHERE k.owner_id=e.owner_id AND k.item_id=e.item_id "
+            "AND k.revision_id=e.revision_id AND k.state='current') c "
+            f"FROM library_entries e WHERE e.owner_id=? AND {_MEMBER.format(a='e')}) GROUP BY s, c",
+            (config, config, owner))])[0]
         buckets = dict.fromkeys(BUCKETS, 0)
         unscheduled = 0
         mapping = {"leased": "active", "retry_wait": "retry", "approval_paused": "paused", "budget_paused": "paused",
@@ -587,6 +596,8 @@ def coverage(repo, owner, *, at=None):
                    "cancelled": "cancelled", "superseded": "superseded"}
         for row in rows:
             state, count = row["s"], row["n"]
+            if state in ("completed", "completed_limited") and not row["c"]:
+                state = "superseded"  # finished work whose card is no longer current is not coverage
             if state == "none":
                 buckets["waiting" if policy else "paused"] += count
                 unscheduled += count

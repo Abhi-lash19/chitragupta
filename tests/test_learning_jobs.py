@@ -324,6 +324,29 @@ class CardIntegrityTests(Small):
         self.assertEqual(self.rows("SELECT count(*) FROM analysis_runs WHERE item_id=?", claim["run"]["item_id"])[0][0],
                          1)
 
+    def test_reselecting_a_carded_revision_restores_its_card_and_coverage_stays_honest(self):
+        # Review D3: r1 -> r2 -> r1 left coverage "full" with no current card and nothing queued.
+        self.load(envelope(record(1, text="A different invented revision of note one.")))
+        self.run_worker()
+        item_id = self.rows("SELECT id FROM items WHERE external_id=?", record(1)["id"])[0][0]
+        first = self.rows("SELECT current_revision_id FROM items WHERE id=?", item_id)[0][0]
+        other = self.rows("SELECT id FROM item_revisions WHERE item_id=? AND id<>?", item_id, first)[0][0]
+        card = self.rows("SELECT id FROM knowledge_cards WHERE item_id=? AND state='current'", item_id)[0][0]
+        self.repo.select_current_revision("alice", item_id, other, first)
+        self.assertEqual(self.cov()["buckets"]["full"], 2)                 # the other revision has no card
+        self.repo.select_current_revision("alice", item_id, first, other)
+        self.assertEqual(self.rows("SELECT state FROM knowledge_cards WHERE id=?", card)[0][0], "current")
+        self.assertEqual(self.cov()["buckets"]["full"], 3)
+        from chitragupta import organization
+        self.assertTrue(organization.effective(self.repo, "alice", item_id)["topics"])
+
+    def test_completed_work_without_a_current_card_is_not_counted_as_covered(self):
+        self.run_worker()
+        conn = self.repo.connection
+        conn.execute("UPDATE knowledge_cards SET state='superseded'")       # e.g. superseded with no successor
+        buckets = self.cov()["buckets"]
+        self.assertEqual((buckets["full"], buckets["superseded"]), (0, 3))
+
     def test_selecting_another_revision_stales_the_card_and_queues_the_new_revision(self):
         self.load(envelope(record(1, text="A different invented revision of note one.")))
         self.run_worker()
@@ -372,6 +395,21 @@ class ErasureAndGuardTests(Small):
             ("UPDATE analysis_attempts SET spent_micros=0", ()),
             ("UPDATE owner_learning_state SET deletion_generation=0, fence=0", ()),
             ("INSERT OR REPLACE INTO knowledge_cards SELECT * FROM knowledge_cards", ()),
+            # Review D1: REPLACE through a secondary unique key (current-card index, run identity).
+            ("INSERT OR REPLACE INTO knowledge_cards SELECT owner_id,?,item_id,revision_id,?,contract_version,title,"
+             "blocks_json,limitations_json,abstained,outcome,fake,state,created_at FROM knowledge_cards",
+             ("y" * 32, "z" * 32)),
+            ("INSERT OR REPLACE INTO analysis_runs SELECT owner_id,?,item_id,revision_id,task,config_hash,generation,"
+             "policy_id,batch_id,'queued',NULL,0,next_attempt_at,NULL,NULL,fence,deletion_generation,"
+             "client_operation_id,created_at,updated_at FROM analysis_runs WHERE id=?", ("w" * 32, card["run_id"])),
+            # Review D2: accounting rows cannot be rewritten to reset caps or holds.
+            ("UPDATE learning_budgets SET spent_micros=0", ()),
+            ("UPDATE learning_budgets SET cap_micros=cap_micros+1", ()),
+            ("UPDATE budget_reservations SET state='held', amount_micros=0", ()),
+            ("INSERT OR REPLACE INTO budget_reservations SELECT owner_id,run_id,ordinal,kind,budget_account,"
+             "period_key,0,'released' FROM budget_reservations", ()),
+            ("UPDATE analysis_policies SET price_in_mtok_micros=0", ()),
+            ("INSERT OR REPLACE INTO analysis_policies SELECT * FROM analysis_policies", ()),
             ("INSERT OR REPLACE INTO knowledge_cards(rowid,owner_id,id,item_id,revision_id,run_id,contract_version,"
              "title,blocks_json,limitations_json,abstained,outcome,fake,state,created_at) VALUES "
              "(?,?,'x',?,?,?,1,'t','[]','[]',0,'full',1,'current','t')",

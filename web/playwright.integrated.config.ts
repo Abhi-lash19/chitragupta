@@ -45,7 +45,9 @@ export default defineConfig({
       use: { ...base, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
     },
     ...matrix,
-    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: matrix.map((p) => p.name!), use: desktop },
+    // Phase 3A: after the unchanged Phase 2 matrix, before security/erasure (erasure must also remove learning data).
+    { name: "integrated-learning", testMatch: /integrated\/70-learning\.spec\.ts/, dependencies: matrix.map((p) => p.name!), use: desktop },
+    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-learning"], use: desktop },
     { name: "integrated-erase", testMatch: /integrated\/60-erase\.spec\.ts/, dependencies: ["integrated-security"], use: desktop },
   ],
 });

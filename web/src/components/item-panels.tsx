@@ -137,17 +137,6 @@ export function CapturedDetails({ item }: { item: ItemDetail }) {
   );
 }
 
-export function LearningCard() {
-  return (
-    <Card className="flex flex-col gap-2 border-dashed" aria-labelledby="learning-heading">
-      <SectionTitle id="learning-heading">Learning</SectionTitle>
-      <p className="text-base text-ink-2">
-        Learning is not enabled. Categories and short cards will appear here only after learning is separately approved. Nothing has been generated for this item.
-      </p>
-    </Card>
-  );
-}
-
 function topicsFrom(text: string): string[] {
   return [...new Set(text.split(",").map((t) => t.trim()).filter(Boolean))].slice(0, 10).map((t) => t.slice(0, 40));
 }

@@ -4,6 +4,9 @@ import type { ErrorCode, ImportPreview, RecordOutcome } from "@/lib/api/types";
 export const SCENARIOS = [
   "default", "empty", "loading", "unavailable", "unauthenticated", "forbidden", "rate-limited",
   "annotation-conflict", "revision-changed", "upload-too-large", "invalid-export", "import-in-progress",
+  // Phase 3 learning and organization. "learning-active"/"learning-flaky" stand in for a separately started
+  // `chitragupta learning-run` worker: queued work advances only there, and only on status reads.
+  "learning-off", "learning-setup", "learning-queued", "learning-active", "learning-flaky", "topic-conflict",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 

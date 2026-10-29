@@ -1,20 +1,27 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { LabelsPanel } from "@/components/category-picker";
 import { BackIcon } from "@/components/icons";
 import { ItemBadges, Monogram } from "@/components/item-row";
-import { CapturedDetails, ImageNotice, LearningCard, LinksAndMedia, ProvenancePanel, RemovalPanel, RevisionsPanel, SourceText, TriageForm } from "@/components/item-panels";
+import { CapturedDetails, ImageNotice, LinksAndMedia, ProvenancePanel, RemovalPanel, RevisionsPanel, SourceText, TriageForm } from "@/components/item-panels";
 import { DetailImages } from "@/components/post-images";
 import { ErrorState } from "@/components/states";
 import { LiveStatus, Skeleton } from "@/components/ui";
-import { useResource } from "@/lib/api/provider";
+import { useApi, useResource } from "@/lib/api/provider";
 import type { ItemDetail } from "@/lib/api/types";
 import { formatDate, formatDateTime } from "@/lib/format";
+
+// Large Phase 3 panels load in their own chunks after the item itself (plan section 9.2).
+const KnowledgeCardPanel = dynamic(() => import("@/components/knowledge-card"), { ssr: false, loading: () => <Skeleton className="h-48" /> });
+const RelatedItems = dynamic(() => import("@/components/related-items"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 
 export default function ItemPage() {
   const params = useParams<{ id: string }>();
   const id = /^[0-9a-f]{32}$/.test(params.id ?? "") ? params.id : null;
+  const api = useApi();
   const [resource, reload] = useResource<ItemDetail>(id ? (c) => c.getItem(id) : null, [id]);
   // Local edits (triage, revision choice, removal) override the loaded copy for this item only.
   const [override, setOverride] = useState<ItemDetail | null>(null);
@@ -67,15 +74,22 @@ export default function ItemPage() {
             </section>
             <DetailImages media={item.media} />
             <ImageNotice media={item.media} />
+            <KnowledgeCardPanel item={item} onLearning={(learning) => setItem({ ...item, learning })} />
             <LinksAndMedia item={item} />
             <CapturedDetails item={item} />
+            <RelatedItems itemId={item.id} />
             <ProvenancePanel itemId={item.id} />
           </article>
           <aside aria-label="Your triage and actions" className="flex min-w-0 flex-col gap-6">
-            <TriageForm key={item.id} item={item} onSaved={(annotation) => setItem({ ...item, annotation })} />
+            <TriageForm key={item.id} item={item} onSaved={(annotation) => {
+              setItem({ ...item, annotation });
+              // Manual intent and topics change the effective labels: reread them from the server.
+              api?.getItem(item.id).then((fresh) => setItem(fresh), () => undefined);
+            }} />
+            <LabelsPanel key={`labels-${item.id}`} item={item} onSaved={(state) => setItem({ ...item, labels: state.labels, category_override: state.category_override,
+              annotation: { ...item.annotation, version: state.version } })} />
             <RevisionsPanel item={item} onChanged={setItem} />
             <RemovalPanel item={item} onChanged={(removed) => setItem({ ...item, removed })} />
-            <LearningCard />
           </aside>
         </div>
       )}

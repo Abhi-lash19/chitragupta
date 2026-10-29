@@ -204,6 +204,34 @@ class LabelParityTests(LoopbackCase):
         self.assertEqual(seen["local"][2], 2)
 
 
+class LegacyTopicTests(LearningCase):
+    """Review D4: Phase 2 accepted any 1-40 character topic; Phase 3 must neither block the 0003a upgrade
+    nor reject the same annotation body, and must never rewrite its bytes."""
+    LEGACY = [" ", "dev 👩‍💻", "co­op"]
+
+    def test_legacy_topic_strings_upgrade_and_still_round_trip(self):
+        import chitragupta.storage as storage
+        path = self.root / "legacy.sqlite3"
+        phase2 = lambda *, library=False: [m for m in migration_files(library=library) if not m[0].startswith("0003")]
+        with patch.object(storage, "migration_files", phase2), LibraryRepository(path) as old:
+            old.migrate()
+            old.commit_export(parse_export_bytes(json.dumps(envelope(record(1))).encode()), owner_id="alice")
+            item = old.connection.execute("SELECT id FROM items").fetchone()[0]
+            old.connection.execute("INSERT INTO item_annotations VALUES (?,?,NULL,0,NULL,1,?,'inbox','',1,?)",
+                                   ("alice", item, json.dumps(self.LEGACY), "2026-10-01T00:00:00Z"))
+            before = old.connection.execute("SELECT * FROM item_annotations").fetchall()
+        with LibraryRepository(path) as upgraded:
+            upgraded.migrate()
+            upgraded.verify()
+            self.assertEqual(upgraded.connection.execute("SELECT * FROM item_annotations").fetchall(), before)
+            names = {t["name"] for t in organization.effective(upgraded, "alice", item)["topics"]}
+            self.assertEqual(names, {"dev 👩‍💻", "co­op"})        # blank name: no identity, bytes kept
+            body = dict(user_title=None, intent_override_set=False, intent=None, topics_override_set=True,
+                        topics=self.LEGACY, workflow_state="inbox", note="x")
+            self.assertEqual(upgraded.update_annotation("alice", item, body, 1)["topics"], self.LEGACY)
+            self.assertEqual(upgraded.reindex(check_only=True)["mismatches"], 0)
+
+
 class BackfillTests(LearningCase):
     def test_pre_phase3_manual_topics_become_identities_without_changing_annotation_bytes(self):
         path = self.root / "old.sqlite3"

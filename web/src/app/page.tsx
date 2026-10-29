@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@/components/dialog";
 import { CloseIcon, FilterIcon, InboxIcon, SearchIcon } from "@/components/icons";
@@ -10,7 +11,7 @@ import { Button, LiveStatus, PageHeader, StatePanel } from "@/components/ui";
 import type { ApiClient, ApiError } from "@/lib/api/client";
 import { asApiError, useApi } from "@/lib/api/provider";
 import type { ItemSummary } from "@/lib/api/types";
-import { INTENT_LABELS, plural } from "@/lib/format";
+import { CATEGORY_IDS, CATEGORY_LABELS, INTENT_LABELS, labelFor, plural } from "@/lib/format";
 
 const PAGE_SIZE = 25;
 const RENDER_CAP = 200;
@@ -28,16 +29,30 @@ function chips(filters: Filters): [string, Partial<Filters>][] {
   if (filters.body_state) result.push([filters.body_state === "metadata_only" ? "Metadata only" : "With text", { body_state: undefined }]);
   if (filters.has_conflict !== undefined && filters.has_conflict !== null) result.push([filters.has_conflict ? "Has conflicts" : "No conflicts", { has_conflict: undefined }]);
   if (filters.topic) result.push([`Topic: ${filters.topic}`, { topic: undefined }]);
+  if (filters.category) result.push([`Category: ${labelFor(CATEGORY_LABELS, filters.category)}`, { category: undefined }]);
+  if (filters.label_origin) result.push([filters.label_origin === "manual" ? "Labels set by you" : "Labels from AI suggestions", { label_origin: undefined }]);
   if (filters.include_removed) result.push(["Including removed", { include_removed: false }]);
   if (filters.sort === "published_desc") result.push(["Newest published first", { sort: "imported_desc" }]);
   return result;
 }
 
+/** Discovery links (Home shelves, topic pages) open the library with one category or topic filter preset. */
+function linkedFilters(params: Pick<URLSearchParams, "get">): Filters {
+  const category = params.get("category");
+  const topic = params.get("topic")?.trim().slice(0, 40);
+  return {
+    ...DEFAULT_FILTERS,
+    ...((CATEGORY_IDS as readonly string[]).includes(category ?? "") ? { category: category as Filters["category"] } : {}),
+    ...(topic ? { topic } : {}),
+  };
+}
+
 export default function LibraryPage() {
   const client = useApi();
+  const params = useSearchParams();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<Filters>(() => linkedFilters(params));
   const [results, setResults] = useState<Results | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
