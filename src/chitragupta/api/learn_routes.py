@@ -51,9 +51,21 @@ def get_learn(request: Request, item_id: ID) -> ls.LearnConversation:
 @router.post("/items/{item_id}/learn/messages", response_class=StreamingResponse,
              responses=STREAM | errors(400, 401, 403, 404, 409, 422, 429, 503), operation_id="askLearn")
 def ask_learn(request: Request, item_id: ID, body: ls.LearnQuestion, _csrf: CSRF) -> StreamingResponse:
-    live = service(request).call("learn_send", item_id=item_id, body=body)
+    """A new question, or (for a short "continue" while the last answer is unfinished) that answer, extended."""
+    return _started(service(request).call("learn_send", item_id=item_id, body=body))
+
+
+@router.post("/learn/messages/{answer_id}/continue", response_class=StreamingResponse,
+             responses=STREAM | errors(400, 401, 403, 404, 409, 422, 429, 503), operation_id="continueLearnAnswer")
+def continue_learn_answer(request: Request, answer_id: ID, _csrf: CSRF) -> StreamingResponse:
+    """Extend the conversation's last unfinished answer in place (same message, no repeated text)."""
+    return _started(service(request).call("learn_continue", answer_id=answer_id))
+
+
+def _started(live) -> StreamingResponse:
     question, answer = live.turn.views()
-    return _stream(_follow(_line("started", question=question, answer=answer), live, 0))
+    content, start = live.mark()
+    return _stream(_follow(_line("started", question=question, answer=answer | {"content": content}), live, start))
 
 
 @router.get("/learn/messages/{answer_id}/stream", response_class=StreamingResponse, responses=STREAM | READ_ERRORS,

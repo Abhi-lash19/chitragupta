@@ -150,9 +150,14 @@ def execute(args):
         print("One-time local launch token: " + app.state.service.sessions.launch_token, flush=True)
         print(f"Paste it at http://127.0.0.1:{settings.frontend_port}/unlock (it works once).", flush=True)
         if settings.learn_provider == "sarvam":
-            issue = app.state.service.learn.setup_issue()   # a fixed code only; the key is never printed
-            print("Learn: ready (Sarvam sarvam-105b)." if issue is None
-                  else f"Learn: not set up ({issue}); see docs/learn.md. Nothing will be sent.", flush=True)
+            learn = app.state.service.learn
+            issue = learn.setup_issue()   # a fixed code only; the key is never printed
+            if issue is None:
+                from .learn import sarvam
+                print(f"Learn: ready (Sarvam sarvam-105b, up to {sarvam.call_limit(learn.key_path)} output tokens "
+                      "per call; long answers continue automatically).", flush=True)
+            else:
+                print(f"Learn: not set up ({issue}); see docs/learn.md. Nothing will be sent.", flush=True)
         uvicorn.run(app, host=settings.host, port=settings.port, workers=1, access_log=False,
                     proxy_headers=False, log_level="warning")
         return {"status": "stopped"}, 0

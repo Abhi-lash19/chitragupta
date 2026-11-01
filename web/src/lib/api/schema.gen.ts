@@ -410,7 +410,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask Learn */
+        /**
+         * Ask Learn
+         * @description A new question, or (for a short "continue" while the last answer is unfinished) that answer, extended.
+         */
         post: operations["askLearn"];
         delete?: never;
         options?: never;
@@ -515,6 +518,26 @@ export interface paths {
         get: operations["getRevision"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learn/messages/{answer_id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Learn Answer
+         * @description Extend the conversation's last unfinished answer in place (same message, no repeated text).
+         */
+        post: operations["continueLearnAnswer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2467,7 +2490,7 @@ export interface components {
             answer: components["schemas"]["LearnMessage"] | null;
             /** @description done: the allowance after settlement */
             budget: components["schemas"]["LearnBudget"] | null;
-            /** @description started (new question only) */
+            /** @description started: the new question (null when an answer is continued) */
             question: components["schemas"]["LearnMessage"] | null;
             /**
              * Text
@@ -2482,6 +2505,11 @@ export interface components {
         };
         /** LearnMessage */
         LearnMessage: {
+            /**
+             * Calls
+             * @description Provider calls this answer used (continuations included)
+             */
+            calls: number | null;
             /** Completed At */
             completed_at: string | null;
             /** Content */
@@ -6877,6 +6905,102 @@ export interface operations {
             };
             /** @description Fixed error code */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    continueLearnAnswer: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newline-delimited JSON; one LearnEvent per line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["LearnEvent"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

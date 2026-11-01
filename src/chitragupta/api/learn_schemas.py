@@ -32,6 +32,7 @@ class LearnMessage(Response):
     usage_source: UsageSource | None = Field(description="reported by the provider, worst case when unknown, "
                                                          "or not_sent when refused before execution")
     unverified_quotes: int | None = Field(description="Quoted passages in a complete answer not found in the post")
+    calls: int | None = Field(description="Provider calls this answer used (continuations included)")
 
 
 class LearnBudget(Response):
@@ -63,6 +64,6 @@ class LearnEvent(Response):
     """One line of the `application/x-ndjson` answer stream."""
     type: Literal["started", "delta", "ping", "done"]
     text: str | None = Field(description="delta: the next piece of the answer")
-    question: LearnMessage | None = Field(description="started (new question only)")
+    question: LearnMessage | None = Field(description="started: the new question (null when an answer is continued)")
     answer: LearnMessage | None = Field(description="started: the answer so far; done: the settled answer")
     budget: LearnBudget | None = Field(description="done: the allowance after settlement")

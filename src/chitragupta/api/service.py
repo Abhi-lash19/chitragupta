@@ -36,7 +36,7 @@ DRAFT_READS = {"list_drafts"}
 DRAFT_WRITES = {"queue_draft", "adopt_draft", "dismiss_draft", "cancel_draft"}
 # Learn: real answers streamed by the in-process runner (no worker command); local backend only.
 LEARN_READS = {"learn_state", "learn_attach"}
-LEARN_WRITES = {"learn_send", "learn_stop", "learn_clear"}
+LEARN_WRITES = {"learn_send", "learn_continue", "learn_stop", "learn_clear"}
 MEMORY_READS = {"get_memory_settings", "list_memory"}
 MEMORY_WRITES = {"set_memory_settings", "update_memory", "delete_memory", "clear_memory"}
 ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "approval_paused": "paused",
@@ -449,6 +449,8 @@ def learn_write(service, repository, owner, operation, **arguments):
     runner = service.learn
     if operation == "learn_send":
         return runner.send(repository, owner, arguments["item_id"], arguments["text"])
+    if operation == "learn_continue":
+        return runner.continue_answer(repository, owner, arguments["answer_id"])
     if operation == "learn_stop":
         with repository.snapshot():
             conversations.answer_row(repository, owner, arguments["answer_id"])   # owner-scoped existence

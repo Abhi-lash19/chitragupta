@@ -228,6 +228,8 @@ export class HttpApiClient implements ApiClient {
     this.stream("POST", `/items/${segment(itemId)}/learn/messages`, { text }, onEvent, signal);
   followLearnAnswer: ApiClient["followLearnAnswer"] = (answerId, onEvent, signal) =>
     this.stream("GET", `/learn/messages/${segment(answerId)}/stream`, undefined, onEvent, signal);
+  continueLearn: ApiClient["continueLearn"] = (answerId, onEvent, signal) =>
+    this.stream("POST", `/learn/messages/${segment(answerId)}/continue`, undefined, onEvent, signal);
   stopLearnAnswer: ApiClient["stopLearnAnswer"] = (answerId) => this.request("POST", `/learn/messages/${segment(answerId)}/stop`);
   clearLearn: ApiClient["clearLearn"] = (itemId) => this.request("DELETE", `/items/${segment(itemId)}/learn`);
 }

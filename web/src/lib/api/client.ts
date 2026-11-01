@@ -149,6 +149,8 @@ export interface ApiClient {
   askLearn(itemId: string, text: string, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean>;
   /** `signal` closes only this page's stream (for example on navigation); the server keeps answering. */
   followLearnAnswer(answerId: string, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean>;
+  /** Extends the conversation's last unfinished answer in place, streaming only the new text. */
+  continueLearn(answerId: string, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean>;
   stopLearnAnswer(answerId: string): Promise<void>;
   clearLearn(itemId: string): Promise<void>;
 }

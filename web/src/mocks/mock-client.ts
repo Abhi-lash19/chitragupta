@@ -297,6 +297,7 @@ export class MockApiClient implements ApiClient {
   });
   askLearn: ApiClient["askLearn"] = () => this.respond(() => Promise.reject(new ApiError("learn_disabled")));
   followLearnAnswer: ApiClient["followLearnAnswer"] = () => this.respond(() => Promise.reject(new ApiError("not_found")));
+  continueLearn: ApiClient["continueLearn"] = () => this.respond(() => Promise.reject(new ApiError("learn_disabled")));
   stopLearnAnswer: ApiClient["stopLearnAnswer"] = () => this.respond(() => undefined);
   clearLearn: ApiClient["clearLearn"] = () => this.respond(() => undefined);
 
