@@ -82,7 +82,7 @@ class KeyFileTests(OfflineCase):
 
     def test_only_the_openrouter_key_is_read_and_it_never_renders(self):
         path = self.write(f"# local only\nGROQ_API_KEY=gsk-other-synthetic-0123\nOPENROUTER_API_KEY=\"{KEY}\"\n"
-                          "SARVAM_API_KEY=\n")
+                          "SARVAM_API_KEY=\nSARVAM_DATA_RETENTION=none\n")   # Learn's lines share the file
         secret = openrouter.load_secret(path)
         self.assertEqual(secret.reveal(), KEY)
         self.assertNotIn(KEY, repr(secret) + str(secret))

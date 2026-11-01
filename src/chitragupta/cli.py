@@ -46,6 +46,9 @@ def parser():
     # "openrouter" only lets a policy name the pinned route; serve never dispatches or reads the key.
     serve.add_argument("--learning-provider", choices=["disabled", "fake", "openrouter"], default="disabled")
     serve.add_argument("--research-fetch", choices=["disabled", "enabled"], default="disabled")
+    # Learn answers the owner's explicit questions about one post with Sarvam. Nothing is sent until the
+    # ignored key file holds SARVAM_API_KEY and SARVAM_DATA_RETENTION=none, and the owner asks a question.
+    serve.add_argument("--learn", choices=["disabled", "sarvam"], default="sarvam")
     commands.add_parser("verify-dev", help="One approved Dev preflight/migration/synthetic check, at most 100 HTTP requests.")
     status = commands.add_parser("learning-status", help="Read-only routine-learning coverage, holds and policy state.")
     status.add_argument("--database", required=True)
@@ -139,12 +142,17 @@ def execute(args):
         remote = load_dev_config(max_requests=200) if args.backend == "turso" else None
         settings = Settings(args.database, args.owner, args.host, args.port, args.frontend_port, args.collection,
                             backend=args.backend, remote=remote, learning_provider=args.learning_provider,
-                            research_fetch=args.research_fetch == "enabled")
+                            research_fetch=args.research_fetch == "enabled",
+                            learn_provider=args.learn if args.backend == "local" else "disabled")
         with open_library(settings, readonly=True) as repository:
             repository.verify()
         app = create_app(settings=settings)
         print("One-time local launch token: " + app.state.service.sessions.launch_token, flush=True)
         print(f"Paste it at http://127.0.0.1:{settings.frontend_port}/unlock (it works once).", flush=True)
+        if settings.learn_provider == "sarvam":
+            issue = app.state.service.learn.setup_issue()   # a fixed code only; the key is never printed
+            print("Learn: ready (Sarvam sarvam-105b)." if issue is None
+                  else f"Learn: not set up ({issue}); see docs/learn.md. Nothing will be sent.", flush=True)
         uvicorn.run(app, host=settings.host, port=settings.port, workers=1, access_log=False,
                     proxy_headers=False, log_level="warning")
         return {"status": "stopped"}, 0

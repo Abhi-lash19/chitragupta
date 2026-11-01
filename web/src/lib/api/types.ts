@@ -157,3 +157,10 @@ export type Adopted = Schemas["Adopted"];
 export type ResearchDraftBody = Schemas["ResearchDraftBody"];
 export type BrainstormDraftBody = Schemas["BrainstormDraftBody"];
 export type PlanDraftBody = Schemas["PlanDraftBody"];
+
+// Learn: a real model answers natural questions about one saved post, streamed and saved per post.
+export type LearnConversation = Schemas["LearnConversation"];
+export type LearnMessage = Schemas["LearnMessage"];
+export type LearnBudget = Schemas["LearnBudget"];
+export type LearnSetup = Schemas["LearnSetup"];
+export type LearnEvent = Schemas["LearnEvent"];

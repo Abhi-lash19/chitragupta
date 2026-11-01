@@ -1,0 +1,56 @@
+// Learn against the real loopback FastAPI through the production Next proxy. The only stand-in is the model:
+// tests/integrated_server.py answers as a loopback Sarvam SSE endpoint with an invented key. Everything else
+// (session, CSRF, streaming through the proxy, persistence, cost accounting, the page) is the real stack.
+import { expect, ready, test } from "./support";
+
+test("Learn: one click, streamed answer, follow-up with context, persistence after reload, honest failure", async ({ page }) => {
+  const list = await (await page.request.get("/api/v1/items?body_state=text_present&limit=1")).json();
+  const id: string = list.items[0].id;
+  await page.goto(`/items/${id}`);
+  await ready(page, "ready");
+
+  const learn = page.getByRole("region", { name: "Learn", exact: true });
+  await expect(learn.getByTestId("learn-budget")).toHaveText("Learn allowance: ₹0.00 of ₹100.00 used · 0 of 400 questions");
+  await expect(learn.getByTestId("learn-setup")).toHaveCount(0);
+  await page.getByRole("button", { name: "Learn", exact: true }).click();
+  const box = learn.getByRole("textbox", { name: "Your question" });
+  await expect(box).toBeFocused();
+
+  // A starter question sends immediately: no form, no worker command, no refresh.
+  await learn.getByRole("button", { name: "Explain this post simply" }).click();
+  const answers = learn.locator("li[data-role=assistant]");
+  await expect(answers.first()).toHaveAttribute("data-state", "streaming");
+  await expect(answers.first()).toHaveAttribute("data-state", "complete");
+  await expect(answers.first()).toContainText("The post says this is a synthetic example. Beyond the post: I can see 0 earlier questions.");
+  await expect(answers.first()).toContainText("sarvam-105b · 520 tokens · ₹0.0132");
+  await expect(learn.getByRole("status")).toHaveText("Answer ready.");
+
+  // A typed follow-up (Enter sends) carries the earlier turn as context.
+  await box.fill("What did I ask before?");
+  await box.press("Enter");
+  await expect(answers.nth(1)).toHaveAttribute("data-state", "complete");
+  await expect(answers.nth(1)).toContainText("I can see 1 earlier question (last: Explain this post simply).");
+
+  // The conversation is stored on the server, not in the page.
+  await page.reload();
+  await ready(page, "ready");
+  await expect(learn.locator("li[data-role=user]")).toHaveText(["Explain this post simply", "What did I ask before?"]);
+  await expect(answers).toHaveCount(2);
+  await expect(learn.getByTestId("learn-budget")).toHaveText("Learn allowance: ₹0.0264 of ₹100.00 used · 2 of 400 questions");
+
+  // A provider error is shown as a failed answer with a retry, never as a successful one.
+  await box.fill("Please FAIL this one");
+  await box.press("Enter");
+  await expect(answers.nth(2)).toHaveAttribute("data-state", "failed");
+  await expect(answers.nth(2)).toContainText("Sarvam returned an error.");
+  await expect(answers.nth(2).getByRole("button", { name: "Ask again" })).toBeVisible();
+  await learn.screenshot({ path: test.info().outputPath("learn-panel.png") });   // for human review, not a baseline
+
+  const state = await (await page.request.get(`/api/v1/items/${id}/learn`)).json();
+  expect(state.messages.map((m: { role: string; state: string }) => `${m.role}:${m.state}`)).toEqual([
+    "user:complete", "assistant:complete", "user:complete", "assistant:complete", "user:complete", "assistant:failed"]);
+  expect(state.messages[5].usage_source).toBe("worst_case");   // HTTP 500 may have run: charged in full
+  expect(state.budget.requests).toBe(3);
+  expect(state.budget.reserved_micros).toBe(0);
+  expect(state.budget.spent_micros).toBe(26_400 + state.messages[5].cost_micros);
+});

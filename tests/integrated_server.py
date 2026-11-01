@@ -14,6 +14,9 @@ import json
 import os
 import sys
 import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from chitragupta.cli import main as cli
@@ -35,6 +38,68 @@ def reimport_variant(payload: dict, count: int = 3) -> dict:
     return changed
 
 
+class MockSarvam(BaseHTTPRequestHandler):
+    """Loopback stand-in for Sarvam's streamed chat completions (test-only, invented answers).
+
+    A question containing "FAIL" gets HTTP 500. Otherwise the answer is streamed in pieces with short pauses
+    and states how many earlier questions the request carried, so a browser test can prove follow-ups keep
+    their context. Usage is reported like the real API (prompt/completion tokens).
+    """
+    calls = 0
+
+    def log_message(self, *_args):   # never log request content
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        MockSarvam.calls += 1
+        if self.path != "/v1/chat/completions" or self.headers.get("api-subscription-key") != MOCK_KEY:
+            self.send_response(401)
+            self.end_headers()
+            return
+        questions = [m["content"] for m in body["messages"] if m["role"] == "user"]
+        if "FAIL" in questions[-1]:
+            self.send_response(500)
+            self.end_headers()
+            return
+        earlier = len(questions) - 1
+        pieces = [f"Mock answer {MockSarvam.calls}. ", "The post says this is a synthetic example. ",
+                  f"Beyond the post: I can see {earlier} earlier question{'s' if earlier != 1 else ''}",
+                  f" (last: {questions[-2]})." if earlier else "."]
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        for piece in pieces:
+            self._event({"choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]})
+            time.sleep(PIECE_SECONDS)
+        self._event({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+        self._event({"choices": [], "usage": {"prompt_tokens": 400, "completion_tokens": 120, "total_tokens": 520,
+                                              "completion_tokens_details": {"reasoning_tokens": 30}}})
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
+
+    def _event(self, data):
+        self.wfile.write(f"data: {json.dumps(data)}\n\n".encode())
+        self.wfile.flush()
+
+
+MOCK_KEY = "sk_e2e_invented_key_not_a_secret"
+PIECE_SECONDS = 0.15   # pause between streamed pieces; a restart check slows it to kill the server mid-answer
+
+
+def start_mock_sarvam(root: Path):
+    """Learn talks to the loopback mock with an invented key; the owner's real key file is never read."""
+    import chitragupta.learn.runner as runner
+    import chitragupta.learn.sarvam as sarvam
+    server = ThreadingHTTPServer(("127.0.0.1", 0), MockSarvam)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    keys = root / "e2e-ai-keys.local"
+    keys.write_text(f"SARVAM_API_KEY={MOCK_KEY}\nSARVAM_DATA_RETENTION=none\n", encoding="utf-8")
+    sarvam.BASE_URL = f"http://127.0.0.1:{server.server_address[1]}/v1"
+    runner.AI_ENV = keys
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="integrated_server")
     parser.add_argument("--api-port", type=int, required=True)
@@ -51,6 +116,7 @@ def main(argv: list[str]) -> int:
     if cli(["migrate", "--database", str(database)]) != 0:
         return 2
     print(f"E2E directory: {root}", flush=True)
+    start_mock_sarvam(root)
     # Phase 3: the explicit offline fake provider lets 70-learning set a policy; no provider is ever contacted.
     return cli(["serve", "--database", str(database), "--port", str(args.api_port),
                 "--frontend-port", str(args.frontend_port), "--learning-provider", "fake"])

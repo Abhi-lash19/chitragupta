@@ -1,0 +1,68 @@
+"""Learn request/response models. Responses carry the owner's own conversation, never prompts or keys."""
+from typing import Annotated, Literal
+
+from pydantic import Field, StringConstraints
+
+from .schemas import ItemId, Request, Response, Timestamp
+
+LearnState = Literal["complete", "streaming", "failed", "interrupted"]
+UsageSource = Literal["reported", "worst_case", "not_sent"]
+SetupIssue = Literal["learn_disabled", "learn_key_missing", "learn_retention_unconfirmed", "learn_key_file_invalid"]
+
+
+class LearnQuestion(Request):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
+
+
+class LearnMessage(Response):
+    id: ItemId
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=40000)
+    state: LearnState
+    reason: str | None = Field(description="Fixed reason code for a failed or interrupted answer")
+    created_at: Timestamp
+    completed_at: Timestamp | None
+    revision_id: ItemId | None = Field(description="The exact source revision this turn was asked/answered from")
+    provider: str | None
+    model: str | None
+    input_tokens: int | None
+    output_tokens: int | None = Field(description="Includes reasoning tokens, which are billed as output")
+    reasoning_tokens: int | None
+    cost_micros: int | None = Field(description="Charged cost in micro-rupees (₹1 = 1,000,000)")
+    usage_source: UsageSource | None = Field(description="reported by the provider, worst case when unknown, "
+                                                         "or not_sent when refused before execution")
+    unverified_quotes: int | None = Field(description="Quoted passages in a complete answer not found in the post")
+
+
+class LearnBudget(Response):
+    cap_micros: int
+    spent_micros: int
+    reserved_micros: int
+    remaining_micros: int
+    requests: int
+    request_cap: int
+
+
+class LearnSetup(Response):
+    provider: str
+    model: str
+    ready: bool
+    issue: SetupIssue | None
+
+
+class LearnConversation(Response):
+    item_id: ItemId
+    current_revision_id: ItemId | None
+    conversation_id: ItemId | None
+    messages: list[LearnMessage]
+    budget: LearnBudget
+    setup: LearnSetup
+
+
+class LearnEvent(Response):
+    """One line of the `application/x-ndjson` answer stream."""
+    type: Literal["started", "delta", "ping", "done"]
+    text: str | None = Field(description="delta: the next piece of the answer")
+    question: LearnMessage | None = Field(description="started (new question only)")
+    answer: LearnMessage | None = Field(description="started: the answer so far; done: the settled answer")
+    budget: LearnBudget | None = Field(description="done: the allowance after settlement")

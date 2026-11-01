@@ -34,6 +34,9 @@ PLANNING_WRITES = {"dismiss_connection", "create_brainstorm", "add_brainstorm_ve
 # Model-assisted drafts: queueing records work only; adoption is an explicit, versioned user action.
 DRAFT_READS = {"list_drafts"}
 DRAFT_WRITES = {"queue_draft", "adopt_draft", "dismiss_draft", "cancel_draft"}
+# Learn: real answers streamed by the in-process runner (no worker command); local backend only.
+LEARN_READS = {"learn_state", "learn_attach"}
+LEARN_WRITES = {"learn_send", "learn_stop", "learn_clear"}
 MEMORY_READS = {"get_memory_settings", "list_memory"}
 MEMORY_WRITES = {"set_memory_settings", "update_memory", "delete_memory", "clear_memory"}
 ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "approval_paused": "paused",
@@ -425,6 +428,37 @@ def lesson_write(repository, owner, operation, **arguments):
     return None
 
 
+def learn_read(service, repository, owner, operation, **arguments):
+    from ..learn import conversations
+    runner = service.learn
+    # Live state is read before the rows and rechecked after, so an answer that settles (or starts) between
+    # the two reads is shown as it is, never as an interrupted one.
+    if operation == "learn_state":
+        before = runner.snapshot_all()
+        return conversations.view(repository, owner, arguments["item_id"],
+                                  lambda answer_id: before.get(answer_id) or runner.snapshot(answer_id)) | {"setup": runner.setup()}
+    earlier = runner.live(arguments["answer_id"])
+    with repository.snapshot():
+        row = conversations.answer_row(repository, owner, arguments["answer_id"])
+    live = runner.live(row["id"]) or earlier
+    return {"answer": conversations.message_view(row, None if live is None else {"content": ""}), "live": live}
+
+
+def learn_write(service, repository, owner, operation, **arguments):
+    from ..learn import conversations
+    runner = service.learn
+    if operation == "learn_send":
+        return runner.send(repository, owner, arguments["item_id"], arguments["text"])
+    if operation == "learn_stop":
+        with repository.snapshot():
+            conversations.answer_row(repository, owner, arguments["answer_id"])   # owner-scoped existence
+        runner.stop(owner, arguments["answer_id"])
+        return None
+    runner.recover(repository)
+    conversations.clear(repository, owner, arguments["item_id"], runner.conversation_active)
+    return None
+
+
 def safe_failure(error):
     if isinstance(error, SafeError):
         if error.code.startswith(("remote_", "libsql_")) or error.code == "foreign_keys_unavailable":
@@ -452,6 +486,8 @@ class LocalService:
         from ..research import extract, fetch
         # Real exact-URL fetch and isolated extraction; tests substitute in-memory fakes.
         self.research_fetcher, self.research_extractor = fetch.fetch, extract.extract
+        from ..learn.runner import LearnRunner
+        self.learn = LearnRunner(self)   # no I/O until a Learn request arrives
 
     def bind(self, request):
         return BoundService(self, request)
@@ -481,6 +517,12 @@ class LocalService:
             owner = request.state.session.owner
             if owner != self.settings.owner_id:
                 raise ApiError("unauthenticated")
+            if (operation in LEARN_READS or operation in LEARN_WRITES) and self.settings.backend != "local":
+                raise ApiError("learn_disabled")
+            if operation in LEARN_READS:
+                with open_library(self.settings, readonly=True) as repository:
+                    repository.verify()
+                    return learn_read(self, repository, owner, operation, **arguments)
             if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS \
                     or operation in LESSON_READS or operation in MEMORY_READS or operation in RESEARCH_READS \
                     or operation in PLANNING_READS or operation in DRAFT_READS:
@@ -514,11 +556,14 @@ class LocalService:
                 if operation == "erase_library":
                     # Invalidate already-received uploads even if erasure later fails closed.
                     self.epoch += 1
+                    self.learn.stop_all()   # answers in flight stop; their charges still settle
                 # Never create a DB from an HTTP request. Only explicit CLI migration may do so.
                 if self.settings.backend == "local" and not Path(self.settings.database).is_file():
                     raise ApiError("database_unavailable")
                 with open_library(self.settings) as repository:
                     repository.verify()
+                    if operation in LEARN_WRITES:
+                        return learn_write(self, repository, owner, operation, **arguments)
                     if operation in LEARNING_WRITES:
                         return learning_write(repository, owner, operation, self.settings, **arguments)
                     if operation in ORGANIZATION_WRITES:

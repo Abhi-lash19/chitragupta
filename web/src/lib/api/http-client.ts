@@ -1,6 +1,6 @@
 // Same-origin `/api/v1` client (integrated in M5). No caching, no storage, cookies same-origin only.
 import { ApiClient, ApiError } from "./client";
-import type { ErrorCode, Health, Lesson, QueuedRun, SessionState } from "./types";
+import type { ErrorCode, Health, LearnEvent, Lesson, QueuedRun, SessionState } from "./types";
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -29,6 +29,47 @@ export class HttpApiClient implements ApiClient {
       throw new ApiError(await errorCode(response), response.status);
     }
     return (response.status === 204 ? undefined : await response.json()) as T;
+  }
+
+  /** NDJSON answer stream: every line is one event; a refusal before streaming is a normal ApiError. */
+  private async stream(method: Method, path: string, json: unknown, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean> {
+    const headers: Record<string, string> = { Accept: "application/x-ndjson" };
+    if (method !== "GET") headers["X-CSRF-Token"] = await this.csrf();
+    if (json !== undefined) headers["Content-Type"] = "application/json";
+    let response: Response;
+    try {
+      response = await fetch(`/api/v1${path}`, { method, headers, body: json === undefined ? undefined : JSON.stringify(json),
+        cache: "no-store", credentials: "same-origin", redirect: "error", signal });
+    } catch {
+      if (signal?.aborted) return false;
+      throw new ApiError("database_unavailable", 503);
+    }
+    if (!response.ok || !response.body) {
+      if (response.status === 401 || response.status === 403) this.csrfToken = null;
+      throw new ApiError(await errorCode(response), response.status);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finished = false;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+          const line = buffer.slice(0, end).trim();
+          buffer = buffer.slice(end + 1);
+          if (!line) continue;
+          const event = JSON.parse(line) as LearnEvent;
+          if (event.type === "done") finished = true;
+          onEvent(event);
+        }
+      }
+    } catch {
+      // The connection ended early. The answer keeps going on the server; the caller follows it again.
+    }
+    return finished;
   }
 
   private async csrf(): Promise<string> {
@@ -181,6 +222,14 @@ export class HttpApiClient implements ApiClient {
     this.request("POST", `/drafts/${segment(runId)}/adopt`, { headers: ifMatch(expectedVersion) });
   dismissDraft: ApiClient["dismissDraft"] = (runId) => this.request("POST", `/drafts/${segment(runId)}/dismiss`);
   cancelDraft: ApiClient["cancelDraft"] = (runId) => this.request("POST", `/drafts/${segment(runId)}/cancel`);
+
+  getLearn: ApiClient["getLearn"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/learn`);
+  askLearn: ApiClient["askLearn"] = (itemId, text, onEvent, signal) =>
+    this.stream("POST", `/items/${segment(itemId)}/learn/messages`, { text }, onEvent, signal);
+  followLearnAnswer: ApiClient["followLearnAnswer"] = (answerId, onEvent, signal) =>
+    this.stream("GET", `/learn/messages/${segment(answerId)}/stream`, undefined, onEvent, signal);
+  stopLearnAnswer: ApiClient["stopLearnAnswer"] = (answerId) => this.request("POST", `/learn/messages/${segment(answerId)}/stop`);
+  clearLearn: ApiClient["clearLearn"] = (itemId) => this.request("DELETE", `/items/${segment(itemId)}/learn`);
 }
 
 function ifMatch(version: number): Record<string, string> {

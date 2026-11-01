@@ -83,7 +83,46 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-69 | **Narrow D-68 amendment: real-bookmark OpenRouter canary (owner-approved 2026-10-29)** | Supersedes, for this canary only, the 10.1.1/10.4 rule that the copied export never enters canaries. Up to 12 owner-selected posts from the owner-supplied copied export may be sent as post text plus `body_state`/`truncated`/`language` (no handle, title, URL, media, IDs, timestamps or notes) to OpenRouter and exactly two pinned routes: `xingchen-agi/xing4.0-29b-a4b:free` on Phala (ZDR) and `nvidia/nemotron-3.5-super-vl:free` on Nvidia. For Nvidia, the owner **explicitly accepts unknown upstream retention/training practices** and allows `zdr:false` for that route only; no further privacy research. `data_collection:"deny"` stays, along with the owner's account settings with training (paid/free) and prompt logging off. Per model: ≤ 24 inference + 2 endpoint zero-price checks; USD 0; no fallback or retries; concurrency 1; canary day **2026-10-30 UTC** only. **Amended by the owner (2026-10-29):** the agent may automatically select up to 12 representative posts **from the first 40 records** of the approved export. The choice is deterministic and local (`canary select`: at most one metadata-only post, the rest text posts spread from shortest to longest within the input bound). The ignored selection file is generated locally; no IDs or content reach the agent conversation. The canary day **moves to 2026-10-29 UTC**. All other limits, privacy settings and stop rules are unchanged. | Purpose: E5 card/categorization quality comparison only. Outputs go to ignored local `tmp/` files for owner review, never to the app/Dev DB, tracked files or the agent conversation (aggregates only). No general activation: `PINNED_ROUTE` stays `None`. No other model, upstream, provider, private source or later use. Groq/Sarvam disabled. |
 | D-70 | **Owner waives the Dev backup/restore prerequisite; authorizes OpenRouter diagnostics (2026-10-30)** | **Dev:** `chitragupta-dev` data is disposable and reproducible, so plan 10.3's backup/restore prerequisite is waived **for the bounded `phase3-final-synthetic-v1` verification only**. It allows limited schema checks, a controlled forward migration of exactly the checksummed pending migrations (one transaction, after preflight), and isolated synthetic reads and writes. Every other 10.3 bound is unchanged: 180 requests / 600 s, one invocation, no retry, stop on uncertainty, synthetic owners only, no delete/erasure/reset, no personal DB. **OpenRouter:** opt-in structured diagnostic logging (fixed fields; never secrets, prompts, bookmark content or raw responses), tested offline first. Then up to **20** live diagnostic requests in total: synthetic prompts, verified zero-price routes, no retries/fallback, hard USD 0, stop on unexpected charge or uncertainty. | Purpose: identify the D-69 429/404 causes and prove Phase 3 schema/domain compatibility on Dev. It is not provider activation (`PINNED_ROUTE` stays `None`), not real-data use, and not publication. |
 
-### Current handover (2026-10-28)
+| ID | Status | Decision and reason | Consequence / revisit trigger |
+| --- | --- | --- | --- |
+| D-71 | **Owner-approved new product direction: real Sarvam-powered Learn as the first usable release (2026-11-01)** | **Problem:** the M0–M9 build passed its tests but was not usable. No real model was active, all model work waited for a terminal `learning-run` command, and most UI tests ran against mocks. The owner reviewed the product/architecture proposal and approved one end-to-end workflow: open a post → Learn → ask naturally → real Sarvam answer → follow-ups → resume after a restart. **Provider:** Sarvam `sarvam-105b`, streamed, replaceable behind one adapter, with no other provider added. **Budget:** **₹100 total** initial testing allowance, enforced in code with a 400-request cap and worst-case reservation and settlement. ₹500, or the proposal's ₹1,000/month, is **not** authorized. **Data:** agent-run live tests use invented content only; no private export, Dev or personal database access. | **Future work, not completed or authorized by this decision:** the broader taxonomy redesign, GitHub ingestion, Research redesign, embeddings, single-process static hosting/launcher and obsolete-table cleanup. Each needs its own owner approval. Older lesson/tutor/draft workflows stay unchanged. Raising the allowance needs a new owner decision and a code change. |
+
+### Current handover (2026-11-01)
+
+- **D-71: real Sarvam-powered Learn implemented; offline and real-stack verification PASS (self-review); live Sarvam BLOCKED until the owner adds a key (2026-11-01, Claude Code).** Git: branch `feat/sarvam-learn` from `main` @ `82ca543` (clean at start). All changes are unstaged and uncommitted. **What it does:** see [docs/learn.md](learn.md) for setup, privacy, costs and states.
+
+  **Backend:**
+  - Migration `0004_learn.sql` adds `learn_conversations`, `learn_messages` and `learn_spend`. The spend ledger is append-and-settle only, with triggers that stop deletion and edits.
+  - Package `src/chitragupta/learn/`: `sarvam.py` (key loader and streaming adapter), `conversations.py` (context, allowance, persistence, recovery, erasure) and `runner.py` (an in-process answer thread with reattachable streams).
+  - API `/api/v1/items/{id}/learn`, `…/learn/messages` (NDJSON stream), `/learn/messages/{id}/stream` and `/learn/messages/{id}/stop`.
+  - `serve --learn sarvam|disabled` (default `sarvam`; nothing is sent until set up and asked).
+  - The middleware body replay no longer reports a disconnect once the body is consumed. This was a real defect that cut every streaming response to zero events; red→green reproduced.
+
+  **Web:** a Learn panel on the post page (starter questions, Enter to send, streaming, stop, retry, clear, cost and allowance), a safe Markdown renderer, and an NDJSON client. The mock client honestly reports Learn as unavailable.
+
+  **Evidence** (Windows, `C:\task\chitragupta\.venv\Scripts\python.exe` 3.12.0, httpx 0.28.1, FastAPI 0.141.1, Starlette 1.6.0):
+
+  | Check | Result |
+  | --- | --- |
+  | `tests.test_learn` (real HTTP and the real Sarvam adapter over a scripted SSE transport; no sockets) | 23/23 |
+  | Full offline suite | **422 run / 421 pass / 1 expected skip / 0 fail** |
+  | Permission hooks | OK |
+  | Integrated browser suite (production Next → real `chitragupta serve` → loopback Sarvam stand-in), including the new `75-learn` | **113/113**, run twice on final code |
+  | Real `serve` process restart check (invented post, scratch script) | normal restart keeps history; a hard kill mid-answer gives `interrupted/app_restarted`, with the hold charged in full on the next ask; the follow-up context excludes the cut turn; spend arithmetic exact |
+  | Web typecheck, lint, OpenAPI/type drift, static V8 | pass |
+  | Mock UI matrix | 22 V12 screenshot-only failures. V2/V3/V4/V7 pass on every cell. Library, unlock, import and data cells fail too, so the baselines were already stale (an open owner gate). Item cells also change because Learn is new. **Baselines not regenerated** |
+
+  **Red→green reproductions:**
+  - The streaming replay defect.
+  - The OpenRouter loader rejecting `SARVAM_DATA_RETENTION`.
+  - Long non-Latin posts refused as `context_too_large` (the bounds are now in bytes).
+  - Five findings from a fresh read by a read-only reviewer: a non-ASCII key charged without sending; a just-finished answer read as interrupted; untrusted running usage on cut streams; erasure not stopping answers in flight; a failed thread start blocking the conversation. Front-end L3/L5 (unsaved `done`, no stream abort) are fixed and type-checked only.
+
+  **Live Sarvam: BLOCKED.** The local key file has no Sarvam key (`learn_key_missing`), so no paid call was made and ₹0 was spent. Sarvam facts (endpoint, `sarvam-105b`, ₹15/₹60 per million tokens, reasoning billed as output, "No retention" for Model APIs) come from Sarvam's documentation on 2026-11-01 and are unverified live. Streamed usage chunk placement is unverified; when it is missing or arrives before a cut, the full reservation is charged.
+
+  **Next owner gate:** add the Sarvam key and the retention confirmation, migrate the local database, then run a short live check (see docs/learn.md). There is no other pending approval for this scope.
+
+### Historical handover (2026-10-28)
 
 - **D-70: OpenRouter diagnostics done (causes found, USD 0); Dev verification BLOCKED after one attempt, with the root cause fixed offline (2026-10-30, Claude Code; self-review).** Git: `main` @ `7dd30cc`, clean at start; all changes below are unstaged and uncommitted.
 

@@ -212,7 +212,7 @@ class LegacyTopicTests(LearningCase):
     def test_legacy_topic_strings_upgrade_and_still_round_trip(self):
         import chitragupta.storage as storage
         path = self.root / "legacy.sqlite3"
-        phase2 = lambda *, library=False: [m for m in migration_files(library=library) if not m[0].startswith("0003")]
+        phase2 = lambda *, library=False: [m for m in migration_files(library=library) if m[0] < "0003"]
         with patch.object(storage, "migration_files", phase2), LibraryRepository(path) as old:
             old.migrate()
             old.commit_export(parse_export_bytes(json.dumps(envelope(record(1))).encode()), owner_id="alice")
@@ -236,7 +236,7 @@ class BackfillTests(LearningCase):
     def test_pre_phase3_manual_topics_become_identities_without_changing_annotation_bytes(self):
         path = self.root / "old.sqlite3"
         import chitragupta.storage as storage
-        phase2 = lambda *, library=False: [m for m in migration_files(library=library) if not m[0].startswith("0003")]
+        phase2 = lambda *, library=False: [m for m in migration_files(library=library) if m[0] < "0003"]
         with patch.object(storage, "migration_files", phase2), LibraryRepository(path) as old:
             old.migrate()
             old.commit_export(parse_export_bytes(json.dumps(envelope(record(1))).encode()), owner_id="alice")
