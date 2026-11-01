@@ -12,7 +12,8 @@ from chitragupta.storage import Repository, migration_files
 from tests.helpers import OfflineCase, envelope, record
 
 # Approved Phase 3 additive migrations (D-68); every earlier checksum stays pinned by these tests.
-PHASE3 = {name for name, _ in migration_files(library=True) if name.startswith("0003")}
+# Every migration after the Phase 2 library schema (0003* Phase 3 and later, such as 0004_learn).
+PHASE3 = {name for name, _ in migration_files(library=True) if name >= "0003"}
 
 
 class LibraryTests(OfflineCase):

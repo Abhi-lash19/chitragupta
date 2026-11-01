@@ -21,6 +21,9 @@ STATUS = {
     # Phase 3C research.
     "session_closed": 409, "research_fetch_disabled": 409, "too_many_resources": 409,
     "resource_not_in_item": 422, "url_invalid": 422, "url_port_refused": 422, "citation_mismatch": 422,
+    # Learn: setup problems name the fix; nothing is sent while any of them applies.
+    "learn_disabled": 409, "learn_key_missing": 409, "learn_retention_unconfirmed": 409,
+    "learn_key_file_invalid": 409, "answer_in_progress": 409,
 }
 
 

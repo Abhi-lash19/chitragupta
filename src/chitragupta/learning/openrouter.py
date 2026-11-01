@@ -28,7 +28,8 @@ from .providers import OpenAICompatibleAdapter, ProviderProfile, Secret
 BASE_URL = "https://openrouter.ai/api/v1"
 AI_ENV = Path(__file__).resolve().parents[3] / ".env.chitragupta-ai-local"
 KEY = "OPENROUTER_API_KEY"
-DISABLED_KEYS = frozenset({"GROQ_API_KEY", "SARVAM_API_KEY"})   # tolerated in the file, never used
+# Tolerated in the shared file, never read here (Sarvam's key and retention confirmation belong to Learn).
+DISABLED_KEYS = frozenset({"GROQ_API_KEY", "SARVAM_API_KEY", "SARVAM_DATA_RETENTION"})
 MAX_ENV_BYTES = 4096
 MAX_CATALOG_BYTES = 512 * 1024
 EVIDENCE_HOURS = 24

@@ -491,7 +491,9 @@ class LibraryRepository(Repository):
                 from .research.sessions import erase as erase_research
                 from .action_plans import erase as erase_plans
                 from .learning.assist import erase as erase_assist
-                learning_tables = erase_assist(self, owner)           # drafts reference policies and budgets
+                from .learn.conversations import erase as erase_learn
+                learning_tables = erase_learn(self, owner)            # Learn conversations reference items
+                learning_tables += erase_assist(self, owner)          # drafts reference policies and budgets
                 learning_tables += erase_plans(self, owner)           # 3D rows reference items by ID
                 learning_tables += erase_research(self, owner)        # 3C rows reference items/revisions
                 learning_tables += erase_lessons(self, owner)         # 3B rows reference policies: first

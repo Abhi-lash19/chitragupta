@@ -286,6 +286,20 @@ export class MockApiClient implements ApiClient {
   deleteTutorMessage: ApiClient["deleteTutorMessage"] = (id, messageId) => this.respond(() => this.lessons.deleteMessage(id, messageId));
   clearLessonHistory: ApiClient["clearLessonHistory"] = (id) => this.respond(() => this.lessons.clearHistory(id));
 
+  // Learn needs the real server and a real model: the mock never invents an answer.
+  getLearn: ApiClient["getLearn"] = (itemId) => this.respond(() => {
+    const entry = this.entry(itemId);
+    return {
+      item_id: itemId, current_revision_id: entry.detail.current_revision_id, conversation_id: null, messages: [],
+      budget: { cap_micros: 100_000_000, spent_micros: 0, reserved_micros: 0, remaining_micros: 100_000_000, requests: 0, request_cap: 400 },
+      setup: { provider: "sarvam", model: "sarvam-105b", ready: false, issue: "learn_disabled" as const },
+    };
+  });
+  askLearn: ApiClient["askLearn"] = () => this.respond(() => Promise.reject(new ApiError("learn_disabled")));
+  followLearnAnswer: ApiClient["followLearnAnswer"] = () => this.respond(() => Promise.reject(new ApiError("not_found")));
+  stopLearnAnswer: ApiClient["stopLearnAnswer"] = () => this.respond(() => undefined);
+  clearLearn: ApiClient["clearLearn"] = () => this.respond(() => undefined);
+
   getMemorySettings = () => this.respond(() => this.lessons.getMemorySettings());
   setMemorySettings: ApiClient["setMemorySettings"] = (body, expected) => this.respond(() => this.lessons.setMemorySettings(body, expected));
   listMemory = () => this.respond(() => this.lessons.listMemory());

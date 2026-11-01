@@ -385,10 +385,13 @@ class ApiSecurityTests(unittest.TestCase):
     def test_cli_serve_checks_schema_and_disables_proxy_and_access_logging(self):
         from chitragupta.cli import parser, execute
         captured = io.StringIO()
-        with redirect_stdout(captured), patch("uvicorn.run") as server:
+        # Learn's startup status reads a key file: point it at a missing one so the test never reads real keys.
+        with redirect_stdout(captured), patch("uvicorn.run") as server, \
+                patch("chitragupta.learn.runner.AI_ENV", self.path.parent / "no-such-key-file"):
             result = execute(parser().parse_args(["serve", "--database", str(self.path), "--owner", "alice"]))
         self.assertEqual(result, ({"status": "stopped"}, 0))
         self.assertTrue(captured.getvalue().startswith("One-time local launch token: "))
+        self.assertIn("Learn: not set up (learn_key_missing)", captured.getvalue())
         self.assertEqual(server.call_args.kwargs["host"], "127.0.0.1")
         self.assertFalse(server.call_args.kwargs["access_log"])
         self.assertFalse(server.call_args.kwargs["proxy_headers"])

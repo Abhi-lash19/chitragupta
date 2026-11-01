@@ -10,13 +10,14 @@ import { CapturedDetails, ImageNotice, LinksAndMedia, ProvenancePanel, RemovalPa
 import { DetailImages } from "@/components/post-images";
 import { TeachMe, suggestionLabel } from "@/components/source-selector";
 import { ErrorState } from "@/components/states";
-import { LiveStatus, Skeleton } from "@/components/ui";
+import { Button, LiveStatus, Skeleton } from "@/components/ui";
 import { useApi, useResource } from "@/lib/api/provider";
 import type { ItemDetail } from "@/lib/api/types";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 // Large Phase 3 panels load in their own chunks after the item itself (plan section 9.2).
 const KnowledgeCardPanel = dynamic(() => import("@/components/knowledge-card"), { ssr: false, loading: () => <Skeleton className="h-48" /> });
+const LearnPanel = dynamic(() => import("@/components/learn-panel"), { ssr: false, loading: () => <Skeleton className="h-40" /> });
 const RelatedItems = dynamic(() => import("@/components/related-items"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 
 export default function ItemPage() {
@@ -69,10 +70,17 @@ export default function ItemPage() {
                 Published {item.published_at ? formatDate(item.published_at) : "date unknown"} · imported {formatDateTime(item.imported_at)} · exported {formatDateTime(item.exported_at)}{item.language ? ` · language ${item.language}` : ""}
               </p>
               <ItemBadges item={{ ...item, ...item.quality, intent: item.annotation.intent, workflow_state: item.annotation.workflow_state }} />
+              {!item.removed ? (
+                <Button variant="primary" className="self-start" onClick={() => {
+                  document.getElementById("learn")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  document.getElementById("learn-question")?.focus({ preventScroll: true });
+                }}>Learn</Button>
+              ) : null}
             </header>
             <section aria-label="Source text" className="rounded-lg border border-line bg-surface p-5 shadow-sm sm:p-8">
               <SourceText item={item} />
             </section>
+            {!item.removed ? <LearnPanel key={item.id} item={item} /> : null}
             <DetailImages media={item.media} />
             <ImageNotice media={item.media} />
             <KnowledgeCardPanel item={item} onLearning={(learning) => setItem({ ...item, learning })} />

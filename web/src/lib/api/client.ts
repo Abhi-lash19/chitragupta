@@ -10,7 +10,7 @@ import type {
   Adopted, Assessment, AssessmentCreate, AssessmentList, Brainstorm, BrainstormBody, BrainstormCreate, BrainstormList, ConnectionList,
   DraftCreate, DraftKind, DraftList, DraftRun, FetchResults, PermissionUpdate, Plan, PlanAction, PlanBody, PlanCreate,
   PlanList, PlanVersion, Report, ReportReviewIn, ResearchCreate, ResearchEvidence, ResearchList, ResearchResource,
-  ResearchSession, ResourceCreate, StepStatus,
+  ResearchSession, ResourceCreate, StepStatus, LearnConversation, LearnEvent,
 } from "./types";
 
 export interface ApiClient {
@@ -138,6 +138,19 @@ export interface ApiClient {
   adoptDraft(runId: string, expectedVersion: number): Promise<Adopted>;
   dismissDraft(runId: string): Promise<void>;
   cancelDraft(runId: string): Promise<DraftRun>;
+
+  // Learn: the server answers each question with a real model, in-process (no worker command).
+  getLearn(itemId: string): Promise<LearnConversation>;
+  /**
+   * Asks one question and streams its answer to `onEvent` (`started`, `delta`, `ping`, `done`). Rejects with
+   * an ApiError when the server refuses before anything is sent. Resolves `true` once `done` arrived, or
+   * `false` when the connection ended first; the answer continues on the server and can be followed again.
+   */
+  askLearn(itemId: string, text: string, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean>;
+  /** `signal` closes only this page's stream (for example on navigation); the server keeps answering. */
+  followLearnAnswer(answerId: string, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean>;
+  stopLearnAnswer(answerId: string): Promise<void>;
+  clearLearn(itemId: string): Promise<void>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
@@ -148,6 +161,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   invalid_state: 409, operation_uncertain: 409, stale_input: 409, topic_exists: 409, permission_required: 403,
   context_too_large: 422, session_closed: 409, research_fetch_disabled: 409, too_many_resources: 409,
   resource_not_in_item: 422, url_invalid: 422, url_port_refused: 422, citation_mismatch: 422,
+  learn_disabled: 409, learn_key_missing: 409, learn_retention_unconfirmed: 409, learn_key_file_invalid: 409,
+  answer_in_progress: 409,
 };
 
 export class ApiError extends Error {

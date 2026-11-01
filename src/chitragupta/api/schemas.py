@@ -31,6 +31,8 @@ ErrorCode = Literal[
     "topic_exists",
     "session_closed", "research_fetch_disabled", "too_many_resources", "resource_not_in_item", "url_invalid",
     "url_port_refused", "citation_mismatch",
+    "learn_disabled", "learn_key_missing", "learn_retention_unconfirmed", "learn_key_file_invalid",
+    "answer_in_progress",
 ]
 
 

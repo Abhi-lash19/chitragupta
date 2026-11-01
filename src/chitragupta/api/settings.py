@@ -26,6 +26,9 @@ class Settings:
     # Phase 3C: approved exact-URL fetches leave this machine only when the owner starts the server with
     # it enabled; even then every fetch needs a per-resource permission. Local backend only.
     research_fetch: bool = False
+    # Learn: "sarvam" sends the owner's explicit questions about one post to Sarvam (key and zero-retention
+    # confirmation read from the ignored local key file per question). "disabled" sends nothing.
+    learn_provider: str = "disabled"
 
     def __post_init__(self):
         from ..libsql_compat import Phase1BConfig
@@ -39,7 +42,8 @@ class Settings:
             or type(self.idle_seconds) is not int or type(self.absolute_seconds) is not int
             or not 1 <= self.idle_seconds <= self.absolute_seconds <= 86400
             or self.learning_provider not in ("disabled", "fake", "openrouter")
-            or type(self.research_fetch) is not bool or (self.research_fetch and self.backend != "local")):
+            or type(self.research_fetch) is not bool or (self.research_fetch and self.backend != "local")
+            or self.learn_provider not in ("disabled", "sarvam") or (self.learn_provider != "disabled" and self.backend != "local")):
             raise SafeError("invalid_configuration")
 
     @property

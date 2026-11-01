@@ -230,6 +230,7 @@ class SecurityMiddleware:
                                                   or path in ("/api/v1/learning/reconcile", "/api/v1/learning/batches")
                                                   or path.startswith("/api/v1/learning/batches/") and path.endswith("/control")
                                                   or path.startswith("/api/v1/items/") and path.endswith("/learning")
+                                                  or path.startswith("/api/v1/items/") and path.endswith("/learn/messages")
                                                   or path == "/api/v1/organization/topics"
                                                   or path.startswith("/api/v1/organization/topics/") and path.endswith("/merge")
                                                   or path == "/api/v1/lessons"
@@ -295,7 +296,9 @@ class SecurityMiddleware:
                 if not delivered:
                     delivered = True
                     return {"type": "http.request", "body": body, "more_body": False}
-                return {"type": "http.disconnect"}
+                # The body is fully read; later receives wait for the real disconnect. Reporting a disconnect
+                # here would make a streaming response (Learn answers) stop as soon as it starts.
+                return await receive()
 
             await self.app(scope, replay, secured_send)
         except ApiError as error:
