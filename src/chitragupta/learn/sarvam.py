@@ -5,9 +5,11 @@ Verified against Sarvam's documentation on 2026-11-01:
 - Endpoint: ``POST https://api.sarvam.ai/v1/chat/completions``, OpenAI-compatible, ``stream: true`` sends
   server-sent events. Authentication uses the ``api-subscription-key`` header; the documented Bearer form is
   sent too, with the same key.
-- Model: ``sarvam-105b`` (128K context). The Starter plan allows ``max_tokens`` of up to 4096.
-- Reasoning is on by default (``reasoning_effort`` ``low``). Reasoning tokens are billed as output tokens
-  and count toward ``max_tokens``.
+- Model: ``sarvam-105b`` (128K context). Per-call ``max_tokens`` limits by plan: Starter 4096, Pro 16384,
+  Business 128000.
+- ``reasoning_effort`` accepts ``none``, ``low``, ``high`` and ``max``. Reasoning tokens are billed as
+  output tokens and count toward ``max_tokens``. The finish reason ``length`` means ``max_tokens`` was
+  reached.
 - Price: ₹15 per million input tokens and ₹60 per million output tokens. Cached input is ₹5, but it is
   charged here at the full input rate.
 - Privacy: workspace retention is indefinite until an Owner sets it. "No retention" is supported for
@@ -38,9 +40,16 @@ MODEL = "sarvam-105b"
 # Integer micro-rupees per token (₹15 and ₹60 per million tokens).
 PRICE_IN_MICROS = 15
 PRICE_OUT_MICROS = 60
-MAX_OUTPUT_TOKENS = 2500          # Starter plan maximum is 4096; this includes reasoning tokens
+# Documented per-call `max_tokens` limits by plan (reasoning tokens count toward them). The plan is not visible
+# through the API, so the owner may state it as SARVAM_PLAN; without it the smallest (Starter) limit applies.
+PLAN_LIMITS = {"starter": 4096, "pro": 16384, "business": 128000}
+MAX_CALL_TOKENS = 16384           # never ask for more per call than this, whatever the plan allows
+DEFAULT_PLAN = "starter"
+# Normal explanations: light reasoning keeps answers considered while leaving most of each call's tokens for
+# visible text. Continuations only extend text already written, so they spend nothing on reasoning.
 REASONING_EFFORT = "low"
-KEY, RETENTION = "SARVAM_API_KEY", "SARVAM_DATA_RETENTION"
+CONTINUATION_EFFORT = "none"
+KEY, RETENTION, PLAN = "SARVAM_API_KEY", "SARVAM_DATA_RETENTION", "SARVAM_PLAN"
 # Other keys the shared local key file may hold. They are tolerated and never read into a Secret here.
 OTHER_KEYS = frozenset({"OPENROUTER_API_KEY", "GROQ_API_KEY"})
 MAX_STREAM_BYTES = 2 * 1024 * 1024
@@ -71,13 +80,21 @@ def _values(path: Path) -> dict[str, str]:
             continue
         key, sep, value = line.partition("=")
         key, value = key.strip(), value.strip()
-        if not sep or key not in OTHER_KEYS | {KEY, RETENTION} or key in values:
+        if not sep or key not in OTHER_KEYS | {KEY, RETENTION, PLAN} or key in values:
             raise SafeError("learn_key_file_invalid")
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        if key in (KEY, RETENTION):
+        if key in (KEY, RETENTION, PLAN):
             values[key] = value
     return values
+
+
+def call_limit(path: Path = AI_ENV) -> int:
+    """Per-call output tokens for the owner's stated plan (Starter's 4096 when unstated)."""
+    plan = _values(path).get(PLAN, DEFAULT_PLAN).strip().lower() or DEFAULT_PLAN
+    if plan not in PLAN_LIMITS:
+        raise SafeError("learn_key_file_invalid")
+    return min(PLAN_LIMITS[plan], MAX_CALL_TOKENS)
 
 
 def load_secret(path: Path = AI_ENV) -> Secret:
@@ -100,6 +117,7 @@ def load_secret(path: Path = AI_ENV) -> Secret:
 def setup_issue(path: Path = AI_ENV) -> str | None:
     try:
         load_secret(path)
+        call_limit(path)
     except SafeError as error:
         return error.code
     return None
@@ -153,11 +171,13 @@ class SarvamChat:
     def close(self):
         self._client.close()
 
-    def stream(self, messages: list[dict], *, max_tokens: int, cancel: threading.Event,
-               deadline: float) -> Iterator[tuple[str, object]]:
+    def stream(self, messages: list[dict], *, max_tokens: int, cancel: threading.Event, deadline: float,
+               reasoning_effort: str = REASONING_EFFORT) -> Iterator[tuple[str, object]]:
         httpx = self._httpx
+        if reasoning_effort not in ("none", "low", "high", "max"):   # the documented values only
+            raise ProviderFailure("provider_rejected", False)
         body = {"model": MODEL, "messages": messages, "stream": True, "max_tokens": max_tokens,
-                "reasoning_effort": REASONING_EFFORT}
+                "reasoning_effort": reasoning_effort}
         headers = {"Content-Type": "application/json", "api-subscription-key": self._secret.reveal(),
                    "Authorization": "Bearer " + self._secret.reveal()}
         try:

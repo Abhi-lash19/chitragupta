@@ -89,6 +89,34 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 
 ### Current handover (2026-11-01)
 
+- **Learn fix within D-71: long answers, continuation and multi-turn context (2026-11-01, Claude Code; self-review).** Branch `feat/sarvam-learn` @ `f8eab0b`, clean at start; changes are unstaged and uncommitted. The owner reports `main` is at merge `5a659e9`, but this checkout cannot see it: the local `main` and `origin/main` are still at `82ca543`, and the command guard blocks `git fetch`. The branch was not updated (see the report).
+
+  **Confirmed issues fixed:**
+  - 2,500 output tokens per call, shared with reasoning.
+  - History limited to complete pairs, 12 turns or 16 KB.
+  - Interrupted answers dropped, so "continue" could not work.
+
+  **Changes:**
+  - **Output limits:** per-call output follows Sarvam's documented plan limit. `SARVAM_PLAN` is optional (Starter 4,096 by default; Learn uses at most 16,384).
+  - **Automatic continuation:** when a call hits the length limit, the same answer continues automatically (at most 4 calls per answer). The first call uses `low` reasoning; continuations use `none`, with a one-time fallback to `low` if refused.
+  - **No repeats:** overlap and restart trimming at the start of each continuation.
+  - **Context:** recent turns go in full, unfinished answers are marked, older turns are condensed deterministically into a bounded block, and dropped turns are counted.
+  - **Continue:** a Continue button and typed "continue" extend the same answer in place. The new endpoint is `POST /api/v1/learn/messages/{id}/continue`.
+  - **Restart:** text is checkpointed every 3 s, so a restart keeps it.
+  - **Accounting:** migration `0004a_learn_continuation` links each spend row to its answer and purpose. Each call is reserved and settled separately, and the answer shows totals and parts. The ₹100 / 400-request cap is unchanged.
+
+  **Evidence:**
+
+  | Check | Result |
+  | --- | --- |
+  | `tests.test_learn` | 31/31, three runs in a row (8 new continuation and context tests) |
+  | Full offline suite | 430 run / 429 pass / 1 expected skip / 0 fail |
+  | Integrated browser suite (real `serve`, production Next, loopback model stand-in) | 113/113; `75-learn` now covers automatic continuation, Continue on a cut answer, and reload |
+  | Real-process check | a hard kill mid-answer keeps checkpointed text; after restart, Continue finishes the same answer (2 calls); follow-up context sees it; ledger sums exact |
+  | Static checks, types, lint, contract drift | pass |
+
+  **Live Sarvam is still BLOCKED (no key); ₹0 spent.**
+
 - **D-71: real Sarvam-powered Learn implemented; offline and real-stack verification PASS (self-review); live Sarvam BLOCKED until the owner adds a key (2026-11-01, Claude Code).** Git: branch `feat/sarvam-learn` from `main` @ `82ca543` (clean at start). All changes are unstaged and uncommitted. **What it does:** see [docs/learn.md](learn.md) for setup, privacy, costs and states.
 
   **Backend:**

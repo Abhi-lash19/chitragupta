@@ -44,6 +44,16 @@ def answer(*texts, prompt=100, completion=50):
     return sse(*(chunk(t) for t in texts), chunk(finish="stop"), usage(prompt, completion, 20))
 
 
+def streamed(events) -> str:
+    """The text a reader sees: the started snapshot plus every delta."""
+    return events[0]["answer"]["content"] + "".join(e["text"] for e in events if e["type"] == "delta")
+
+
+def cut_at_limit(text, prompt=100, completion=4096):
+    """One call that stops at the per-call output limit, with its final usage."""
+    return sse(chunk(text), chunk(finish="length"), usage(prompt, completion, 300))
+
+
 class Script:
     """Scripted Sarvam endpoint: each request takes the next response; requests are recorded."""
 
@@ -112,9 +122,10 @@ class LearnFlowTests(LearnCase):
         script = Script(answer("The post says it is ", "a first sentence."))
         client = self.client(script)
         _, events = self.ask(client, "What is this post about?")
-        self.assertEqual([e["type"] for e in events], ["started", "delta", "done"])
+        self.assertEqual((events[0]["type"], events[-1]["type"]), ("started", "done"))
         self.assertEqual(events[0]["question"]["content"], "What is this post about?")
         self.assertEqual(events[0]["answer"]["state"], "streaming")
+        self.assertEqual(streamed(events), "The post says it is a first sentence.")
         done = events[-1]["answer"]
         self.assertEqual((done["state"], done["content"]), ("complete", "The post says it is a first sentence."))
         self.assertEqual((done["input_tokens"], done["output_tokens"], done["reasoning_tokens"]), (100, 50, 20))
@@ -124,7 +135,7 @@ class LearnFlowTests(LearnCase):
 
         sent = script.body()
         self.assertEqual((sent["model"], sent["stream"], sent["max_tokens"], sent["reasoning_effort"]),
-                         ("sarvam-105b", True, sarvam.MAX_OUTPUT_TOKENS, "low"))
+                         ("sarvam-105b", True, 4096, "low"))       # Starter's per-call limit when no plan is stated
         self.assertEqual(script.requests[0].url, "https://api.sarvam.ai/v1/chat/completions")
         self.assertEqual(script.requests[0].headers["api-subscription-key"], KEY)
         self.assertEqual([m["role"] for m in sent["messages"]], ["system", "user"])
@@ -151,24 +162,23 @@ class LearnFlowTests(LearnCase):
         contents = [m["content"] for m in self.state(restarted)["messages"]]
         self.assertEqual(contents, ["Explain it simply", "First answer.", "Give me an example", "Second answer."])
 
-    def test_failures_are_reported_honestly_charged_conservatively_and_never_reused(self):
+    def test_failures_are_reported_honestly_charged_conservatively_and_unfinished_text_is_marked(self):
         cut = sse(chunk("Partial words"), done=False)       # the stream ends with no finish and no [DONE]
-        long = sse(chunk("Cut off"), chunk(finish="length"), usage(10, 2500))
-        script = Script(500, 401, cut, long, httpx.ConnectError("refused"), answer("Fine."))
+        script = Script(500, 401, cut, httpx.ConnectError("refused"), answer("Fine."))
         client = self.client(script)
-        results = [self.ask(client, f"Question {n}")[1][-1]["answer"] for n in range(5)]
+        results = [self.ask(client, f"Question {n}")[1][-1]["answer"] for n in range(4)]
         self.assertEqual([(a["state"], a["reason"]) for a in results],
                          [("failed", "provider_error"), ("failed", "provider_auth_failed"),
-                          ("interrupted", "incomplete_stream"), ("interrupted", "output_limit"),
-                          ("failed", "provider_unreachable")])
-        self.assertEqual([a["usage_source"] for a in results],
-                         ["worst_case", "not_sent", "worst_case", "reported", "not_sent"])
+                          ("interrupted", "incomplete_stream"), ("failed", "provider_unreachable")])
+        self.assertEqual([a["usage_source"] for a in results], ["worst_case", "not_sent", "worst_case", "not_sent"])
         reserved = [r["reserved_micros"] for r in self.spend_rows()]
-        self.assertEqual([a["cost_micros"] for a in results], [reserved[0], 0, reserved[2], 10 * 15 + 2500 * 60, 0])
+        self.assertEqual([a["cost_micros"] for a in results], [reserved[0], 0, reserved[2], 0])
         self.assertEqual(results[2]["content"], "Partial words")
-        self.ask(client, "Question 5")
-        # Only complete answers become context: none of the five earlier turns is replayed.
-        self.assertEqual([m["role"] for m in script.body()["messages"]], ["system", "user"])
+        self.ask(client, "Question 4")
+        # Answers with no text add nothing; the partial answer is context, marked as unfinished.
+        replayed = [(m["role"], m["content"]) for m in script.body()["messages"][1:]]
+        self.assertEqual(replayed, [("user", "Question 2"), ("assistant", "Partial words" + conversations.UNFINISHED),
+                                    ("user", "Question 4")])
 
     def test_allowance_refuses_before_anything_is_sent_or_saved(self):
         with LibraryRepository(self.path) as repo, repo.transaction():
@@ -459,6 +469,150 @@ class LearnBoundaryTests(LearnCase):
         self.assertEqual((state["messages"][1]["state"], state["messages"][1]["content"]), ("streaming", "so far"))
         self.assertEqual(attach["answer"]["state"], "streaming")
 
-    def test_runner_constants_stay_within_the_web_proxy_limit(self):
-        self.assertLess(learn_runner.DEADLINE_SECONDS, 120)
-        self.assertLessEqual(sarvam.MAX_OUTPUT_TOKENS, 4096)
+    def test_stated_plan_sets_the_per_call_limit_and_an_unknown_plan_is_refused(self):
+        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_PLAN=pro\n")
+        script = Script(answer("Pro plan answer."))
+        self.ask(self.client(script), "Question")
+        self.assertEqual(script.body()["max_tokens"], 16384)
+        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_PLAN=platinum\n")
+        self.assertEqual(sarvam.setup_issue(self.key_file), "learn_key_file_invalid")
+        self.assertLessEqual(learn_runner.CALL_SECONDS * conversations.MAX_CALLS, 4 * learn_runner.ANSWER_SECONDS)
+
+
+PART_ONE = "The post says retries need idempotency keys. " * 3
+PART_TWO = "Beyond the post: a key lets the server recognise a repeated request and return the first result. "
+PART_THREE = "In general, keys should expire after a bounded time."
+
+
+class LearnContinuationTests(LearnCase):
+    def answers(self, client):
+        return [m for m in self.state(client)["messages"] if m["role"] == "assistant"]
+
+    def test_long_answer_continues_automatically_into_one_message_with_per_call_cost(self):
+        script = Script(cut_at_limit(PART_ONE), cut_at_limit(PART_TWO, prompt=300),
+                        sse(chunk(PART_THREE), chunk(finish="stop"), usage(400, 60)))
+        client = self.client(script)
+        _, events = self.ask(client, "Explain this in great detail, at least 6,000 words")
+        final = events[-1]["answer"]
+        self.assertEqual((final["state"], final["calls"]), ("complete", 3))
+        self.assertEqual(final["content"], PART_ONE + PART_TWO + PART_THREE)
+        self.assertEqual(streamed(events), final["content"])          # the reader saw exactly the saved text
+        expected = [100 * 15 + 4096 * 60, 300 * 15 + 4096 * 60, 400 * 15 + 60 * 60]
+        self.assertEqual((final["cost_micros"], final["output_tokens"], final["reasoning_tokens"]),
+                         (sum(expected), 4096 * 2 + 60, 600))
+        rows = self.spend_rows()
+        self.assertEqual([(r["purpose"], r["answer_id"], r["spent_micros"], r["usage_source"]) for r in rows],
+                         [("answer", final["id"], expected[0], "reported"),
+                          ("continuation", final["id"], expected[1], "reported"),
+                          ("continuation", final["id"], expected[2], "reported")])
+        first, second = script.body(0), script.body(1)
+        self.assertEqual((first["reasoning_effort"], second["reasoning_effort"], second["max_tokens"]), ("low", "none", 4096))
+        self.assertEqual(second["messages"][-2:], [{"role": "assistant", "content": PART_ONE},
+                                                   {"role": "user", "content": conversations.CONTINUE_INSTRUCTION}])
+        self.assertEqual(second["messages"][:-2], first["messages"])  # same grounding: post and question
+        self.assertEqual(len(self.answers(client)), 1)                # one answer, never a duplicate
+        self.assertEqual(self.state(client)["budget"]["requests"], 3)
+
+    def test_repeated_or_restarted_continuation_text_is_not_shown_twice(self):
+        repeat = PART_ONE.split(". ")[-2] + ". " + PART_TWO   # repeats the last sentence first
+        restart = PART_ONE + PART_TWO + PART_THREE            # starts the whole answer again
+        script = Script(cut_at_limit(PART_ONE), cut_at_limit(repeat), sse(chunk(restart), chunk(finish="stop"), usage(5, 5)))
+        _, events = self.ask(self.client(script), "Long please")
+        self.assertEqual(events[-1]["answer"]["content"], PART_ONE + PART_TWO + PART_THREE)
+        self.assertEqual(streamed(events), PART_ONE + PART_TWO + PART_THREE)
+        self.assertEqual(conversations.join_continuation("ends with the first", "part of it."), " part of it.")
+        self.assertEqual(conversations.join_continuation("line one\n", "line two"), "line two")
+
+    def test_continuation_is_bounded_and_the_rest_can_be_requested(self):
+        parts = [f"Section {n}: " + "detail " * 30 + "\n\n" for n in range(conversations.MAX_CALLS)]
+        script = Script(*(cut_at_limit(p) for p in parts), answer("Final section."))
+        client = self.client(script)
+        final = self.ask(client, "Everything, in depth")[1][-1]["answer"]
+        self.assertEqual((final["state"], final["reason"], final["calls"]),
+                         ("interrupted", "output_limit", conversations.MAX_CALLS))
+        self.assertEqual(final["content"], "".join(parts))
+        response = client.post(f"/api/v1/learn/messages/{final['id']}/continue")
+        events = [json.loads(line) for line in response.text.splitlines()]
+        self.assertIsNone(events[0]["question"])
+        self.assertTrue(events[0]["answer"]["content"].startswith("".join(parts)))   # snapshot: the text so far
+        resumed = events[-1]["answer"]
+        self.assertEqual(streamed(events), resumed["content"])                      # nothing lost or doubled
+        self.assertEqual((resumed["id"], resumed["state"], resumed["calls"]), (final["id"], "complete", conversations.MAX_CALLS + 1))
+        self.assertEqual(resumed["content"], "".join(parts) + "Final section.")
+
+    def test_stopped_answer_continues_in_place_by_button_or_by_asking(self):
+        script = Script(sse(chunk(PART_ONE), done=False), answer(PART_TWO),
+                        sse(chunk("Another start. "), done=False), answer("And its end."))
+        client = self.client(script)
+        cut = self.ask(client, "First question")[1][-1]["answer"]
+        self.assertEqual((cut["state"], cut["reason"]), ("interrupted", "incomplete_stream"))
+        events = [json.loads(l) for l in client.post(f"/api/v1/learn/messages/{cut['id']}/continue").text.splitlines()]
+        self.assertEqual((events[-1]["answer"]["id"], events[-1]["answer"]["state"]), (cut["id"], "complete"))
+        self.assertEqual(events[-1]["answer"]["content"], PART_ONE + PART_TWO)
+        self.assertEqual(script.body()["messages"][-2]["content"], PART_ONE)
+        self.error(client.post(f"/api/v1/learn/messages/{cut['id']}/continue"), 409, "invalid_state")   # complete now
+        second = self.ask(client, "Second question")[1][-1]["answer"]
+        _, typed = self.ask(client, "please continue")
+        self.assertIsNone(typed[0]["question"])                       # no new question bubble
+        self.assertEqual((typed[-1]["answer"]["id"], typed[-1]["answer"]["content"]),
+                         (second["id"], "Another start. And its end."))
+        messages = self.state(client)["messages"]
+        self.assertEqual([m["content"] for m in messages if m["role"] == "user"], ["First question", "Second question"])
+        self.assertEqual(len(messages), 4)
+
+    def test_older_turns_are_condensed_and_the_context_stays_bounded(self):
+        rows, ordinal = [], 0
+        for n in range(30):
+            ordinal += 2
+            rows.append({"id": f"q{n}", "role": "user", "content": f"Question {n}?", "ordinal": ordinal - 1})
+            rows.append({"id": f"a{n}", "role": "assistant", "reply_to": f"q{n}", "ordinal": ordinal,
+                         "state": "interrupted" if n == 29 else "complete", "content": f"Answer {n}. " + "x" * 4000})
+        payload, _ = conversations.source_payload({"text": "A post.", "quality": {"body_state": "text_present"}})
+        messages = conversations.build_context(payload, rows, "Newest question")
+        self.assertLessEqual(conversations.estimate_tokens(messages),
+                             conversations.MAX_INPUT_TOKENS - conversations.CONTINUATION_ROOM)
+        self.assertEqual(messages[-1], {"role": "user", "content": "Newest question"})
+        self.assertTrue(messages[-2]["content"].endswith(conversations.UNFINISHED))   # the latest, unfinished turn
+        recent = [m["content"] for m in messages[1:-1] if m["role"] == "user"]
+        self.assertEqual(recent[-1], "Question 29?")
+        earlier = json.loads(messages[0]["content"].split("<earlier_conversation>\n")[1].split("\n</earlier_conversation>")[0])
+        condensed = [t["question"] for t in earlier["turns"]]
+        self.assertTrue(condensed and condensed[-1] == f"Question {29 - len(recent)}?")   # continuous with the recent turns
+        self.assertEqual(earlier["older_turns_not_shown"] + len(condensed) + len(recent), 30)
+        self.assertTrue(all(len(t["answer_start"]) <= conversations.CONDENSED_ANSWER_CHARS + 1 for t in earlier["turns"]))
+
+    def test_restart_keeps_the_saved_part_and_continue_finishes_it(self):
+        with LibraryRepository(self.path) as repo:
+            turn = conversations.prepare(repo, "alice", self.text_item, "Asked before the crash")
+            conversations.checkpoint(repo, "alice", turn.answer_id, PART_ONE)
+        client = self.client(Script(answer(PART_TWO, prompt=50, completion=20)))   # a new process
+        before = self.answers(client)[0]
+        self.assertEqual((before["state"], before["reason"], before["content"]), ("interrupted", "app_restarted", PART_ONE))
+        events = [json.loads(l) for l in client.post(f"/api/v1/learn/messages/{turn.answer_id}/continue").text.splitlines()]
+        final = events[-1]["answer"]
+        self.assertEqual((final["state"], final["content"], final["calls"]), ("complete", PART_ONE + PART_TWO, 2))
+        self.assertEqual(final["cost_micros"], turn.reserved + 50 * 15 + 20 * 60)   # crashed call charged in full
+        self.assertEqual(final["usage_source"], "worst_case")
+
+    def test_allowance_running_out_mid_answer_keeps_the_part_that_arrived(self):
+        original = conversations.reserve_call
+
+        def refuse_continuations(repo, owner, answer_id, purpose, *args, **kwargs):
+            if purpose == "continuation":
+                raise conversations.SafeError("budget_exhausted")
+            return original(repo, owner, answer_id, purpose, *args, **kwargs)
+        client = self.client(Script(cut_at_limit(PART_ONE)))
+        with patch.object(conversations, "reserve_call", refuse_continuations):
+            final = self.ask(client, "Long answer")[1][-1]["answer"]
+        self.assertEqual((final["state"], final["reason"], final["content"], final["calls"]),
+                         ("interrupted", "budget_exhausted", PART_ONE, 1))
+        self.assertEqual(self.state(client)["budget"]["reserved_micros"], 0)
+
+    def test_refused_no_reasoning_setting_falls_back_to_light_reasoning(self):
+        script = Script(cut_at_limit(PART_ONE), 400, answer(PART_TWO))
+        client = self.client(script)
+        final = self.ask(client, "Long answer")[1][-1]["answer"]
+        self.assertEqual((final["state"], final["content"]), ("complete", PART_ONE + PART_TWO))
+        self.assertEqual([script.body(n)["reasoning_effort"] for n in range(3)], ["low", "none", "low"])
+        self.assertEqual([r["usage_source"] for r in self.spend_rows()], ["reported", "not_sent", "reported"])
+        self.assertFalse(client.app.state.service.learn.none_supported)

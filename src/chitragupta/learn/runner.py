@@ -1,13 +1,17 @@
-"""In-process answer runner: no worker command, no schedule, no retries.
+"""In-process answer runner: no worker command, no schedule, no blind retries.
 
-A question is accepted in one transaction (context, reservation, records), then one background thread
-streams the answer from the provider and settles it. The HTTP response only follows that thread, so
-closing or refreshing the page does not lose or duplicate the answer; reopening the post resumes it.
-A process exit leaves the row ``streaming``; the next Learn write marks it ``interrupted`` and charges
-its reservation in full (the provider may have run it).
+A question (or a Continue) is accepted in one transaction: context, the first call's reservation, records.
+One background thread then streams the answer. When a call stops at the per-call output limit, the thread
+reserves and makes a continuation call for the same answer (at most ``MAX_CALLS`` in all), so a long answer
+arrives as one seamless message. The start of each continuation is held back briefly and any text that
+repeats what was already written is dropped. Every call is settled on its own ledger row. The text so far is
+saved every few seconds, so a crash keeps it; the next Learn write marks that answer ``interrupted``, charges
+its open holds in full, and Continue can resume it. The HTTP response only follows the thread, so closing or
+refreshing the page never loses or duplicates an answer.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import threading
 import time
 from typing import Callable, Iterator
@@ -17,9 +21,12 @@ from ..learning.openrouter import AI_ENV
 from . import conversations, sarvam
 
 MAX_ACTIVE = 2              # concurrent answers in this process (one per conversation)
-DEADLINE_SECONDS = 100      # below the web proxy's 120 s request limit
+CALL_SECONDS = 150          # one provider call
+ANSWER_SECONDS = 480        # all calls of one answer; a page whose proxied request times out reattaches
 PING_SECONDS = 5
 SAVE_ATTEMPTS = 3
+CHECKPOINT_SECONDS = 3
+HEAD_CHARS = 600            # continuation text held back until any overlap with written text is removed
 
 FINISH_STATES = {
     "stop": ("complete", None), "length": ("interrupted", "output_limit"),
@@ -28,13 +35,23 @@ FINISH_STATES = {
 }
 
 
+@dataclass
+class CallResult:
+    reason: str | None          # the provider's finish reason (or a local stop/timeout)
+    usage: object | None        # usage trusted as this call's final count
+    failure: str | None
+    executed: bool | None
+    produced: bool              # any text arrived
+
+
 class Live:
-    """One in-flight answer: text so far, a final view once settled, and a stop signal."""
+    """One in-flight answer: text so far (including any earlier part), a final view once settled, a stop signal."""
 
     def __init__(self, turn: conversations.Turn):
         self.turn = turn
-        self.chunks: list[str] = []
-        self.size = 0
+        self.chunks: list[str] = [turn.existing] if turn.existing else []
+        self.size = len(turn.existing)
+        self.spends = {turn.spend_id}       # this answer's open/settled calls (recovery never charges them early)
         self.final: dict | None = None
         self.cancel = threading.Event()
         self.condition = threading.Condition()
@@ -45,7 +62,7 @@ class Live:
             return "".join(self.chunks)
 
     def mark(self) -> tuple[str, int]:
-        """Text so far and the position to follow from, read atomically (for resuming a stream)."""
+        """Text so far and the position to follow from, read atomically (for starting or resuming a stream)."""
         with self.condition:
             return "".join(self.chunks), len(self.chunks)
 
@@ -84,6 +101,7 @@ class LearnRunner:
         self.lock = threading.Lock()
         self.active: dict[str, Live] = {}
         self.key_path = AI_ENV
+        self.none_supported = True          # cleared if the account refuses reasoning_effort "none"
         # Tests substitute a provider over a mocked HTTP transport; production reads the key per question.
         self.provider_factory: Callable[[], object] = lambda: sarvam.SarvamChat(sarvam.load_secret(self.key_path))
 
@@ -107,6 +125,12 @@ class LearnRunner:
         live = self.live(answer_id)
         return None if live is None else {"content": live.content}
 
+    def snapshot_all(self) -> dict[str, dict]:
+        """Every live answer's text so far, taken before a read so a just-finished answer is never misreported."""
+        with self.lock:
+            lives = list(self.active.items())
+        return {answer_id: {"content": live.content} for answer_id, live in lives}
+
     def conversation_active(self, conversation_id: str) -> bool:
         with self.lock:
             return any(l.turn.conversation_id == conversation_id for l in self.active.values())
@@ -125,20 +149,30 @@ class LearnRunner:
     def recover(self, repo):
         with self.lock:
             answers = set(self.active)
-            spends = {l.turn.spend_id for l in self.active.values()}
+            spends = {spend for live in self.active.values() for spend in live.spends}
         conversations.recover(repo, answers, spends)
 
     # --- operations (called by the service under its write lock) ---------------------------------------
     def send(self, repo, owner: str, item_id: str, text: str) -> Live:
+        return self._begin(repo, lambda limit, provider, register: conversations.prepare(
+            repo, owner, item_id, text, provider=provider.name, model=provider.model, call_limit=limit,
+            register=register))
+
+    def continue_answer(self, repo, owner: str, answer_id: str) -> Live:
+        return self._begin(repo, lambda limit, provider, register: conversations.prepare_continue(
+            repo, owner, answer_id, provider=provider.name, model=provider.model, call_limit=limit,
+            register=register))
+
+    def _begin(self, repo, prepare) -> Live:
         issue = self.setup_issue()
         if issue is not None:
             raise SafeError(issue)
+        limit = sarvam.call_limit(self.key_path)
         provider = self.provider_factory()          # reads the key; nothing is written if this fails
         accepted: list[conversations.Turn] = []
         try:
             self.recover(repo)
-            turn = conversations.prepare(repo, owner, item_id, text, provider=provider.name, model=provider.model,
-                                         register=lambda t: (self._register(t), accepted.append(t)))
+            turn = prepare(limit, provider, lambda t: (self._register(t), accepted.append(t)))
         except BaseException:
             for t in accepted:
                 self._forget(t.answer_id)            # the transaction rolled back: nothing is in flight
@@ -148,21 +182,16 @@ class LearnRunner:
         try:
             self._spawn(live, provider)
         except Exception:
-            # Nothing was sent: record the failure at no charge and free the conversation.
+            # Nothing was sent: settle at no charge, restore the answer's previous state and free the conversation.
             provider.close()
-            self._save(turn, "", "failed", "internal_error", None, False)
+            self._settle(turn.spend_id, turn.reserved, CallResult(None, None, "internal_error", False, False))
+            self._save(turn, turn.existing, "interrupted" if turn.existing else "failed", "internal_error")
             self._forget(turn.answer_id)
             raise SafeError("internal_error") from None
         return live
 
     def _spawn(self, live: Live, provider):
         threading.Thread(target=self._run, args=(live, provider), name="learn-answer", daemon=True).start()
-
-    def snapshot_all(self) -> dict[str, dict]:
-        """Every live answer's text so far, taken before a read so a just-finished answer is never misreported."""
-        with self.lock:
-            lives = list(self.active.items())
-        return {answer_id: {"content": live.content} for answer_id, live in lives}
 
     def stop_all(self):
         """Erasure: stop every answer in flight. Their charges still settle (at the worst case)."""
@@ -177,21 +206,83 @@ class LearnRunner:
         live.cancel.set()
         return True
 
+    def _effort(self, continuing: bool) -> str:
+        return sarvam.CONTINUATION_EFFORT if continuing and self.none_supported else sarvam.REASONING_EFFORT
+
     # --- the answer thread -----------------------------------------------------------------------------
     def _run(self, live: Live, provider):
         turn = live.turn
-        usage, reason, failure, executed = None, None, None, True
-        final_usage = None          # usage that arrived after a finish reason: the provider's own final count
+        spend_id, reserved, messages = turn.spend_id, turn.reserved, turn.messages
+        continuing = turn.continuing
+        effort = self._effort(continuing)
+        deadline = time.monotonic() + ANSWER_SECONDS
+        result, stopped, calls = None, None, 0
+        try:
+            while True:
+                calls += 1
+                result = self._call(live, provider, messages, effort, turn.call_limit, continuing, deadline)
+                self._settle(spend_id, reserved, result)
+                if (result.failure == "provider_rejected" and result.executed is False and not result.produced
+                        and effort == sarvam.CONTINUATION_EFFORT):
+                    self.none_supported = False      # refused "none": continue with light reasoning instead
+                    effort = sarvam.REASONING_EFFORT
+                elif not (result.failure is None and result.reason == "length"):
+                    break
+                else:
+                    continuing, effort = True, self._effort(True)
+                if (calls >= conversations.MAX_CALLS or live.cancel.is_set() or time.monotonic() >= deadline
+                        or live.size >= conversations.MAX_ANSWER_CHARS):
+                    break
+                try:
+                    spend_id, reserved, messages = self._next_call(live)
+                except SafeError as error:
+                    stopped = error.code if error.code == "budget_exhausted" else "internal_error"
+                    break
+        except Exception:
+            stopped = "internal_error"
+        finally:
+            provider.close()
+        content = live.content
+        if stopped is not None:
+            state, why = ("interrupted" if content.strip() else "failed"), stopped
+        elif result is None or result.failure is not None:
+            state, why = ("interrupted" if content.strip() else "failed"), result.failure if result else "internal_error"
+        elif result.reason in FINISH_STATES:
+            state, why = FINISH_STATES[result.reason]
+        else:
+            state, why = ("interrupted" if content.strip() else "failed"), "incomplete_stream"
+        if state == "complete" and not content.strip():
+            state, why = "failed", "empty_answer"
+        if live.cancel.is_set() and state == "interrupted" and why == "output_limit":
+            why = "stopped_by_you"
+        final = self._save(turn, content, state, why)
+        live.close(final)
+        self._forget(turn.answer_id)
+
+    def _call(self, live: Live, provider, messages, effort, max_tokens, continuing, deadline) -> CallResult:
+        reason = usage = final_usage = failure = None
+        executed, produced = True, False
+        held = [] if continuing else None          # a continuation's start, until overlap is removed
+        written = live.content if continuing else ""
+        saved_at = time.monotonic()
         stream = None
         try:
-            stream = provider.stream(turn.messages, max_tokens=sarvam.MAX_OUTPUT_TOKENS, cancel=live.cancel,
-                                     deadline=time.monotonic() + DEADLINE_SECONDS)
+            stream = provider.stream(messages, max_tokens=max_tokens, cancel=live.cancel, reasoning_effort=effort,
+                                     deadline=min(deadline, time.monotonic() + CALL_SECONDS))
             for kind, value in stream:
                 if kind == "delta":
-                    if live.size + len(value) > conversations.MAX_ANSWER_CHARS:
+                    produced = True
+                    if held is not None:
+                        held.append(value)
+                        if sum(map(len, held)) < HEAD_CHARS:
+                            continue
+                        value, held = conversations.join_continuation(written, "".join(held)), None
+                    if not self._emit(live, value):
                         reason = "answer_too_long"
                         break
-                    live.append(value)
+                    if time.monotonic() - saved_at >= CHECKPOINT_SECONDS:
+                        self._checkpoint(live)
+                        saved_at = time.monotonic()
                 elif kind == "usage":
                     usage = value
                     if reason is not None:
@@ -207,37 +298,65 @@ class LearnRunner:
         finally:
             if stream is not None:
                 stream.close()
-            provider.close()
-        content = live.content
-        if failure is not None:
-            state, why = ("interrupted" if content else "failed"), failure
-        elif reason in FINISH_STATES:
-            state, why = FINISH_STATES[reason]
-        else:
-            state, why = ("interrupted" if content else "failed"), "incomplete_stream"
-        if state == "complete" and not content.strip():
-            state, why = "failed", "empty_answer"
-        # A completed stream's last usage is final. Otherwise only usage sent after a finish reason is trusted;
+        if held:
+            if not self._emit(live, conversations.join_continuation(written, "".join(held))) and failure is None:
+                reason = "answer_too_long"
+        # A completed call's last usage is final. Otherwise only usage sent after a finish reason is trusted;
         # running counts before a cut could understate the cost, so the full reservation is charged instead.
-        trusted = usage if state == "complete" or why == "empty_answer" else final_usage
-        if failure is not None:
-            trusted = None
-        final = self._save(turn, content, state, why, trusted, executed)
-        live.close(final)
-        self._forget(turn.answer_id)
+        trusted = None if failure is not None else usage if reason == "stop" else final_usage
+        return CallResult(reason, trusted, failure, executed, produced)
 
-    def _save(self, turn, content, state, reason, usage, executed) -> dict:
+    @staticmethod
+    def _emit(live: Live, text: str) -> bool:
+        room = conversations.MAX_ANSWER_CHARS - live.size
+        if len(text) > room:
+            if room > 0:
+                live.append(text[:room])
+            return False
+        if text:
+            live.append(text)
+        return True
+
+    # --- persistence (each under the service write lock, in its own short transaction) ------------------
+    def _write(self, action, attempts=SAVE_ATTEMPTS):
         from ..dev_database import open_library
-        for attempt in range(SAVE_ATTEMPTS):
+        for attempt in range(attempts):
             try:
                 with self.service.write_lock, open_library(self.service.settings) as repo:
-                    conversations.finish(repo, turn, content=content, state=state, reason=reason, usage=usage,
-                                         executed=executed)
-                    with repo.snapshot():
-                        return {"answer": conversations.message_view(conversations.answer_row(repo, turn.owner, turn.answer_id),
-                                                                     {"content": content}),
-                                "budget": conversations.budget(repo)}
+                    return action(repo)
+            except SafeError as error:
+                if error.code in ("budget_exhausted", "context_too_large"):
+                    raise
             except Exception:
-                time.sleep(0.2 * (attempt + 1))
-        # Not saved: the row stays "streaming" and is charged in full by the next recovery.
-        return {"answer": None, "budget": None, "save_failed": True}
+                pass
+            time.sleep(0.2 * (attempt + 1))
+        raise SafeError("internal_error")
+
+    def _settle(self, spend_id, reserved, result: CallResult):
+        try:
+            self._write(lambda repo: conversations.settle_call(repo, spend_id, reserved, result.usage, result.executed))
+        except SafeError:
+            pass        # left reserved: the next recovery charges the full hold
+
+    def _checkpoint(self, live: Live):
+        try:
+            self._write(lambda repo: conversations.checkpoint(repo, live.turn.owner, live.turn.answer_id, live.content),
+                        attempts=1)
+        except SafeError:
+            pass
+
+    def _next_call(self, live: Live):
+        return self._write(lambda repo: conversations.next_call(repo, live.turn, live.content, live.spends.add))
+
+    def _save(self, turn, content, state, reason) -> dict:
+        def save(repo):
+            conversations.finish(repo, turn, content=content, state=state, reason=reason)
+            with repo.snapshot():
+                return {"answer": conversations.message_view(conversations.answer_row(repo, turn.owner, turn.answer_id),
+                                                             {"content": content}),
+                        "budget": conversations.budget(repo)}
+        try:
+            return self._write(save)
+        except SafeError:
+            # Not saved: the row stays "streaming"; the next recovery marks it interrupted and charges open holds.
+            return {"answer": None, "budget": None, "save_failed": True}

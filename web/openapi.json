@@ -3462,7 +3462,7 @@
                 "type": "null"
               }
             ],
-            "description": "started (new question only)"
+            "description": "started: the new question (null when an answer is continued)"
           },
           "text": {
             "anyOf": [
@@ -3500,6 +3500,18 @@
       "LearnMessage": {
         "additionalProperties": false,
         "properties": {
+          "calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider calls this answer used (continuations included)",
+            "title": "Calls"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -3684,7 +3696,8 @@
           "reasoning_tokens",
           "cost_micros",
           "usage_source",
-          "unverified_quotes"
+          "unverified_quotes",
+          "calls"
         ],
         "title": "LearnMessage",
         "type": "object"
@@ -10712,6 +10725,7 @@
     },
     "/api/v1/items/{item_id}/learn/messages": {
       "post": {
+        "description": "A new question, or (for a short \"continue\" while the last answer is unfinished) that answer, extended.",
         "operationId": "askLearn",
         "parameters": [
           {
@@ -11490,6 +11504,128 @@
           }
         },
         "summary": "Get Revision"
+      }
+    },
+    "/api/v1/learn/messages/{answer_id}/continue": {
+      "post": {
+        "description": "Extend the conversation's last unfinished answer in place (same message, no repeated text).",
+        "operationId": "continueLearnAnswer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "answer_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Answer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearnEvent"
+                }
+              }
+            },
+            "description": "Newline-delimited JSON; one LearnEvent per line"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Continue Learn Answer"
       }
     },
     "/api/v1/learn/messages/{answer_id}/stop": {

@@ -57,15 +57,26 @@ class MockSarvam(BaseHTTPRequestHandler):
             self.send_response(401)
             self.end_headers()
             return
+        from chitragupta.learn.conversations import CONTINUE_INSTRUCTION
         questions = [m["content"] for m in body["messages"] if m["role"] == "user"]
+        continuing = questions[-1] == CONTINUE_INSTRUCTION
+        asked = questions[-2] if continuing else questions[-1]
         if "FAIL" in questions[-1]:
             self.send_response(500)
             self.end_headers()
             return
-        earlier = len(questions) - 1
-        pieces = [f"Mock answer {MockSarvam.calls}. ", "The post says this is a synthetic example. ",
-                  f"Beyond the post: I can see {earlier} earlier question{'s' if earlier != 1 else ''}",
-                  f" (last: {questions[-2]})." if earlier else "."]
+        finish = "stop"
+        if continuing:   # "LONG": the automatic continuation; "CUT": the owner's Continue
+            pieces = ["Part B finishes the long answer." if "LONG" in asked else "…and here is the rest."]
+        elif "LONG" in asked:
+            pieces, finish = ["Part A starts a long answer. ", "It stops at the per-call limit."], "length"
+        elif "CUT" in asked:
+            pieces, finish = ["This answer is cut off "], None   # the stream ends with no finish reason
+        else:
+            earlier = len(questions) - 1
+            pieces = [f"Mock answer {MockSarvam.calls}. ", "The post says this is a synthetic example. ",
+                      f"Beyond the post: I can see {earlier} earlier question{'s' if earlier != 1 else ''}",
+                      f" (last: {questions[-2]})." if earlier else "."]
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Connection", "close")
@@ -73,7 +84,9 @@ class MockSarvam(BaseHTTPRequestHandler):
         for piece in pieces:
             self._event({"choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]})
             time.sleep(PIECE_SECONDS)
-        self._event({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+        if finish is None:
+            return
+        self._event({"choices": [{"index": 0, "delta": {}, "finish_reason": finish}]})
         self._event({"choices": [], "usage": {"prompt_tokens": 400, "completion_tokens": 120, "total_tokens": 520,
                                               "completion_tokens_details": {"reasoning_tokens": 30}}})
         self.wfile.write(b"data: [DONE]\n\n")

@@ -15,7 +15,8 @@ const STARTERS = ["Explain this post simply", "What are the key ideas here?", "W
 
 /** Why an answer is not complete. Every reason is a fixed server code. */
 const REASONS: Record<string, string> = {
-  output_limit: "This answer reached its length limit and was cut off.",
+  output_limit: "This answer reached its maximum length for now. Continue to get the rest.",
+  budget_exhausted: "The Learn allowance ran out while answering. The part shown arrived.",
   stopped_by_you: "You stopped this answer.",
   timed_out: "This answer took too long and was stopped.",
   app_restarted: "Chitragupta stopped before this answer finished.",
@@ -41,7 +42,9 @@ const SETUP: Record<string, string> = {
 
 const REFUSALS: Record<string, string> = {
   ...SETUP,
-  budget_exhausted: "Not sent: the Learn allowance (₹100 or 400 questions) is used up.",
+  budget_exhausted: "Not sent: the Learn allowance (₹100 or 400 requests) is used up.",
+  invalid_state: "Only the last unfinished answer can be continued.",
+  stale_input: "The post changed since this answer. Ask again to use the current version.",
   answer_in_progress: "Not sent: wait for the current answer to finish, or stop it first.",
   context_too_large: "Not sent: this conversation is too long. Clear it and start again.",
   invalid_request: "Not sent: write a question of up to 2,000 characters.",
@@ -111,10 +114,13 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
     }
   }, [api, item.id]);
 
-  /** Follows a running answer until its `done` arrives (reconnecting a few times), then rereads the history. */
+  /**
+   * Follows a running answer until its `done` arrives, then rereads the history. A long answer can outlast one
+   * proxied request (120 s), so the stream is reopened as often as needed within a fixed bound.
+   */
   const follow = useCallback(async (answerId: string, token: number) => {
     if (!api) return;
-    for (let attempt = 0; attempt < 5 && token === session.current; attempt++) {
+    for (let attempt = 0; attempt < 10 && token === session.current; attempt++) {
       try {
         if (await api.followLearnAnswer(answerId, handler(token), abort.current?.signal)) {
           if (!unsaved.current) return;
@@ -148,28 +154,42 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
     if (list) list.scrollTop = list.scrollHeight;
   }, [data?.messages]);
 
-  async function send(text: string) {
-    const question = text.trim();
-    if (!api || busy || !question) return;
+  /** Runs one answer stream (a new question or a continuation) to its end, reattaching if the connection drops. */
+  async function run(start: (onEvent: (event: LearnEvent) => void, signal?: AbortSignal) => Promise<boolean>,
+    status: string, restore?: string) {
+    if (!api || busy) return;
     const token = session.current;
     setBusy(true);
-    setNotice({ tone: "ok", text: "Thinking…" });
-    setDraft("");
+    setNotice({ tone: "ok", text: status });
     streaming.current = null;
     unsaved.current = false;
     try {
-      const finished = await api.askLearn(item.id, question, handler(token), abort.current?.signal);
+      const finished = await start(handler(token), abort.current?.signal);
       if (token !== session.current) return;
       if (!finished && streaming.current) await follow(streaming.current, token);
       else if (unsaved.current) { unsaved.current = false; await reload(token); }
     } catch (failure) {
       const error = asApiError(failure);
-      setDraft(question);                       // nothing was sent: keep the question for another try
+      if (restore !== undefined) setDraft(restore);   // nothing was sent: keep the question for another try
       setNotice({ tone: "error", text: REFUSALS[error.code] ?? "Not sent. Try again." });
-      if (error.code.startsWith("learn_") || error.code === "budget_exhausted") await reload(token);
+      if (error.code.startsWith("learn_") || ["budget_exhausted", "invalid_state", "stale_input"].includes(error.code)) {
+        await reload(token);
+      }
     } finally {
       if (token === session.current) setBusy(false);
     }
+  }
+
+  async function send(text: string) {
+    const question = text.trim();
+    if (!api || busy || !question) return;
+    setDraft("");
+    await run((onEvent, signal) => api.askLearn(item.id, question, onEvent, signal), "Thinking…", question);
+  }
+
+  async function continueAnswer(answerId: string) {
+    if (!api) return;
+    await run((onEvent, signal) => api.continueLearn(answerId, onEvent, signal), "Continuing…");
   }
 
   async function stop() {
@@ -208,6 +228,7 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
 
   const messages = data?.messages ?? [];
   const running = messages.find((m) => m.state === "streaming");
+  const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");   // only the last answer can be continued
   const setup = data?.setup;
   const budget = data?.budget;
 
@@ -243,7 +264,9 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
                   ) : (
                     <AnswerView message={m} currentRevision={data.current_revision_id} busy={busy}
                       question={messages[index - 1]?.role === "user" ? messages[index - 1]!.content : null}
-                      onRetry={(q) => void send(q)} />
+                      continuable={index === lastAnswer && (m.state === "interrupted" || m.state === "failed") && !!m.content.trim()
+                        && m.revision_id === data.current_revision_id}
+                      onRetry={(q) => void send(q)} onContinue={() => void continueAnswer(m.id)} />
                   )}
                 </li>
               ))}
@@ -268,7 +291,7 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
           </form>
           {budget ? (
             <p className="text-sm text-ink-3" data-testid="learn-budget">
-              Learn allowance: {rupees(budget.spent_micros + budget.reserved_micros)} of {rupees(budget.cap_micros)} used · {budget.requests} of {budget.request_cap} questions
+              Learn allowance: {rupees(budget.spent_micros + budget.reserved_micros)} of {rupees(budget.cap_micros)} used · {budget.requests} of {budget.request_cap} requests
             </p>
           ) : null}
         </>
@@ -287,10 +310,12 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
   );
 }
 
-function AnswerView({ message: m, currentRevision, question, busy, onRetry }: {
-  message: LearnMessage; currentRevision: string | null; question: string | null; busy: boolean; onRetry: (question: string) => void;
+function AnswerView({ message: m, currentRevision, question, busy, continuable, onRetry, onContinue }: {
+  message: LearnMessage; currentRevision: string | null; question: string | null; busy: boolean; continuable: boolean;
+  onRetry: (question: string) => void; onContinue: () => void;
 }) {
   const tokens = m.input_tokens !== null && m.output_tokens !== null ? `${m.input_tokens + m.output_tokens} tokens` : null;
+  const parts = m.calls && m.calls > 1 ? ` · ${m.calls} parts` : "";
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
@@ -304,13 +329,14 @@ function AnswerView({ message: m, currentRevision, question, busy, onRetry }: {
       {m.content ? <MarkdownText text={m.content} /> : m.state === "streaming" ? <Skeleton className="h-6 w-2/3" /> : null}
       {m.state === "failed" || m.state === "interrupted" ? (
         <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm text-warn">{REASONS[m.reason ?? ""] ?? "This answer did not finish."}{m.content ? " Only the part shown arrived." : ""}</p>
+          <p className="text-sm text-warn">{REASONS[m.reason ?? ""] ?? "This answer did not finish."}{m.content && m.reason !== "budget_exhausted" ? " Only the part shown arrived." : ""}</p>
+          {continuable ? <Button variant="secondary" busy={busy} onClick={onContinue}>Continue</Button> : null}
           {question ? <Button variant="ghost" busy={busy} onClick={() => onRetry(question)}>Ask again</Button> : null}
         </div>
       ) : null}
       {m.state !== "streaming" && m.cost_micros !== null ? (
         <p className="text-sm text-ink-3">
-          {m.model}{tokens ? ` · ${tokens}` : ""} · {rupees(m.cost_micros)}
+          {m.model}{tokens ? ` · ${tokens}` : ""}{parts} · {rupees(m.cost_micros)}
           {m.usage_source === "worst_case" ? " (charged at the maximum: actual usage unknown)" : m.usage_source === "not_sent" ? " (not charged)" : ""}
         </p>
       ) : null}
