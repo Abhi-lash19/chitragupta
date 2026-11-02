@@ -139,11 +139,6 @@ export function parseMicros(value: string): number | null {
   return Number(match[1]) * 1_000_000 + Number((match[2] ?? "").padEnd(6, "0"));
 }
 
-/** Very long URLs are shortened in the middle for display; the full URL stays the link target. */
-export function displayUrl(url: string, max = 120): string {
-  return url.length <= max ? url : `${url.slice(0, max - 31)}…${url.slice(-30)}`;
-}
-
 /** Outbound links are rendered only for http(s); anything else stays inert text. */
 export function safeHref(url: string): string | null {
   return /^https?:\/\//i.test(url) ? url : null;
