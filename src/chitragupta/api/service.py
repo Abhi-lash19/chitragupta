@@ -42,6 +42,9 @@ LEARN_WRITES = {"learn_send", "learn_continue", "learn_stop", "learn_clear"}
 LIBRARY_MAP_READS = {"library_map", "map_node", "map_review", "map_search", "map_status", "item_placements"}
 LIBRARY_MAP_WRITES = {"map_organize", "map_decide", "map_cancel", "create_map_node", "update_map_node",
                       "archive_map_node", "set_item_placement"}
+# GitHub Stars: read-only sync from GitHub's API in the in-process sync thread; local backend only.
+GITHUB_READS = {"github_status", "github_repo"}
+GITHUB_WRITES = {"github_sync"}
 MEMORY_READS = {"get_memory_settings", "list_memory"}
 MEMORY_WRITES = {"set_memory_settings", "update_memory", "delete_memory", "clear_memory"}
 ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "approval_paused": "paused",
@@ -95,7 +98,15 @@ def labelled(repository, owner, summary):
 
 
 def item_summary(repository, owner, item_id):
-    """One list-style summary (same fields as LibraryRepository.list_items) for discovery reads."""
+    """One list-style summary (same fields as LibraryRepository.list_items) for discovery reads. A starred
+    repository has the same shape, with ``source: github`` and its ``repo`` facts."""
+    kind = repository._batch([("SELECT namespace FROM items WHERE owner_id=? AND id=?", (owner, item_id))])[0]
+    if kind and kind[0][0] == "github":
+        from ..github import store as github
+        summary = github.summary(repository, owner, item_id)
+        if summary is None:
+            raise SafeError("not_found")
+        return labelled(repository, owner, summary)
     d = repository.get_item(owner, item_id)
     text = " ".join(d["text"].split())
     return labelled(repository, owner, dict(
@@ -453,7 +464,7 @@ def learn_write(service, repository, owner, operation, **arguments):
     from ..learn import conversations
     runner = service.learn
     if operation == "learn_send":
-        return runner.send(repository, owner, arguments["item_id"], arguments["text"])
+        return runner.send(repository, owner, arguments["item_id"], arguments["text"], arguments.get("files"))
     if operation == "learn_continue":
         return runner.continue_answer(repository, owner, arguments["answer_id"])
     if operation == "learn_stop":
@@ -612,6 +623,40 @@ class LocalService:
         self.learn = LearnRunner(self)   # no I/O until a Learn request arrives
         from ..organize.runner import Organizer
         self.organizer = Organizer(self)   # no I/O (or model load) until library-map work exists
+        from ..github.sync import GitHubSync
+        self.github = GitHubSync(self)     # no I/O until the server starts or the owner opens GitHub
+
+    def start_background(self):
+        """Server start: organizing resumes and GitHub Stars sync on its schedule (if a token is configured)."""
+        self.organizer.wake()
+        self.github.start()
+
+    def _learn_files(self, owner, item_id, text) -> list[str]:
+        """Before a question about a starred repository is accepted: read the few public source files it needs
+        (outside the write lock; each cache write is short). Any failure means README-only, never a guess."""
+        from ..github import inspect
+        from ..github.client import GitHubFailure
+        if self.settings.backend != "local" or self.learn.setup_issue() is not None or not inspect.wants_code(text):
+            return []
+        with open_library(self.settings, readonly=True) as repository:
+            repository.verify()
+            kind = repository._batch([("SELECT namespace FROM items WHERE owner_id=? AND id=?", (owner, item_id))])[0]
+        if not kind or kind[0][0] != "github":
+            return []
+
+        def write(action):
+            with self.write_lock, open_library(self.settings) as repository:
+                with repository.transaction():
+                    return action(repository)
+        client = None
+        try:
+            client = self.github.learn_client_factory()
+            return [read["id"] for read in inspect.inspect(client, write, owner, item_id, text)]
+        except (GitHubFailure, SafeError, sqlite3.Error, ValueError):
+            return []
+        finally:
+            if client is not None:
+                client.close()
 
     def bind(self, request):
         return BoundService(self, request)
@@ -653,6 +698,24 @@ class LocalService:
                 with open_library(self.settings, readonly=True) as repository:
                     repository.verify()
                     return library_map_read(self, repository, owner, operation, **arguments)
+            if (operation in GITHUB_READS or operation in GITHUB_WRITES) and self.settings.backend != "local":
+                raise ApiError("github_unavailable")
+            if operation in GITHUB_READS:
+                with open_library(self.settings, readonly=True) as repository:
+                    repository.verify()
+                    if operation == "github_status":
+                        status = self.github.status(repository, owner)
+                        self.github.start()        # the schedule runs while the server does (token configured)
+                        return status
+                    from ..github import store as github
+                    with repository.snapshot():
+                        detail = github.detail(repository, owner, arguments["item_id"])
+                        if detail is None:
+                            raise SafeError("not_found")
+                        from .. import organization
+                        return detail | {"labels": organization.effective(repository, owner, detail["id"])}
+            if operation == "learn_send":
+                arguments["files"] = self._learn_files(owner, arguments["item_id"], arguments["text"])
             if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS \
                     or operation in LESSON_READS or operation in MEMORY_READS or operation in RESEARCH_READS \
                     or operation in PLANNING_READS or operation in DRAFT_READS:
@@ -688,6 +751,7 @@ class LocalService:
                     self.epoch += 1
                     self.learn.stop_all()   # answers in flight stop; their charges still settle
                     self.organizer.stop_all()   # organizing stops before its next write
+                    self.github.stop_all()      # syncing stops before its next request or write
                 # Never create a DB from an HTTP request. Only explicit CLI migration may do so.
                 if self.settings.backend == "local" and not Path(self.settings.database).is_file():
                     raise ApiError("database_unavailable")
@@ -697,6 +761,9 @@ class LocalService:
                         return learn_write(self, repository, owner, operation, **arguments)
                     if operation in LIBRARY_MAP_WRITES:
                         return library_map_write(self, repository, owner, operation, **arguments)
+                    if operation in GITHUB_WRITES:
+                        self.github.request(repository, owner)
+                        return self.github.status(repository, owner)
                     if operation in LEARNING_WRITES:
                         return learning_write(repository, owner, operation, self.settings, **arguments)
                     if operation in ORGANIZATION_WRITES:

@@ -29,7 +29,45 @@ export function Monogram({ name }: { name: string | null }) {
   );
 }
 
+/** Where an item opens: a saved post's page or a starred repository's page. */
+export function itemHref(item: Pick<ItemSummary, "id" | "source">): string {
+  return item.source === "github" ? `/github/${item.id}` : `/items/${item.id}`;
+}
+
+/** A starred GitHub repository: its name, description, language, stars and whether it is still starred. */
+function RepoRow({ item }: { item: ItemSummary }) {
+  const repo = item.repo!;
+  return (
+    <li className="flex list-none">
+      <Link href={itemHref(item)} prefetch={false} data-source="github"
+        className="group flex w-full min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-sm hover:border-control hover:shadow-md sm:p-5">
+        <div className="flex items-start gap-3">
+          <Monogram name={repo.full_name} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h3 className="font-semibold text-ink wrap-anywhere group-hover:text-accent-strong">{item.user_title ?? repo.full_name}</h3>
+            <p className="text-sm text-ink-3 wrap-anywhere">
+              <span>GitHub repository · </span>
+              <span>{repo.starred_at ? `starred ${formatDate(repo.starred_at)}` : "starred"}</span>
+            </p>
+          </div>
+        </div>
+        {item.excerpt ? <p dir="auto" className="bidi-isolate line-clamp-4 text-base leading-relaxed text-ink wrap-anywhere">{item.excerpt}</p>
+          : <p className="rounded-md border border-dashed border-control bg-canvas p-3 text-base text-ink-2">No description or README.</p>}
+        <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
+          <Badge tone="accent">GitHub</Badge>
+          {repo.language ? <Badge>{repo.language}</Badge> : null}
+          {repo.stargazers !== null ? <Badge>{`★ ${repo.stargazers.toLocaleString("en-US")}`}</Badge> : null}
+          {repo.readme_state !== "present" ? <Badge>No README</Badge> : null}
+          {!repo.starred ? <Badge tone="warn">No longer starred</Badge> : null}
+          {repo.archived ? <Badge>Archived</Badge> : null}
+        </div>
+      </Link>
+    </li>
+  );
+}
+
 export function ItemRow({ item }: { item: ItemSummary }) {
+  if (item.source === "github" && item.repo) return <RepoRow item={item} />;
   const author = item.author_label ?? "Unknown author";
   const extras = [item.link_count ? plural(item.link_count, "link") : null, item.media_count ? plural(item.media_count, "media file", "media files") : null].filter(Boolean);
   return (

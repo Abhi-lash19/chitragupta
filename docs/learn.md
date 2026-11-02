@@ -135,9 +135,9 @@ about ₹0.01–₹0.05.
 
 ## Not in this release
 
+**Repositories (D-73):** starred GitHub repositories have Learn too, over the saved README. Code questions also read up to 3 public source files at an exact commit, and every answer lists what it was given. See [github-stars.md](github-stars.md#repository-learn-source-inspection). The allowance, answer states and continuing work as described above.
+
 The following are future work and are not authorized by D-71:
-- Taxonomy redesign
-- GitHub ingestion
 - Research redesign
 - Embeddings
 - A single-process static-hosted launcher

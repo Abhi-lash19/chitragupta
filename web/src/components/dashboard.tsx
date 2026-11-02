@@ -57,10 +57,12 @@ export function HomeDashboard() {
       ) : dashboard.status === "error" ? (
         <ErrorState error={dashboard.error} onRetry={reload} />
       ) : !dashboard.data.shelves.length ? (
-        <StatePanel icon={<HomeIcon />} title="Nothing here yet"
-          action={<Link href="/import" prefetch={false} className={`${ACTION} bg-accent text-on-accent hover:bg-accent-strong`}>Import your bookmarks</Link>}>
-          Import your saved posts and they are sorted into topics automatically.
-        </StatePanel>
+        // No posts yet: starred GitHub repositories may still fill the topics.
+        <LibraryMapHome empty={
+          <StatePanel icon={<HomeIcon />} title="Nothing here yet"
+            action={<Link href="/import" prefetch={false} className={`${ACTION} bg-accent text-on-accent hover:bg-accent-strong`}>Import your bookmarks</Link>}>
+            Import your saved posts, or sync your GitHub Stars, and they are sorted into topics automatically.
+          </StatePanel>} />
       ) : (
         <LibraryMapHome>
           {dashboard.data.shelves.map((shelf) => renderShelf(shelf, items))}

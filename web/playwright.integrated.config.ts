@@ -56,7 +56,9 @@ export default defineConfig({
     // Library map: organizing ran in the background since the import; Sarvam decisions come after Learn's exact
     // allowance checks, and erasure (60) must also remove the map.
     { name: "integrated-library-map", testMatch: /integrated\/78-library-map\.spec\.ts/, dependencies: ["integrated-learn"], use: desktop },
-    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-library-map"], use: desktop },
+    // GitHub Stars: the server synced the loopback GitHub stand-in at startup; erasure (60) must also remove it.
+    { name: "integrated-github", testMatch: /integrated\/79-github\.spec\.ts/, dependencies: ["integrated-library-map"], use: desktop },
+    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-github"], use: desktop },
     { name: "integrated-erase", testMatch: /integrated\/60-erase\.spec\.ts/, dependencies: ["integrated-security"], use: desktop },
   ],
 });

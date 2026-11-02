@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { CheckIcon, FileIcon } from "@/components/icons";
 import { ErrorState } from "@/components/states";
 import { Badge, Button, Card, CheckboxField, LiveStatus, PageHeader, SectionTitle, Skeleton } from "@/components/ui";
+import { GitHubStars } from "@/components/github-stars";
 import { MAX_UPLOAD_BYTES, type ApiError } from "@/lib/api/client";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { ImportPreview, ImportRun, ImportRunPage } from "@/lib/api/types";
@@ -87,7 +88,7 @@ export default function ImportPage() {
 
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-6">
-      <PageHeader title="Import" description="Preview an XUtil JSON export before anything is stored. Nothing is imported until you confirm." />
+      <PageHeader title="Import" description="Bring in your X bookmarks from an XUtil JSON export (previewed before anything is stored), and keep your GitHub Stars in sync below." />
 
       <Card aria-labelledby="choose-heading" className="flex flex-col gap-4">
         <SectionTitle id="choose-heading">1. Choose an export</SectionTitle>
@@ -150,6 +151,8 @@ export default function ImportPage() {
             </ul>
           )}
       </Card>
+
+      <GitHubStars />
     </div>
   );
 }

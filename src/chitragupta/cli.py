@@ -146,7 +146,7 @@ def execute(args):
                             learn_provider=args.learn if args.backend == "local" else "disabled")
         with open_library(settings, readonly=True) as repository:
             repository.verify()
-        app = create_app(settings=settings, organize_on_start=True)
+        app = create_app(settings=settings, start_background=True)
         print("One-time local launch token: " + app.state.service.sessions.launch_token, flush=True)
         print(f"Paste it at http://127.0.0.1:{settings.frontend_port}/unlock (it works once).", flush=True)
         if settings.learn_provider == "sarvam":

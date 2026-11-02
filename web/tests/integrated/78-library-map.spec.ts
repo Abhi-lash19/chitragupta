@@ -115,7 +115,8 @@ test("library map: automatic topics, browse, correct, review, Sarvam decisions, 
   // Every saved post stays reachable under All posts.
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "All posts" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "All posts" })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: `Showing 25 of ${map.total_items} items` })).toBeVisible();
+  const posts = (await (await page.request.get("/api/v1/items")).json()).total;   // the map also counts starred repositories
+  await expect(page.getByRole("status").filter({ hasText: `Showing 25 of ${posts} items` })).toBeVisible();
 
   // Search on Home fuses exact words (FTS5) with meaning (local vectors).
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Home" }).click();

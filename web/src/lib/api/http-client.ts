@@ -240,6 +240,9 @@ export class HttpApiClient implements ApiClient {
     this.request("GET", `/library-map/nodes/${segment(id)}${search({ sort, cursor })}`);
   getMapReview: ApiClient["getMapReview"] = (status, cursor) => this.request("GET", `/library-map/review${search({ status, cursor })}`);
   organizeLibrary: ApiClient["organizeLibrary"] = () => this.request("POST", "/library-map/organize");
+  getGitHubStatus: ApiClient["getGitHubStatus"] = () => this.request("GET", "/github/status");
+  syncGitHub: ApiClient["syncGitHub"] = () => this.request("POST", "/github/sync");
+  getGitHubRepo: ApiClient["getGitHubRepo"] = (itemId) => this.request("GET", `/github/repos/${segment(itemId)}`);
   decideWithSarvam: ApiClient["decideWithSarvam"] = (itemLimit, maxMicros) =>
     this.request("POST", "/library-map/decide", { json: { item_limit: itemLimit, max_micros: maxMicros } });
   cancelMapJob: ApiClient["cancelMapJob"] = (jobId) => this.request("POST", `/library-map/jobs/${segment(jobId)}/cancel`);

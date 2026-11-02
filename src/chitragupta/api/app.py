@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from .draft_routes import router as draft_router
 from .errors import install_handlers
+from .github_routes import router as github_router
 from .learn_routes import router as learn_router
 from .learning_routes import router as learning_router
 from .library_map_routes import router as library_map_router
@@ -20,11 +21,12 @@ API_TITLE = "Chitragupta private library API"
 API_VERSION = "0.1.0"
 
 
-def create_app(service: Any = None, *, settings=None, organize_on_start=False) -> FastAPI:
+def create_app(service: Any = None, *, settings=None, start_background=False) -> FastAPI:
     """Build the app. `service` is the owner-scoped library implementation (M3/M4); None in M1.
 
-    `organize_on_start` (used by `chitragupta serve`): when the server starts, organizing resumes in the
-    background for new, changed or never-organized posts and interrupted jobs. Building the app does nothing.
+    `start_background` (used by `chitragupta serve`): when the server starts, organizing resumes for new,
+    changed or never-organized items and interrupted jobs, and GitHub Stars sync starts on its schedule (when a
+    token is configured); both stop with the server. Building the app does nothing.
     """
     if settings is not None:
         from .service import LocalService
@@ -32,11 +34,14 @@ def create_app(service: Any = None, *, settings=None, organize_on_start=False) -
             raise ValueError("choose_settings_or_service")
         service = LocalService(settings)
     lifespan = None
-    if organize_on_start:
+    if start_background:
         @asynccontextmanager
         async def lifespan(_app):
-            service.organizer.wake()
-            yield
+            service.start_background()
+            try:
+                yield
+            finally:
+                service.github.stop_all()
     app = FastAPI(title=API_TITLE, version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False, lifespan=lifespan)
     app.state.service = service
@@ -51,6 +56,7 @@ def create_app(service: Any = None, *, settings=None, organize_on_start=False) -
     app.include_router(research_router)
     app.include_router(planning_router)
     app.include_router(draft_router)
+    app.include_router(github_router)
     from .security import SecurityMiddleware
     app.add_middleware(SecurityMiddleware, service=service)
     app.openapi = lambda: contract_schema(app)
