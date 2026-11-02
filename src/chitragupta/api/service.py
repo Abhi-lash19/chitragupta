@@ -492,6 +492,15 @@ def library_map_read(service, repository, owner, operation, **arguments):
     from ..organize import store, views
     from ..organize.embedder import TAG
     summaries = lambda ids: visible_summaries(repository, owner, ids)  # noqa: E731
+    organizer = service.organizer
+    if not organizer.running():
+        with repository.snapshot():
+            # Resumes queued or interrupted work and organizes new, changed or never-organized posts
+            # (e.g. after a restart or an import made while the model was missing). Checked before the read,
+            # so a status read already reports the run it started.
+            if store.open_job(repository, owner) is not None or (
+                    organizer.auto_ready() and store.pending(repository, owner, TAG, limit=1)):
+                organizer.wake()
     if operation == "map_status":
         result = map_status(service, repository, owner)
     else:
@@ -519,9 +528,6 @@ def library_map_read(service, repository, owner, operation, **arguments):
                         return None     # meaning search is optional; word search still answers
                 result = views.search(repository, owner, arguments["q"], embed_query=embed, model=TAG,
                                       summaries=summaries)
-    with repository.snapshot():
-        if store.open_job(repository, owner) is not None:
-            service.organizer.wake()      # resumes queued or interrupted work (e.g. after a restart)
     return result
 
 
@@ -558,15 +564,18 @@ def library_map_write(service, repository, owner, operation, **arguments):
             store.finish_job(repository, arguments["job_id"], "cancelled")
         organizer.stop_all()          # the thread stops before its next write; other open jobs resume on wake
         return map_status(service, repository, owner)
-    if operation == "create_map_node":
-        return store.create_node(repository, owner, arguments["parent_id"], arguments["name"],
-                                 arguments["description"], arguments["keywords"])
-    if operation == "update_map_node":
-        return store.update_node(repository, owner, arguments["node_id"], arguments["expected_version"],
-                                 name=arguments["name"], description=arguments["description"],
-                                 keywords=arguments["keywords"])
-    if operation == "archive_map_node":
-        return store.archive_node(repository, owner, arguments["node_id"], arguments["expected_version"])
+    if operation in ("create_map_node", "update_map_node", "archive_map_node"):
+        if operation == "create_map_node":
+            result = store.create_node(repository, owner, arguments["parent_id"], arguments["name"],
+                                       arguments["description"], arguments["keywords"])
+        elif operation == "update_map_node":
+            result = store.update_node(repository, owner, arguments["node_id"], arguments["expected_version"],
+                                       name=arguments["name"], description=arguments["description"],
+                                       keywords=arguments["keywords"])
+        else:
+            result = store.archive_node(repository, owner, arguments["node_id"], arguments["expected_version"])
+        organizer.request_recheck()   # posts waiting for review are re-checked against the changed tree
+        return result
     store.correct(repository, owner, arguments["item_id"], arguments["node_id"], arguments["action"])
     with repository.snapshot():
         return views.item_view(repository, owner, arguments["item_id"])

@@ -22,7 +22,7 @@ test("upload, preview and commit the synthetic-620 export", async ({ page }) => 
 });
 
 test("library lists, pages and searches the imported items with known synthetic results", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await expect(page.getByRole("status").filter({ hasText: "Showing 25 of 620 items" })).toBeVisible();
   await page.getByRole("button", { name: "Load more" }).click();
@@ -49,7 +49,7 @@ test("library lists, pages and searches the imported items with known synthetic 
 });
 
 test("detail, triage, persistence, a 412 conflict, removal and restore", async ({ page, context }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await page.getByRole("searchbox", { name: "Search your library" }).fill("zephyrquill");
   await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -90,7 +90,7 @@ test("detail, triage, persistence, a 412 conflict, removal and restore", async (
 
   await page.getByRole("button", { name: "Remove from library" }).click();
   await expect(page.getByText("Removed from your library.")).toBeVisible();
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await expect(page.getByRole("status").filter({ hasText: "of 619 items" })).toBeVisible();
   await page.goto(url);
@@ -100,7 +100,7 @@ test("detail, triage, persistence, a 412 conflict, removal and restore", async (
 });
 
 test("titles and topics are searchable, private notes are not, and the workflow view filters", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await expect(page.getByRole("status").filter({ hasText: "of 620 items" })).toBeVisible();
   const search = async (q: string) => {

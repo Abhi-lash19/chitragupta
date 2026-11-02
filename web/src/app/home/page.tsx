@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { HomeDashboard } from "@/components/dashboard";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Home" };
-
-export default function HomePage() {
-  return <HomeDashboard />;
+// Home moved to "/"; older links and bookmarks still arrive here.
+export default function HomeRedirect() {
+  redirect("/");
 }

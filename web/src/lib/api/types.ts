@@ -182,5 +182,5 @@ export type ItemPlacements = Schemas["ItemPlacements"];
 export type Placement = Schemas["Placement"];
 export type PathEntry = Schemas["PathEntry"];
 export type MapSearch = Schemas["MapSearch"];
-export type MapSort = "newest" | "oldest" | "best_match";
+export type MapSort = "newest" | "oldest" | "best_match" | "a_z" | "z_a";
 export type PlacementAction = Schemas["PlacementChange"]["action"];

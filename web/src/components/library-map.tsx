@@ -1,22 +1,22 @@
 "use client";
 // Topic-first Home (library map): category cards with counts, nested browsing, search over words and
-// meaning, the review inbox and the background organizer's progress. Organizing runs on the server; this
-// page only starts it and polls its status (bounded polling, I10).
+// meaning, the review inbox and the background organizer's progress. Organizing starts on its own on the
+// server; this page only shows its progress (bounded polling, I10).
 import Link from "next/link";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { ApiError } from "@/lib/api/client";
 import type { LibraryMap, MapNode, MapSearch, MapStatus } from "@/lib/api/types";
 import { formatCount, plural } from "@/lib/format";
 import { usePolling } from "@/lib/polling";
-import { InboxIcon, SearchIcon, SparkIcon } from "./icons";
+import { InboxIcon, SearchIcon } from "./icons";
 import { ItemRow } from "./item-row";
 import { Badge, Button, Card, LiveStatus, SectionTitle, SelectField } from "./ui";
 
 export const ISSUE_TEXT: Record<string, string> = {
-  embeddings_unavailable: "The local embedding library is not installed in this environment (see docs/library-map.md).",
-  embedding_model_missing: "The local embedding model is not downloaded yet (see docs/library-map.md).",
-  embedding_model_mismatch: "The local embedding model files do not match the pinned version. Download them again.",
+  embeddings_unavailable: "Automatic topics are not set up on this computer yet (see docs/library-map.md).",
+  embedding_model_missing: "Automatic topics need their local model, which is not downloaded yet (see docs/library-map.md).",
+  embedding_model_mismatch: "The local model for automatic topics is damaged. Download it again (see docs/library-map.md).",
   library_map_unavailable: "The topic map runs only with the local library.",
   learn_disabled: "Sarvam is turned off. Start the app with Learn enabled to let Sarvam decide.",
   learn_key_missing: "Add your Sarvam API key to the local key file (see docs/learn.md).",
@@ -55,7 +55,7 @@ export function useMapStatus() {
   const [loaded, reload] = useResource<MapStatus>((c) => c.getMapStatus(), []);
   const [latest, setLatest] = useState<MapStatus | null>(null);
   const status = latest ?? (loaded.status === "ready" ? loaded.data : null);
-  const active = Boolean(status?.job && (status.job.state === "queued" || status.job.state === "running"));
+  const active = Boolean(status?.running || (status?.job && (status.job.state === "queued" || status.job.state === "running")));
   const tick = useCallback(async () => {
     if (!api) return false;
     try {
@@ -69,76 +69,38 @@ export function useMapStatus() {
   return { status, error: loaded.status === "error" ? loaded.error : null, set: setLatest, reload, active, polling };
 }
 
-function JobLine({ status }: { status: MapStatus }) {
-  const job = status.job;
-  if (!job) return null;
-  const what = job.kind === "organize" ? "Organizing" : "Sarvam is deciding";
-  if (job.state === "queued" || job.state === "running") {
-    const pct = job.total ? Math.round((100 * job.done) / job.total) : 0;
+/** Organizing runs by itself on this computer; Home only says so while it is working or cannot run. */
+function OrganizingNote({ status, paused, onRefresh }: { status: MapStatus; paused: boolean; onRefresh: () => void }) {
+  const issue = status.setup.embeddings_issue;
+  const job = status.job?.kind === "organize" ? status.job : null;
+  // An open Sarvam job is not sorting; a running thread without an open job is about to start sorting.
+  const open = status.job?.state === "queued" || status.job?.state === "running";
+  const working = open ? Boolean(job) : status.running && status.job?.kind !== "decide";
+  if (issue) {
+    return <p role="note" className="rounded-md border border-warn bg-warn-soft p-3 text-base text-ink" data-testid="map-job">{ISSUE_TEXT[issue] ?? issue}</p>;
+  }
+  if (working) {
+    const total = job?.total || status.pending_items;
+    const done = job?.state === "running" ? job.done : 0;
     return (
-      <div className="flex flex-col gap-2" data-testid="map-job" data-job-state={job.state}>
-        <LiveStatus>{what}: {job.done} of {plural(job.total, "post")} done.</LiveStatus>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-subtle" role="progressbar" aria-label={what}
-          aria-valuemin={0} aria-valuemax={job.total || 1} aria-valuenow={job.done}>
-          <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+      <div className="flex flex-col gap-2 rounded-md bg-subtle p-3" data-testid="map-job" data-job-state="running">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <LiveStatus>Sorting {total ? plural(total, "post") : "new posts"} into topics{total ? `: ${formatCount(done)} done` : ""}…</LiveStatus>
+          {paused ? <Button variant="ghost" onClick={onRefresh}>Refresh</Button> : null}
         </div>
+        {total ? (
+          <div className="h-2 w-full overflow-hidden rounded-full bg-surface" role="progressbar" aria-label="Sorting posts into topics"
+            aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+            <div className="h-full bg-accent" style={{ width: `${Math.round((100 * done) / total)}%` }} />
+          </div>
+        ) : null}
       </div>
     );
   }
-  const text = job.state === "done"
-    ? `${job.kind === "organize" ? "Last organized" : "Sarvam decided"}: ${plural(job.done, "post")} (${job.placed} placed${job.kind === "organize" ? `, ${job.review} for review, ${job.unsorted} unsorted` : `, ${job.unsorted} fit nothing`})${job.kind === "decide" ? `, cost ${rupees(job.spent_micros)}` : ""}.`
-    : job.state === "cancelled" ? "The last run was stopped." : "The last run did not finish.";
-  return (
-    <p className="text-sm text-ink-2" data-testid="map-job" data-job-state={job.state}>
-      {text}{job.error && ISSUE_TEXT[job.error] ? ` ${ISSUE_TEXT[job.error]}` : ""}
-    </p>
-  );
-}
-
-export function OrganizePanel({ status, onStatus, onFinished }: { status: MapStatus; onStatus: (s: MapStatus) => void; onFinished?: () => void }) {
-  const api = useApi();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-  const running = Boolean(status.job && (status.job.state === "queued" || status.job.state === "running"));
-  const issue = status.setup.embeddings_issue;
-
-  async function run(action: () => Promise<MapStatus>) {
-    setBusy(true);
-    setError(null);
-    try {
-      onStatus(await action());
-    } catch (failure) {
-      setError(asApiError(failure));
-    } finally {
-      setBusy(false);
-    }
+  if (job?.state === "failed") {
+    return <p className="text-sm text-ink-2" data-testid="map-job" data-job-state="failed">Sorting new posts paused after a problem. It tries again in a few minutes.</p>;
   }
-
-  return (
-    <Card aria-labelledby="organize-heading" className="flex flex-col gap-3" data-testid="organize-panel">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SectionTitle id="organize-heading">Organizing</SectionTitle>
-        <span className="text-sm text-ink-2">{formatCount(status.organized_items)} of {plural(status.total_items, "post")} organized</span>
-      </div>
-      <p className="text-base text-ink-2">
-        New imports are organized automatically on this computer. Nothing leaves it unless you ask Sarvam to decide.
-        {status.pending_items ? ` ${plural(status.pending_items, "post")} not organized yet.` : ""}
-      </p>
-      {issue ? <p role="note" className="rounded-md border border-warn bg-warn-soft p-3 text-base text-ink">{ISSUE_TEXT[issue] ?? issue}</p> : null}
-      <JobLine status={status} />
-      {error ? <p role="alert" className="text-base text-danger">{ISSUE_TEXT[error.code] ?? "That did not work. Try again."}</p> : null}
-      <div className="flex flex-wrap gap-3">
-        {running && status.job ? (
-          <Button onClick={() => run(() => api!.cancelMapJob(status.job!.id))} busy={busy}>Stop</Button>
-        ) : (
-          <Button variant="primary" disabled={Boolean(issue) || !api} busy={busy}
-            onClick={() => run(async () => { const s = await api!.organizeLibrary(); onFinished?.(); return s; })}>
-            <SparkIcon /> Organize library
-          </Button>
-        )}
-      </div>
-    </Card>
-  );
+  return null;
 }
 
 function SearchResults({ result }: { result: MapSearch }) {
@@ -205,11 +167,14 @@ function CategoryCard({ node, sort }: { node: MapNode; sort: Sort }) {
   );
 }
 
-/** The topic-first part of Home. Renders nothing when the library is empty (the page shows its own state). */
-export function LibraryMapHome() {
+/**
+ * The topic-first Home: search, Browse by topic (primary), then Review and the page's supporting sections
+ * (`children`: Recently added, Continue). With no map (remote library), only the supporting sections show.
+ */
+export function LibraryMapHome({ children }: { children?: ReactNode }) {
   const api = useApi();
   const [map, reloadMap] = useResource<LibraryMap>((c) => c.getLibraryMap(), []);
-  const { status, set, reload } = useMapStatus();
+  const { status, polling } = useMapStatus();
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState<{ q: string; result?: MapSearch; error?: ApiError } | null>(null);
   const [sort, setSort] = useState<Sort>("count");
@@ -235,16 +200,16 @@ export function LibraryMapHome() {
   }
 
   if (map.status === "error") {
-    if (map.error.code === "library_map_unavailable") return null;
-    return <p role="alert" className="text-base text-danger" data-testid="map-error">The topic map could not be loaded.</p>;
+    if (map.error.code === "library_map_unavailable") return <>{children}</>;
+    return <><p role="alert" className="text-base text-danger" data-testid="map-error">Your topics could not be loaded.</p>{children}</>;
   }
   if (map.status === "loading" || !status) return <LiveStatus>Loading your topics…</LiveStatus>;
   const data = map.data;
-  if (!data.total_items) return null;
+  if (!data.total_items) return <>{children}</>;
   const categories = sortNodes(data.categories, sort);
 
   return (
-    <div className="flex flex-col gap-6" data-testid="library-map" data-map-state={data.seeded ? "seeded" : "new"}>
+    <div className="flex flex-col gap-8" data-testid="library-map" data-map-state={data.seeded ? "seeded" : "new"}>
       <form role="search" onSubmit={submit} className="flex min-w-0 gap-2">
         <label htmlFor="map-search" className="sr-only">Search topics and posts</label>
         <div className="relative min-w-0 flex-1">
@@ -260,46 +225,55 @@ export function LibraryMapHome() {
         : search.error ? <p role="alert" className="text-base text-danger">{search.error.code === "invalid_search_query" ? "Try fewer or simpler words." : "Search did not work. Try again."}</p>
         : <LiveStatus>Searching…</LiveStatus>) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <OrganizePanel status={status} onStatus={set} onFinished={reload} />
-        <Card aria-labelledby="review-heading" className="flex flex-col gap-3" data-testid="review-card">
-          <SectionTitle id="review-heading">Review</SectionTitle>
-          <p className="text-base text-ink-2">
-            {data.review_count ? `${plural(data.review_count, "post")} need a topic: pick one, or let Sarvam decide.` : "Nothing is waiting for review."}
-            {data.unsorted_count ? ` ${plural(data.unsorted_count, "post")} fit no topic.` : ""}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/home/review" prefetch={false}
-              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">
-              <InboxIcon /> Open review{data.review_count ? ` (${formatCount(data.review_count)})` : ""}
-            </Link>
-            {data.unsorted_count ? (
-              <Link href="/home/review?status=unsorted" prefetch={false}
-                className="inline-flex min-h-11 items-center rounded-md border border-control px-4 font-medium text-ink hover:bg-subtle">
-                Unsorted ({formatCount(data.unsorted_count)})
-              </Link>
-            ) : null}
+      <section aria-labelledby="categories-heading" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="categories-heading" className="font-serif text-2xl font-semibold text-ink">Browse by topic</h2>
+            <p className="text-base text-ink-2">
+              {formatCount(data.placed_items)} of {plural(data.total_items, "post")} sorted into topics.{" "}
+              <Link href="/library" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">See all posts</Link>
+            </p>
           </div>
-        </Card>
-      </div>
-
-      {data.seeded ? (
-        <section aria-labelledby="categories-heading" className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <h2 id="categories-heading" className="font-serif text-xl font-semibold text-ink">Browse by topic</h2>
-              <p className="text-base text-ink-2">{formatCount(data.placed_items)} of {plural(data.total_items, "post")} placed. Open a category or topic to see its posts.</p>
-            </div>
+          {data.seeded ? (
             <div className="w-48">
               <SelectField label="Sort categories" value={sort} onChange={(e) => setSort(e.target.value as Sort)}
                 options={[["count", "Most posts"], ["name", "A to Z"], ["original", "Default order"]]} />
             </div>
-          </div>
+          ) : null}
+        </div>
+        <OrganizingNote status={status} paused={polling.state.phase === "idle"} onRefresh={() => { polling.resume(); reloadMap(); }} />
+        {data.seeded ? (
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="category-cards">
             {categories.map((c) => <CategoryCard key={c.id} node={c} sort={sort} />)}
           </ul>
-        </section>
+        ) : null}
+      </section>
+
+      {data.review_count || data.unsorted_count ? (
+        <Card aria-labelledby="review-heading" className="flex flex-col gap-3" data-testid="review-card">
+          <SectionTitle id="review-heading">Review</SectionTitle>
+          <p className="text-base text-ink-2">
+            {data.review_count ? `${plural(data.review_count, "post")} could fit more than one topic. Pick the right one.` : ""}
+            {data.unsorted_count ? ` ${plural(data.unsorted_count, "post")} fit no topic yet.` : ""}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {data.review_count ? (
+              <Link href="/home/review" prefetch={false}
+                className="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">
+                <InboxIcon /> Review {formatCount(data.review_count)}
+              </Link>
+            ) : null}
+            {data.unsorted_count ? (
+              <Link href="/home/review?status=unsorted" prefetch={false}
+                className="inline-flex min-h-11 items-center rounded-md border border-control px-4 font-medium text-ink hover:bg-subtle">
+                Fits nothing ({formatCount(data.unsorted_count)})
+              </Link>
+            ) : null}
+          </div>
+        </Card>
       ) : null}
+
+      {children}
 
       {data.your_topics.length ? (
         <section aria-labelledby="your-topics-heading" className="flex flex-col gap-3">

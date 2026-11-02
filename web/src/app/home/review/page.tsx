@@ -1,6 +1,7 @@
 "use client";
 // Review inbox: posts the local organizer was not sure about (or that fit nothing). The owner picks a place
-// (remembered for good) or starts a capped Sarvam job that decides them from each post's closest topics.
+// (remembered for good). Optionally, at the bottom, the owner may start a capped Sarvam job that decides them
+// from each post's closest topics; it never starts by itself.
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import { BackIcon, InboxIcon, SparkIcon } from "@/components/icons";
 import { ItemRow, ItemRowSkeleton } from "@/components/item-row";
 import { ISSUE_TEXT, nodeOptions, rupees, useMapStatus } from "@/components/library-map";
 import { ErrorState } from "@/components/states";
-import { Button, Card, LiveStatus, SectionTitle, SelectField, StatePanel, TextField } from "@/components/ui";
+import { Button, LiveStatus, SelectField, StatePanel, TextField } from "@/components/ui";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { ApiError } from "@/lib/api/client";
 import type { LibraryMap, MapStatus, ReviewEntry, ReviewPage } from "@/lib/api/types";
@@ -40,8 +41,11 @@ function SarvamPanel({ status, onStatus }: { status: MapStatus; onStatus: (s: Ma
   }
 
   return (
-    <Card aria-labelledby="sarvam-heading" className="flex flex-col gap-3" data-testid="sarvam-panel">
-      <SectionTitle id="sarvam-heading">Let Sarvam decide</SectionTitle>
+    <details className="group rounded-lg border border-line bg-surface p-4 shadow-sm" data-testid="sarvam-panel">
+      <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink-2 hover:text-ink">
+        Optional: let Sarvam pick topics for you (uses your Sarvam allowance)
+      </summary>
+      <div className="mt-3 flex flex-col gap-3">
       <p className="text-base text-ink-2">
         Sarvam reads each chosen post (its text, cut to 1,000 characters, and link domains) with its 8 closest topics, and
         picks one or two of them, or none. Nothing is sent until you start. Shared allowance left: {rupees(status.budget.remaining_micros)}.
@@ -70,7 +74,8 @@ function SarvamPanel({ status, onStatus }: { status: MapStatus; onStatus: (s: Ma
         <p role="alert" className="text-base text-danger">Sarvam could not finish{status.job.error && ISSUE_TEXT[status.job.error] ? `: ${ISSUE_TEXT[status.job.error]}` : "."}</p>
       ) : null}
       {error ? <p role="alert" className="text-base text-danger">{ISSUE_TEXT[error.code] ?? "That did not work. Try again."}</p> : null}
-    </Card>
+      </div>
+    </details>
   );
 }
 
@@ -156,12 +161,12 @@ export default function ReviewInboxPage() {
 
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-5">
-      <Link href="/home" prefetch={false} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
+      <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
         <BackIcon /> Home
       </Link>
       <header className="flex flex-col gap-2">
         <h1 className="font-serif text-2xl font-semibold text-ink lg:text-3xl">Review</h1>
-        <p className="text-base text-ink-2">Your choices are kept: organizing never moves a post you placed, and never puts it back where you removed it.</p>
+        <p className="text-base text-ink-2">Posts that could fit more than one topic, or none. Your choices are kept: a post you place is never moved, and never put back where you removed it.</p>
       </header>
       <nav aria-label="Review lists" className="flex gap-2">
         {(["review", "unsorted"] as const).map((value) => (
@@ -172,7 +177,6 @@ export default function ReviewInboxPage() {
           </Link>
         ))}
       </nav>
-      {tab === "review" && status ? <SarvamPanel status={status} onStatus={set} /> : null}
       {last ? <LiveStatus>{last}</LiveStatus> : null}
       {page.status === "loading" ? (
         <ul className="grid grid-cols-1 gap-4">{Array.from({ length: 3 }, (_, i) => <ItemRowSkeleton key={i} />)}</ul>
@@ -192,6 +196,8 @@ export default function ReviewInboxPage() {
           {cursor ? <div className="flex justify-center"><Button onClick={loadMore}>Load more</Button></div> : null}
         </>
       )}
+      {/* Optional and never automatic: Sarvam is paid, so it runs only when you start it here. */}
+      {tab === "review" && status && (status.review_count || status.job?.kind === "decide") ?<SarvamPanel status={status} onStatus={set} /> : null}
     </div>
   );
 }

@@ -67,7 +67,7 @@ export default function UnlockPage() {
         </form>
       </Card>
       <p className="text-sm text-ink-3">
-        Already unlocked? <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">Go to the library</Link>
+        Already unlocked? <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">Go to Home</Link>
       </p>
     </div>
   );

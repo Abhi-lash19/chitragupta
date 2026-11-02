@@ -13,7 +13,10 @@ import unittest
 
 import httpx
 import numpy as np
+from fastapi.testclient import TestClient
 
+from chitragupta.api import create_app
+from chitragupta.api.settings import Settings
 from chitragupta.learn import sarvam
 from chitragupta.library import LibraryRepository
 from chitragupta.organize import classifier
@@ -185,6 +188,78 @@ class OrganizeFlowTests(MapCase):
         self.settle(client)
         self.assertEqual(self.fake.calls, before)
 
+    def test_existing_posts_are_organized_without_any_action_and_only_once(self):
+        client = self.map_client()          # posts already in the library (imported before organizing existed)
+        client.get("/api/v1/library-map")   # opening Home is enough: no button, no worker command
+        status = self.settle(client)
+        self.assertEqual((status["job"]["trigger"], status["job"]["state"], status["pending_items"]),
+                         ("import", "done", 0))
+        self.assertEqual(status["organized_items"], status["total_items"])
+        first, calls = status["job"]["id"], self.fake.calls
+        for _ in range(3):                  # unchanged posts are never queued or embedded again
+            client.get("/api/v1/library-map")
+            self.assertFalse(self.organizer.running())
+        self.assertEqual((self.settle(client)["job"]["id"], self.fake.calls), (first, calls))
+        # After a restart, an interrupted job resumes as soon as the server starts, before anyone opens Home.
+        with LibraryRepository(self.path) as repo:
+            repo.connection.execute("UPDATE organize_jobs SET state='running', finished_at=NULL WHERE id=?", (first,))
+            repo.connection.execute("DELETE FROM item_organize_state WHERE item_id=?", (self.items[0],))
+            repo.connection.commit()
+        app = create_app(settings=Settings(self.path, "alice"), organize_on_start=True)
+        organizer = app.state.service.organizer
+        organizer.embedder = FakeEmbedder()
+        with TestClient(app):
+            deadline = time.monotonic() + 20
+            while organizer.running() and time.monotonic() < deadline:
+                time.sleep(0.05)
+        self.assertFalse(organizer.running())
+        with LibraryRepository(self.path, readonly=True) as repo:
+            job = repo.connection.execute("SELECT id, state FROM organize_jobs WHERE owner_id='alice' "
+                                          "ORDER BY created_at DESC").fetchone()
+            organized = repo.connection.execute("SELECT 1 FROM item_organize_state WHERE item_id=?", (self.items[0],))
+            self.assertEqual((tuple(job), bool(organized.fetchone())), ((first, "done"), True))
+
+    def test_a_failed_automatic_run_waits_before_trying_again(self):
+        client = self.map_client()
+
+        def broken(texts):
+            raise RuntimeError("model crashed")
+
+        self.fake.posts = broken
+        client.get("/api/v1/library-map")
+        failed = self.settle(client)["job"]
+        self.assertEqual((failed["state"], failed["error"]), ("failed", "internal_error"))
+        client.get("/api/v1/library-map")   # no retry loop on every Home read
+        self.assertFalse(self.organizer.running())
+        self.assertEqual(self.settle(client)["job"]["id"], failed["id"])
+        del self.fake.posts                 # repaired; the back-off has passed
+        self.organizer.retry_at = 0
+        client.get("/api/v1/library-map")
+        self.assertEqual(self.settle(client)["pending_items"], 0)
+
+    def test_topic_edits_recheck_waiting_posts_and_posts_sort_alphabetically(self):
+        client = self.map_client()
+        self.do_import(client)
+        self.settle(client)
+        tree = client.get("/api/v1/library-map").json()
+        close_call = self.item_for(client, "tradeoffs in one diagram")
+        self.assertEqual(client.get(f"/api/v1/items/{close_call}/placements").json()["status"], "review")
+        databases = self.node(tree, "Software Engineering", "Databases")
+        edited = client.put(f"/api/v1/library-map/nodes/{databases['id']}", headers={"If-Match": f'"{databases["version"]}"'},
+                            json={"name": "Databases", "description": databases["description"],
+                                  "keywords": databases["keywords"] + ["tradeoffs"]})
+        self.assertEqual(edited.status_code, 200, edited.text)
+        status = self.settle(client)        # the edit alone re-checks posts waiting for review
+        self.assertEqual(status["job"]["trigger"], "owner")
+        view = client.get(f"/api/v1/items/{close_call}/placements").json()
+        self.assertEqual((view["status"], [p["path"][-1]["name"] for p in view["placed"]]), ("placed", ["Databases"]))
+        agents = self.node(tree, "AI & Machine Learning")["id"]
+        texts = {s: [client.get(f"/api/v1/items/{i['item']['id']}").json()["text"][:20] for i in
+                     client.get(f"/api/v1/library-map/nodes/{agents}?sort={s}").json()["items"]] for s in ("a_z", "z_a")}
+        self.assertEqual(texts["a_z"], ["agentsx planning loo", "agentsx toolx a tiny"])
+        self.assertEqual(texts["z_a"], texts["a_z"][::-1])
+        self.error(client.get(f"/api/v1/library-map/nodes/{agents}?sort=title"), 400, "invalid_request")
+
     def test_owner_corrections_win_and_are_remembered(self):
         client = self.map_client()
         self.do_import(client)
@@ -237,8 +312,10 @@ class OrganizeFlowTests(MapCase):
         archived = client.request("DELETE", f"/api/v1/library-map/nodes/{agents['id']}",
                                   headers={"If-Match": f'"{agents["version"]}"'}).json()
         self.assertEqual(archived["affected_items"], 2)
+        self.assertEqual(self.settle(client)["job"]["trigger"], "owner")   # archiving re-checks waiting posts
         clear = self.item_for(client, "planning loops")
-        self.assertEqual(client.get(f"/api/v1/items/{clear}/placements").json()["status"], "review")
+        view = client.get(f"/api/v1/items/{clear}/placements").json()
+        self.assertEqual((view["status"], view["placed"]), ("unsorted", []))   # it was only about AI Agents
         self.assertNotIn("AI Agents", [c["name"] for c in self.node(client.get("/api/v1/library-map").json(),
                                                                    "AI & Machine Learning")["children"]])
 
@@ -262,7 +339,9 @@ class OrganizeFlowTests(MapCase):
         bob = self.map_client(owner="bob")
         clear = self.item_for(client, "planning loops")
         self.error(bob.get(f"/api/v1/items/{clear}/placements"), 404, "not_found")
-        self.assertFalse(bob.get("/api/v1/library-map").json()["seeded"])
+        bob.get("/api/v1/library-map")
+        self.settle(bob)                    # bob's own post is organized automatically, in bob's own map
+        self.assertEqual(bob.get("/api/v1/library-map").json()["total_items"], 1)
         response = client.post("/api/v1/erasure", json={"confirmation": "erase my library"})
         self.assertEqual(response.status_code, 200, response.text)
         with LibraryRepository(self.path, readonly=True) as repo:

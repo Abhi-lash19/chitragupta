@@ -55,9 +55,17 @@ class ApiSecurityTests(unittest.TestCase):
         app = create_app(settings=settings or Settings(self.path, owner))
         client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50123), raise_server_exceptions=False)
         self.addCleanup(client.close)
+        self.addCleanup(self.stop_organizer, app.state.service.organizer)
         response = client.post("/api/v1/session", headers={"Origin": ORIGIN}, json={"launch_token": app.state.service.sessions.launch_token})
         self.assertEqual(response.status_code, 200, response.text)
         return app, client, response.json()["csrf_token"]
+
+    @staticmethod
+    def stop_organizer(organizer):
+        """An import starts organizing in the background; it must not hold the database while the directory is deleted."""
+        organizer.stop_all()
+        if organizer.thread is not None:
+            organizer.thread.join(timeout=30)
 
     def headers(self, csrf=None):
         return {"Origin": ORIGIN, "X-CSRF-Token": csrf or self.csrf}

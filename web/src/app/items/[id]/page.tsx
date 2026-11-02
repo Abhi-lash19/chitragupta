@@ -1,14 +1,13 @@
 "use client";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { LabelsPanel } from "@/components/category-picker";
 import { BackIcon } from "@/components/icons";
 import { ItemBadges, Monogram } from "@/components/item-row";
 import { CapturedDetails, ImageNotice, LinksAndMedia, ProvenancePanel, RemovalPanel, RevisionsPanel, SourceText, TriageForm } from "@/components/item-panels";
 import { DetailImages } from "@/components/post-images";
-import { TeachMe, suggestionLabel } from "@/components/source-selector";
 import { ErrorState } from "@/components/states";
 import { Button, LiveStatus, Skeleton } from "@/components/ui";
 import { useApi, useResource } from "@/lib/api/provider";
@@ -25,6 +24,7 @@ export default function ItemPage() {
   const params = useParams<{ id: string }>();
   const id = /^[0-9a-f]{32}$/.test(params.id ?? "") ? params.id : null;
   const api = useApi();
+  const router = useRouter();
   const [resource, reload] = useResource<ItemDetail>(id ? (c) => c.getItem(id) : null, [id]);
   // Local edits (triage, revision choice, removal) override the loaded copy for this item only.
   const [override, setOverride] = useState<ItemDetail | null>(null);
@@ -36,8 +36,11 @@ export default function ItemPage() {
 
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-5">
-      <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
-        <BackIcon /> Library
+      <Link href="/" prefetch={false} onClick={(event) => {
+        // Back to wherever the post was opened from (a topic, All posts, Review), else Home.
+        if (window.history.length > 1) { event.preventDefault(); router.back(); }
+      }} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
+        <BackIcon /> Back
       </Link>
       {uiState === "not-found" ? (
         <ErrorState error={{ code: "not_found", status: 404, name: "ApiError", message: "not_found" }} />
@@ -84,7 +87,8 @@ export default function ItemPage() {
             {!item.removed ? <LearnPanel key={item.id} item={item} /> : null}
             <DetailImages media={item.media} />
             <ImageNotice media={item.media} />
-            <KnowledgeCardPanel item={item} onLearning={(learning) => setItem({ ...item, learning })} />
+            {/* Cards from the retired offline card workflow stay readable; no new ones are offered. */}
+            {item.learning.card_id ? <KnowledgeCardPanel item={item} onLearning={(learning) => setItem({ ...item, learning })} /> : null}
             <LinksAndMedia item={item} />
             <CapturedDetails item={item} />
             <RelatedItems itemId={item.id} />
@@ -99,11 +103,6 @@ export default function ItemPage() {
             <LabelsPanel key={`labels-${item.id}`} item={item} onSaved={(state) => setItem({ ...item, labels: state.labels, category_override: state.category_override,
               annotation: { ...item.annotation, version: state.version } })} />
             {!item.removed ? <ItemPlacementsPanel key={`map-${item.id}`} itemId={item.id} /> : null}
-            {!item.removed ? (
-              <TeachMe key={`teach-${item.id}-${item.current_revision_id}`} defaultTitle={`Learn: ${item.annotation.user_title ?? item.author_label ?? "this item"}`}
-                label="Teach me from this item…"
-                suggestions={[{ id: item.id, label: suggestionLabel(item), metadataOnly: item.quality.body_state === "metadata_only", revisionId: item.current_revision_id }]} />
-            ) : null}
             <RevisionsPanel item={item} onChanged={setItem} />
             <RemovalPanel item={item} onChanged={(removed) => setItem({ ...item, removed })} />
           </aside>

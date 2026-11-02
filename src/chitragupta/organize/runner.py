@@ -1,9 +1,12 @@
-"""In-process organizer: no worker command, no schedule.
+"""In-process organizer: no worker command, no schedule, no button.
 
 A job row is the unit of work; one background thread runs open jobs one at a time and exits when none is
-left. It starts when an import commits, when the owner asks to organize or to let Sarvam decide, and when a
-library-map read finds an open job (so work resumes after a restart). Every write is a short transaction under
-the service write lock; embedding happens outside it. Erasure cancels the thread before deleting rows.
+left. When no job is open, the thread queues one by itself for posts that are new, changed or never organized
+(and, after a topic edit, for posts still waiting for review). It starts when the server starts, when an import
+commits, when topics change, when the owner lets Sarvam decide, and when a library-map read finds open or
+pending work, so organizing resumes after a restart. A failed automatic run waits RETRY_SECONDS before the next.
+Every write is a short transaction under the service write lock; embedding happens outside it. Erasure cancels
+the thread before deleting rows.
 
 Sarvam decisions share the Learn allowance through the same ledger (reserve worst case → settle once) and are
 tagged as organize spend. Live reservations are reported to Learn's recovery so they are never charged early.
@@ -20,6 +23,7 @@ from .embedder import TAG, Embedder, from_blob, to_blob
 
 BATCH = 16
 CALL_SECONDS = 120
+RETRY_SECONDS = 600
 GITHUB_REPO = re.compile(r"github\.com/[\w.-]+/[\w.-]+", re.I)
 KNOWN_ERRORS = {"embeddings_unavailable", "embedding_model_missing", "embedding_model_mismatch", "budget_exhausted",
                 "job_budget_reached", "learn_disabled", "learn_key_missing", "learn_retention_unconfirmed",
@@ -35,6 +39,8 @@ class Organizer:
         self.cancel = threading.Event()
         self.spends: set[str] = set()
         self.prototypes: dict[tuple[str, int, str], object] = {}
+        self.retry_at = 0.0        # monotonic time before which no automatic job is queued (after a failure)
+        self.recheck = False       # topics changed: re-check posts waiting for review at the next idle claim
         # Tests substitute a provider over a mocked transport; production uses Learn's Sarvam client.
         self.provider_factory = lambda: self.service.learn.provider_factory()
 
@@ -52,6 +58,16 @@ class Organizer:
     def running(self) -> bool:
         with self.lock:
             return self.thread is not None and self.thread.is_alive()
+
+    def auto_ready(self) -> bool:
+        """Automatic organizing can run: the local model is present and no recent automatic run failed."""
+        return time.monotonic() >= self.retry_at and self.embedder.issue() is None
+
+    def request_recheck(self):
+        """After a topic edit, posts waiting for review are re-checked against the new tree."""
+        with self.lock:
+            self.recheck = True
+        self.wake()
 
     def wake(self):
         if self.service.settings.backend != "local":
@@ -106,10 +122,11 @@ class Organizer:
                     self._decide(owner, job, cancel)
             except _Cancelled:
                 return
-            except SafeError as error:
-                self._finish(job["id"], "failed", error.code if error.code in KNOWN_ERRORS else "internal_error")
-            except Exception:
-                self._finish(job["id"], "failed", "internal_error")
+            except Exception as error:
+                code = error.code if isinstance(error, SafeError) and error.code in KNOWN_ERRORS else "internal_error"
+                self._finish(job["id"], "failed", code)
+                if job["kind"] == "organize":
+                    self.retry_at = time.monotonic() + RETRY_SECONDS
 
     def _finish(self, job_id, state, error=None):
         def finish(repo):
@@ -124,7 +141,14 @@ class Organizer:
         with repo.transaction():
             job = store.open_job(repo, owner)
             if job is None:
-                return None
+                if not self.auto_ready():
+                    return None
+                with self.lock:
+                    recheck, self.recheck = self.recheck, False
+                if not recheck and not store.pending(repo, owner, TAG, limit=1):
+                    return None
+                store.seed(repo, owner)
+                job = store.enqueue(repo, owner, "organize", "owner" if recheck else "import")
             if job["kind"] == "organize":
                 store.seed(repo, owner)
                 since = job["created_at"] if job["trigger"] == "owner" else None

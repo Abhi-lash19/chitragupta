@@ -1,5 +1,6 @@
 "use client";
-// One category, topic or subtopic: its posts (newest saved, oldest or best match), its children, and editing.
+// One category, topic or subtopic: its posts (newest or oldest saved, best match, A to Z or Z to A), its children,
+// and editing.
 // Edits are versioned (If-Match); archiving sends the posts that were only here back to review.
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -96,7 +97,7 @@ function EditNode({ page, onSaved }: { page: NodePage; onSaved: () => void }) {
             await api!.archiveMapNode(node.id, node.version);
             setConfirm(false);
             const parent = page.path.at(-2);
-            router.push(parent ? `/home/map/${parent.id}` : "/home");
+            router.push(parent ? `/home/map/${parent.id}` : "/");
           })}>Archive</Button>
           <Button onClick={() => setConfirm(false)}>Cancel</Button>
         </div>
@@ -135,7 +136,7 @@ export default function MapNodePage() {
 
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-5">
-      <Link href="/home" prefetch={false} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
+      <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
         <BackIcon /> Home
       </Link>
       {uiState === "not-found" ? (
@@ -188,7 +189,7 @@ export default function MapNodePage() {
               <h2 id="posts-heading" className="font-serif text-xl font-semibold text-ink">Posts</h2>
               <div className="w-48">
                 <SelectField label="Sort posts" value={sort} onChange={(e) => setSort(e.target.value as MapSort)}
-                  options={[["newest", "Newest saved"], ["oldest", "Oldest saved"], ["best_match", "Best match"]]} />
+                  options={[["newest", "Newest saved"], ["oldest", "Oldest saved"], ["best_match", "Best match"], ["a_z", "A to Z"], ["z_a", "Z to A"]]} />
               </div>
             </div>
             {!items.length ? <p className="text-base text-ink-2">No posts are placed here yet.</p> : (
