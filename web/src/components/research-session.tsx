@@ -10,7 +10,7 @@ import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type {
   AssessmentList, PermissionAction, PermissionGrant, Report, ResearchEvidence, ResearchResource, ResearchSession,
 } from "@/lib/api/types";
-import { FETCH_OUTCOME_LABELS, PERMISSION_LABELS, displayUrl, formatCount, formatDateTime, labelFor } from "@/lib/format";
+import { FETCH_OUTCOME_LABELS, PERMISSION_LABELS, formatCount, formatDateTime, labelFor } from "@/lib/format";
 import { Dialog } from "./dialog";
 import { DraftsPanel } from "./drafts-panel";
 import { AssessmentsCard, ReportCard, activePermission } from "./research-report";
@@ -270,7 +270,7 @@ function PermissionsCard({ session, refresh }: { session: ResearchSession; refre
           </fieldset>
           {session.resources.map((resource, n) => (
             <fieldset key={resource.id} className="flex flex-col gap-2">
-              <legend className="text-base font-semibold text-ink wrap-anywhere">Address {n + 1}: {displayUrl(resource.url, 80)}</legend>
+              <legend className="text-base font-semibold text-ink wrap-anywhere">Address {n + 1}: {resource.url}</legend>
               {RESOURCE_ACTIONS.map((action) => {
                 const grant = { action, resource_id: resource.id };
                 return <GrantBox key={action} label={labelFor(PERMISSION_LABELS, action)} checked={chosen.has(grantKey(grant))}

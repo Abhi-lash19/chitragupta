@@ -5,7 +5,7 @@ import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import { usePostImages } from "@/lib/images";
 import { displayableImages } from "./post-images";
 import type { Annotation, ItemDetail, Provenance, RevisionList } from "@/lib/api/types";
-import { INTENT_LABELS, WORKFLOW_LABELS, displayUrl, formatCount, formatDateTime, plural, safeHref } from "@/lib/format";
+import { INTENT_LABELS, WORKFLOW_LABELS, formatCount, formatDateTime, plural, safeHref } from "@/lib/format";
 import { ExternalIcon } from "./icons";
 import { Badge, Button, Card, SectionTitle, SelectField, Skeleton, TextAreaField, TextField } from "./ui";
 
@@ -49,11 +49,11 @@ export function LinksAndMedia({ item }: { item: ItemDetail }) {
                 {href ? (
                   <a href={href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer"
                     className="inline-flex min-h-11 min-w-0 items-center gap-2 font-medium text-accent-strong underline decoration-accent/40 underline-offset-2 wrap-anywhere">
-                    <span className="min-w-0 wrap-anywhere" title={link.url}>{displayUrl(link.url)}</span>
+                    <span className="min-w-0 wrap-anywhere" data-testid="link-url">{link.url}</span>
                     <ExternalIcon className="size-4 shrink-0" />
                     <span className="sr-only">(opens a new tab)</span>
                   </a>
-                ) : <span className="text-ink-2 wrap-anywhere" title={link.url}>{displayUrl(link.url)}</span>}
+                ) : <span className="min-w-0 text-ink-2 wrap-anywhere" data-testid="link-url">{link.url}</span>}
                 <span className="flex shrink-0 gap-1.5">
                   {link.transport === "http" ? <Badge tone="warn">HTTP · not encrypted</Badge> : null}
                   <Badge>{link.origin === "text_extracted" ? "From text" : link.origin === "relationship" ? "Quoted post" : "Structured"}</Badge>
