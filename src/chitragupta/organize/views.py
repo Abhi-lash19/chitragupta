@@ -115,6 +115,11 @@ def _titles(repo, owner, live, ids) -> dict[str, str]:
             if live.get(r[0]) == r[1]:
                 heading = r[2] or r[3] or r[4] or ""
                 out[r[0]] = " ".join(f"{heading} {r[5] or ''}".split()).casefold()
+    from ..github import store as github
+    for item_id in store.github_items(repo, owner, ids):     # a repository card's heading is its full name
+        title = repo.annotation(owner, item_id)["user_title"]
+        out[item_id] = (title.casefold() + " ") if title else ""
+        out[item_id] += github.sort_key(repo, owner, item_id)[1]
     return out
 
 
@@ -143,6 +148,9 @@ def node_page(repo, owner, node_id, *, sort, cursor, summaries) -> dict:
         seen = {r[0]: r[1] or "" for r in repo._batch([(
             "SELECT c.item_id, c.first_seen_at FROM collection_items c WHERE c.owner_id=? AND c.collection_id=?",
             (owner, repo._collection_id(owner)))])[0]}
+        from ..github import store as github
+        for item_id in store.github_items(repo, owner, ids):    # a repository was saved when it was starred
+            seen[item_id] = github.sort_key(repo, owner, item_id)[0]
         if sort == "best_match":
             ids.sort(key=lambda i: (-best.get(i, 0.0), i))
         elif sort in ("a_z", "z_a"):
@@ -212,6 +220,24 @@ def item_view(repo, owner, item_id) -> dict:
             "rejected": [entry(p) for p in active if p["state"] == "rejected"]}
 
 
+def _repo_words(repo, owner, q) -> list[str]:
+    """GitHub repositories containing every word of ``q`` (they are not in the post index): matches in the
+    name, description or topics first, then README-only matches."""
+    from ..github import store as github
+    terms = [t.casefold() for t in q.split()]
+    strong, weak = [], []
+    for r in repo._batch([("SELECT g.item_id, v.metadata_json, v.readme_text FROM github_repos g JOIN "
+                           "github_repo_revisions v ON v.owner_id=g.owner_id AND v.id=g.current_revision_id "
+                           "WHERE g.owner_id=? ORDER BY g.starred_at DESC, g.item_id", (owner,))])[0]:
+        metadata = json.loads(r[1])
+        head = " ".join([metadata["full_name"], metadata.get("description") or "", " ".join(metadata.get("topics", []))]).casefold()
+        if all(t in head for t in terms):
+            strong.append(r[0])
+        elif all(t in head or t in github.readme_plain(r[2][:20_000]).casefold() for t in terms):
+            weak.append(r[0])
+    return (strong + weak)[:SEARCH_POOL]
+
+
 def search(repo, owner, q, *, embed_query, model, summaries) -> dict:
     """Topics whose name or keywords match, and posts ranked by fusing exact words (FTS5) with meaning."""
     expression = literal_query(q)          # validates the query (length, control characters, ≤ 8 terms)
@@ -233,6 +259,7 @@ def search(repo, owner, q, *, embed_query, model, summaries) -> dict:
         "SELECT e.item_id FROM items_fts f JOIN library_entries e ON e.fts_rowid=f.rowid AND e.owner_id=f.owner_id "
         "AND e.item_id=f.item_id WHERE f.owner_id=? AND items_fts MATCH ? ORDER BY bm25(items_fts) LIMIT ?",
         (owner, expression, SEARCH_POOL))])[0] if r[0] in live]
+    words = _repo_words(repo, owner, q) + words
     meaning: list[str] = []
     meaning_used = False
     query_vector = embed_query(q) if embed_query else None

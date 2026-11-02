@@ -143,6 +143,13 @@ This is the selected planning architecture, not a working integration or permiss
 
 Design, measurements and testing steps: [docs/library-map.md](docs/library-map.md).
 
+**GitHub Stars (D-73, 2026-11-02).** Your public starred repositories are imported read-only through GitHub's official API, using a token in the ignored `.env.chitragupta-github-local`.
+- **Sync:** automatic at start and every 6 hours, plus **Sync now** on Import. It is incremental and rate-limit aware, and resumes after a restart.
+- **Repositories:** each saves its README, metadata and topics, and appears under GitHub and its technical topics. Unstarred ones are kept and marked.
+- **Learn:** each repository has its own Learn conversation over its README. For code questions it reads up to 3 public source files at an exact commit and lists every file it read.
+
+Setup, privacy and testing steps: [docs/github-stars.md](docs/github-stars.md).
+
 **Phase 3 implementation under the approved plan (D-68), offline only; the workflows below use no real provider.**
 
 | Milestone | Status |

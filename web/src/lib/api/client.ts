@@ -12,7 +12,7 @@ import type {
   PlanList, PlanVersion, Report, ReportReviewIn, ResearchCreate, ResearchEvidence, ResearchList, ResearchResource,
   ResearchSession, ResourceCreate, StepStatus, LearnConversation, LearnEvent,
   ArchiveResult, ItemPlacements, LibraryMap, MapSearch, MapSort, MapStatus, NodeCreate, NodePage, NodeUpdate, NodeView,
-  PlacementAction, ReviewPage,
+  PlacementAction, ReviewPage, GitHubRepo, GitHubStatus,
 } from "./types";
 
 export interface ApiClient {
@@ -172,6 +172,11 @@ export interface ApiClient {
   archiveMapNode(id: string, expectedVersion: number): Promise<ArchiveResult>;
   getItemPlacements(itemId: string): Promise<ItemPlacements>;
   setItemPlacement(itemId: string, nodeId: string, action: PlacementAction): Promise<ItemPlacements>;
+
+  // GitHub Stars: synced on the server (automatically and on Sync now); repositories are library items.
+  getGitHubStatus(): Promise<GitHubStatus>;
+  syncGitHub(): Promise<GitHubStatus>;
+  getGitHubRepo(itemId: string): Promise<GitHubRepo>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
@@ -184,7 +189,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   resource_not_in_item: 422, url_invalid: 422, url_port_refused: 422, citation_mismatch: 422,
   learn_disabled: 409, learn_key_missing: 409, learn_retention_unconfirmed: 409, learn_key_file_invalid: 409,
   answer_in_progress: 409, library_map_unavailable: 409, embeddings_unavailable: 409, embedding_model_missing: 409,
-  embedding_model_mismatch: 409,
+  embedding_model_mismatch: 409, github_unavailable: 409, github_token_missing: 409, github_token_file_invalid: 409,
 };
 
 export class ApiError extends Error {

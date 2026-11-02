@@ -205,9 +205,10 @@ class OrganizeFlowTests(MapCase):
             repo.connection.execute("UPDATE organize_jobs SET state='running', finished_at=NULL WHERE id=?", (first,))
             repo.connection.execute("DELETE FROM item_organize_state WHERE item_id=?", (self.items[0],))
             repo.connection.commit()
-        app = create_app(settings=Settings(self.path, "alice"), organize_on_start=True)
+        app = create_app(settings=Settings(self.path, "alice"), start_background=True)
         organizer = app.state.service.organizer
         organizer.embedder = FakeEmbedder()
+        app.state.service.github.token_path = self.path.parent / "no-github-token"   # never the real token
         with TestClient(app):
             deadline = time.monotonic() + 20
             while organizer.running() and time.monotonic() < deadline:

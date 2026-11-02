@@ -171,7 +171,7 @@ function CategoryCard({ node, sort }: { node: MapNode; sort: Sort }) {
  * The topic-first Home: search, Browse by topic (primary), then Review and the page's supporting sections
  * (`children`: Recently added, Continue). With no map (remote library), only the supporting sections show.
  */
-export function LibraryMapHome({ children }: { children?: ReactNode }) {
+export function LibraryMapHome({ children, empty }: { children?: ReactNode; empty?: ReactNode }) {
   const api = useApi();
   const [map, reloadMap] = useResource<LibraryMap>((c) => c.getLibraryMap(), []);
   const { status, polling } = useMapStatus();
@@ -200,12 +200,12 @@ export function LibraryMapHome({ children }: { children?: ReactNode }) {
   }
 
   if (map.status === "error") {
-    if (map.error.code === "library_map_unavailable") return <>{children}</>;
-    return <><p role="alert" className="text-base text-danger" data-testid="map-error">Your topics could not be loaded.</p>{children}</>;
+    if (map.error.code === "library_map_unavailable") return <>{children}{empty}</>;
+    return <><p role="alert" className="text-base text-danger" data-testid="map-error">Your topics could not be loaded.</p>{children}{empty}</>;
   }
   if (map.status === "loading" || !status) return <LiveStatus>Loading your topics…</LiveStatus>;
   const data = map.data;
-  if (!data.total_items) return <>{children}</>;
+  if (!data.total_items) return <>{children}{empty}</>;
   const categories = sortNodes(data.categories, sort);
 
   return (

@@ -317,6 +317,11 @@ export class MockApiClient implements ApiClient {
   getItemPlacements: ApiClient["getItemPlacements"] = () => this.unavailable();
   setItemPlacement: ApiClient["setItemPlacement"] = () => this.unavailable();
 
+  // GitHub Stars needs the local server and a token: mock mode never invents repositories.
+  getGitHubStatus: ApiClient["getGitHubStatus"] = () => this.respond(() => Promise.reject(new ApiError("github_unavailable")));
+  syncGitHub: ApiClient["syncGitHub"] = () => this.respond(() => Promise.reject(new ApiError("github_unavailable")));
+  getGitHubRepo: ApiClient["getGitHubRepo"] = () => this.respond(() => Promise.reject(new ApiError("not_found")));
+
   getMemorySettings = () => this.respond(() => this.lessons.getMemorySettings());
   setMemorySettings: ApiClient["setMemorySettings"] = (body, expected) => this.respond(() => this.lessons.setMemorySettings(body, expected));
   listMemory = () => this.respond(() => this.lessons.listMemory());

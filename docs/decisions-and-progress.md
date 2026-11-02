@@ -87,8 +87,54 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | --- | --- | --- | --- |
 | D-71 | **Owner-approved new product direction: real Sarvam-powered Learn as the first usable release (2026-11-01)** | **Problem:** the M0–M9 build passed its tests but was not usable. No real model was active, all model work waited for a terminal `learning-run` command, and most UI tests ran against mocks. The owner reviewed the product/architecture proposal and approved one end-to-end workflow: open a post → Learn → ask naturally → real Sarvam answer → follow-ups → resume after a restart. **Provider:** Sarvam `sarvam-105b`, streamed, replaceable behind one adapter, with no other provider added. **Budget:** **₹100 total** initial testing allowance, enforced in code with a 400-request cap and worst-case reservation and settlement. ₹500, or the proposal's ₹1,000/month, is **not** authorized. **Data:** agent-run live tests use invented content only; no private export, Dev or personal database access. | **Future work, not completed or authorized by this decision:** the broader taxonomy redesign, GitHub ingestion, Research redesign, embeddings, single-process static hosting/launcher and obsolete-table cleanup. Each needs its own owner approval. Older lesson/tutor/draft workflows stay unchanged. Raising the allowance needs a new owner decision and a code change. |
 | D-72 | **Owner-approved: automatic topic organization and a topic-first Home (2026-11-01/02)** | **Approved scope:** an editable category → topic → subtopic tree, including a dedicated GitHub category; automatic local organizing; correction learning and a review inbox; background jobs triggered by import and by a Home action, with no worker commands; a topic-first Home with nested browsing, counts, search and sort. **Dependencies:** FastEmbed 0.9.1 plus its closure, hash-locked in `requirements-phase3.lock`, and a small local CPU embedding model chosen by measurement. The owner named `BAAI/bge-small-en-v1.5` as the starting candidate, required evaluated alternatives, and ruled out falling back to character n-grams. **Data:** read-only aggregate inspection of the owner's copied export at `tmp/x_bookmarks.json` (D-68 path supplied). **Sarvam:** decides final placements only when the owner starts a capped job, inside the **shared ₹100 Learn allowance** (D-71); no bulk calls otherwise. | **Not in scope:** GitHub sync or Stars import, Research, deployment. The precision of automatic placements on real posts is unmeasured (no owner labels); the review inbox and the owner's corrections are the safety net. Placed posts are not re-checked when topics are added. Design, measurements and steps: [library-map.md](library-map.md). |
+| D-73 | **Owner-requested: real, read-only GitHub Stars integration (2026-11-02)** | **Scope:** import every public starred repository through GitHub's official REST API, using the owner's token from the ignored root `.env.chitragupta-github-local` (`GITHUB_STARS_TOKEN`; server-only, never stored, logged or sent to the browser or Sarvam). **Sync:** automatic and manual, incremental (README ETags), rate-limit aware, with retries and restart recovery. **Storage:** README-first; repositories are first-class `github` items keyed by numeric repo id. Unstarred repositories are kept and marked, never deleted. **Repository Learn:** persistent Sarvam conversations over the saved README, plus bounded on-demand reads of ≤ 3 public source files at an exact commit. The references are stored per answer for the future Research engine. **Verification:** a bounded live GitHub check with the owner's token; Sarvam credits must not be spent in agent testing without separate authorization. | **Not in scope:** the Research workflow, private repositories, cloning, any GitHub write, deployment. Notes and triage on repositories are not implemented yet. The first real Sarvam answer about a repository is the owner's test. Design, evidence and steps: [github-stars.md](github-stars.md). |
 
 ### Current handover (2026-11-02)
+
+- **D-73: GitHub Stars integration implemented. Offline, real-stack and bounded live GitHub verification PASS (self-review). The real Sarvam repository answer was not run (no spending authorized); ₹0 spent (2026-11-02, Claude Code).**
+
+  **Git:** branch `feat/github-stars-integration`, created from local `main` @ `ab51bfd` (the owner's merge of the D-72 work). All changes are unstaged and uncommitted.
+
+  **What changed** (details in [github-stars.md](github-stars.md)):
+  - **Migration `0006_github_stars`** (additive): `github_repos`, immutable `github_repo_revisions`, `github_sync_runs`, `github_file_reads`, `github_trees`, `learn_message_sources`.
+  - **Repositories as items:** each repository is a `github` item with no X revision, so the X import, FTS, reindex and Phase 3 projections are untouched.
+  - **Package `github/`:**
+    - `client`: token loader, bounded HTTP, rate-limit and retry handling, fixed error codes;
+    - `store`;
+    - `sync`: an in-process scheduler thread that runs at start and every 6 h, with Sync now, resume after restart and wait-for-reset;
+    - `inspect`: bounded source-file reads.
+  - **API:** `GET /api/v1/github/status`, `POST /api/v1/github/sync`, `GET /api/v1/github/repos/{id}`. `ItemSummary` gains `source` and `repo`; Learn messages gain `sources`.
+  - **Organizer:** repositories are organized into GitHub and technical topics, and Home search matches their words.
+  - **Learn:** a `Source` abstraction (post or repository), repository instructions, and stored per-answer references. Code questions read files outside the write lock.
+  - **Web:**
+    - *GitHub Stars* card on Import;
+    - repository cards in search and topics;
+    - new page `/github/[id]` (README, details, topics, Learn with linked `path @ commit` references);
+    - the empty Home now shows the topic map (repositories without posts).
+
+  **Evidence:**
+
+  | Check | Result |
+  | --- | --- |
+  | `tests.test_github_stars` | 6/6, three consecutive runs (scripted GitHub; see github-stars.md for coverage) |
+  | `tests.test_learn` + `tests.test_library_map` + `tests.test_api_security` | 61/61 |
+  | Full offline suite | 449 run / 448 pass / 1 expected skip / 0 fail |
+  | Integrated browser (`integrated-session`, `-flow`, `-library-map`, new `-github`, `--no-deps`) | 7/7 |
+  | Typecheck, lint, OpenAPI snapshot, regenerated TypeScript types | pass / in sync |
+  | **Live GitHub, owner's token, real `serve` on a disposable DB, `--learn disabled`** | 60 public stars imported automatically in 61 requests (60 READMEs). Organized: 60 in GitHub, 59 also in a technical topic, 1 for review. Stored README equals the API's. Sync now: 2 requests, no downloads. Live source inspection: 5 requests, 3 files at one commit; the Learn context holds exactly the README and those files. Token absent from the DB; 0 Sarvam requests |
+
+  The disposable live database (the owner's public star data only) is in this session's temporary scratchpad, not the repository.
+
+  **Not run:** a real Sarvam answer about a repository (needs the owner's go-ahead to spend credits). The other integrated specs and the mock-UI suite were not run; D-72's note about `30-keyboard`, `40-matrix`, `80-lessons-memory` and the mock specs still applies.
+
+  **Limitations:**
+  - No notes or triage on repositories.
+  - Repositories are not in All posts or FTS (their word search is a separate scan).
+  - A new repository whose README download fails stays hidden until the next run.
+  - Choosing files is heuristic.
+  - Auto sync runs only while the app runs.
+
+  **Next gate:** owner testing (steps in github-stars.md, including the first real repository Learn answer), then commit and merge by the owner.
 
 - **D-72 follow-up: ready-to-use Home, simplified navigation, fully automatic organizing. Offline and real-stack verification PASS (self-review); ₹0 spent; no paid call is ever made automatically (2026-11-02, Claude Code).**
 

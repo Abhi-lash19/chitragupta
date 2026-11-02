@@ -34,6 +34,7 @@ ErrorCode = Literal[
     "learn_disabled", "learn_key_missing", "learn_retention_unconfirmed", "learn_key_file_invalid",
     "answer_in_progress",
     "library_map_unavailable", "embeddings_unavailable", "embedding_model_missing", "embedding_model_mismatch",
+    "github_unavailable", "github_token_missing", "github_token_file_invalid",
 ]
 
 
@@ -131,8 +132,25 @@ def no_labels() -> Labels:
     return Labels(intent=None, topics=[], categories=[])
 
 
+class RepoBrief(Response):
+    """A starred GitHub repository's card facts (``ItemSummary.source == "github"``)."""
+    full_name: str
+    html_url: str
+    language: str | None
+    stargazers: int | None = Field(description="Stars when last synced")
+    starred: bool = Field(description="False once the owner unstarred it on GitHub (kept here)")
+    starred_at: Timestamp | None
+    unstarred_at: Timestamp | None
+    readme_state: Literal["present", "missing", "not_text"]
+    archived: bool
+    topics: list[str]
+
+
 class ItemSummary(Response):
     id: ItemId
+    source: Literal["x", "github"] = Field(default="x", description="x: a saved post; github: a starred repository "
+                                           "(author_label is its full name, published_at its star date)")
+    repo: RepoBrief | None = None
     author_label: str | None
     author_handle: str | None
     published_at: Timestamp | None

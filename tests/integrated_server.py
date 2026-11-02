@@ -6,7 +6,8 @@ Creates a private disposable directory, migrates an empty local library database
 `migrate` command and writes two invented exports beside it: synthetic-620 and a re-import variant with
 three edited bodies that become conflicting revisions. It then runs the real `chitragupta serve` path in
 this process: verify-only startup, loopback bind, one worker, no access log, a one-time launch token on
-stdout. Synthetic data only; nothing is fetched and nothing is written inside the repository.
+stdout. Synthetic data only; nothing is fetched and nothing is written inside the repository. Sarvam and
+GitHub are loopback stand-ins with invented keys; the owner's key and token files are never read.
 """
 import argparse
 import copy
@@ -128,6 +129,102 @@ def start_mock_sarvam(root: Path):
     runner.AI_ENV = keys
 
 
+MOCK_GITHUB_TOKEN = "ghp_e2e_invented_token_not_a_secret"
+MOCK_COMMIT = "e2e0000000000000000000000000000000000e2e"
+MOCK_REPOS = [   # invented repositories (loopback only); the second has no README
+    {"id": 7001, "name": "planloop", "description": "Agents that plan and call tools in a loop", "topics": ["agents", "llm"],
+     "language": "Python", "readme": "# planloop\n\nAn invented agent framework: a planner calls tools and retries failed steps.",
+     "files": {"src/planloop/planner.py": "def plan(goal):\n    \"\"\"Split a goal into steps.\"\"\"\n    return [goal]\n",
+               "pyproject.toml": "[project]\nname = \"planloop\"\n"}},
+    {"id": 7002, "name": "shipit", "description": "Deploy containers to Kubernetes with one command", "topics": ["kubernetes"],
+     "language": "Go", "readme": None, "files": {}},
+    {"id": 7003, "name": "sqltune", "description": "Index advice for PostgreSQL queries", "topics": ["postgres", "database"],
+     "language": "Rust", "readme": "# sqltune\n\nSuggests PostgreSQL indexes from slow query logs.", "files": {}},
+]
+
+
+class MockGitHub(BaseHTTPRequestHandler):
+    """Loopback stand-in for api.github.com (test-only, invented repositories): stars, READMEs with ETags,
+    commits, trees and file contents, so the browser can exercise sync, README display and repository Learn."""
+    base = ""
+
+    def log_message(self, *_args):
+        pass
+
+    def _json(self, status, payload, headers=()):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("x-ratelimit-remaining", "4999")
+        self.send_header("x-ratelimit-reset", "1893456000")
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        import base64
+        import hashlib
+        from urllib.parse import unquote, urlparse
+        if self.headers.get("Authorization") != "Bearer " + MOCK_GITHUB_TOKEN:
+            return self._json(401, {"message": "Bad credentials"})
+        path = unquote(urlparse(self.path).path)
+        if path == "/user/starred":
+            return self._json(200, [{"starred_at": f"2026-10-0{3 - i}T08:00:00Z", "repo": {
+                "id": r["id"], "name": r["name"], "full_name": f"e2e-octo/{r['name']}", "owner": {"login": "e2e-octo"},
+                "html_url": f"https://github.com/e2e-octo/{r['name']}", "description": r["description"],
+                "homepage": None, "language": r["language"], "topics": r["topics"], "license": {"spdx_id": "MIT"},
+                "archived": False, "fork": False, "default_branch": "main", "private": False,
+                "created_at": "2025-01-01T00:00:00Z", "pushed_at": "2026-09-01T00:00:00Z",
+                "stargazers_count": 42, "forks_count": 3}} for i, r in enumerate(MOCK_REPOS)])
+        parts = path.split("/")
+        repo = next((r for r in MOCK_REPOS if parts[2:4] == ["e2e-octo", r["name"]]), None)
+        if repo is None:
+            return self._json(404, {"message": "Not Found"})
+        if parts[4:5] == ["readme"]:
+            if repo["readme"] is None:
+                return self._json(404, {"message": "Not Found"})
+            sha = hashlib.sha1(repo["readme"].encode()).hexdigest()
+            if self.headers.get("If-None-Match") == f'"{sha}"':
+                self.send_response(304)
+                self.end_headers()
+                return None
+            return self._json(200, {"path": "README.md", "sha": sha, "encoding": "base64",
+                                    "content": base64.b64encode(repo["readme"].encode()).decode()},
+                              headers=[("ETag", f'"{sha}"')])
+        if parts[4:5] == ["commits"]:
+            body = MOCK_COMMIT.encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return None
+        if parts[4:6] == ["git", "trees"]:
+            return self._json(200, {"truncated": False, "tree": [{"path": p, "type": "blob", "size": len(t)}
+                                                                 for p, t in repo["files"].items()]})
+        if parts[4:5] == ["contents"]:
+            text = repo["files"].get("/".join(parts[5:]))
+            if text is None:
+                return self._json(404, {"message": "Not Found"})
+            return self._json(200, {"type": "file", "path": "/".join(parts[5:]), "size": len(text), "encoding": "base64",
+                                    "sha": hashlib.sha1(text.encode()).hexdigest(),
+                                    "content": base64.b64encode(text.encode()).decode()})
+        return self._json(404, {"message": "Not Found"})
+
+
+def start_mock_github(root: Path):
+    """GitHub Stars talks to the loopback mock with an invented token; the owner's real token file is never read."""
+    import chitragupta.github.client as client
+    import chitragupta.github.sync as sync
+    server = ThreadingHTTPServer(("127.0.0.1", 0), MockGitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    token = root / "e2e-github-token.local"
+    token.write_text(f"GITHUB_STARS_TOKEN={MOCK_GITHUB_TOKEN}\n", encoding="utf-8")
+    client.API = sync.API = f"http://127.0.0.1:{server.server_address[1]}"
+    sync.TOKEN_ENV = token
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="integrated_server")
     parser.add_argument("--api-port", type=int, required=True)
@@ -145,6 +242,7 @@ def main(argv: list[str]) -> int:
         return 2
     print(f"E2E directory: {root}", flush=True)
     start_mock_sarvam(root)
+    start_mock_github(root)
     # Phase 3: the explicit offline fake provider lets 70-learning set a policy; no provider is ever contacted.
     return cli(["serve", "--database", str(database), "--port", str(args.api_port),
                 "--frontend-port", str(args.frontend_port), "--learning-provider", "fake"])

@@ -1,17 +1,34 @@
 "use client";
-// Learn: a ChatGPT-like conversation about this one post, answered by a real model (Sarvam) on the server.
-// No form, policy or worker: type a question (or pick a starter) and the answer streams in. The server keeps
-// answering if the page closes; reopening the post follows the same answer. Failed, stopped and cut-off
-// answers keep their honest state, and the allowance shows what has been charged.
+// Learn: a ChatGPT-like conversation about one saved post or starred repository, answered by a real model
+// (Sarvam) on the server. No form, policy or worker: type a question (or pick a starter) and the answer streams
+// in. The server keeps answering if the page closes; reopening the page follows the same answer. Failed, stopped
+// and cut-off answers keep their honest state, and the allowance shows what has been charged. A repository
+// answer lists exactly what it was given: the README revision and any source files (path at a commit).
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { asApiError, useApi } from "@/lib/api/provider";
-import type { ItemDetail, LearnConversation, LearnEvent, LearnMessage } from "@/lib/api/types";
+import type { LearnConversation, LearnEvent, LearnMessage, LearnSourceRef } from "@/lib/api/types";
 import { formatMicros } from "@/lib/format";
 import { Dialog } from "./dialog";
 import { MarkdownText } from "./markdown-text";
 import { Badge, Button, Card, SectionTitle, Skeleton } from "./ui";
 
-const STARTERS = ["Explain this post simply", "What are the key ideas here?", "Why does this matter?", "Give me a concrete example"];
+type Kind = "post" | "repo";
+const STARTERS: Record<Kind, string[]> = {
+  post: ["Explain this post simply", "What are the key ideas here?", "Why does this matter?", "Give me a concrete example"],
+  repo: ["What does this repository do?", "How do I get started with it?", "How is the code organized?", "When would I use it?"],
+};
+const WORDS: Record<Kind, { noun: string; intro: string; earlier: string; quotes: string }> = {
+  post: {
+    noun: "post",
+    intro: "Ask anything about this post. Answers say “The post says” for what comes from the post and “Beyond the post” for general explanation. Your question and this post's text, author, date and links go to Sarvam; your notes and other posts do not.",
+    earlier: "From an earlier version of this post", quotes: "not found in the post",
+  },
+  repo: {
+    noun: "repository",
+    intro: "Ask anything about this repository. Answers say “The README says” or name the file for what comes from the repository, and “Beyond the repository” for general explanation. For a question about the code, up to 3 relevant public source files are read from GitHub at its current commit, and every answer lists exactly what it read. Your question, this repository's details, README and those files go to Sarvam; your notes and other items do not.",
+    earlier: "From an earlier version of this repository", quotes: "not found in the README or files read",
+  },
+};
 
 /** Why an answer is not complete. Every reason is a fixed server code. */
 const REASONS: Record<string, string> = {
@@ -48,7 +65,7 @@ const REFUSALS: Record<string, string> = {
   answer_in_progress: "Not sent: wait for the current answer to finish, or stop it first.",
   context_too_large: "Not sent: this conversation is too long. Clear it and start again.",
   invalid_request: "Not sent: write a question of up to 2,000 characters.",
-  not_found: "This post is no longer available.",
+  not_found: "This item is no longer available.",
   rate_limited: "Not sent: too many requests in a minute. Wait a moment.",
 };
 
@@ -63,7 +80,8 @@ function upsert(messages: LearnMessage[], message: LearnMessage): LearnMessage[]
   return messages.some((m) => m.id === message.id) ? messages.map((m) => (m.id === message.id ? message : m)) : [...messages, message];
 }
 
-export default function LearnPanel({ item }: { item: ItemDetail }) {
+export default function LearnPanel({ item, kind = "post", repoUrl }: { item: { id: string }; kind?: Kind; repoUrl?: string }) {
+  const words = WORDS[kind];
   const api = useApi();
   const [data, setData] = useState<LearnConversation | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -245,9 +263,7 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
         </div>
       ) : <Skeleton className="h-24" />) : (
         <>
-          <p className="text-sm text-ink-2">
-            Ask anything about this post. Answers say “The post says” for what comes from the post and “Beyond the post” for general explanation. Your question and this post&apos;s text, author, date and links go to Sarvam ({data.setup.model}); your notes and other posts do not.
-          </p>
+          <p className="text-sm text-ink-2">{words.intro} Model: {data.setup.model}.</p>
           {setup && !setup.ready ? (
             <div role="note" className="rounded-md border border-warn bg-warn-soft p-3 text-base text-ink" data-testid="learn-setup">
               <p className="font-semibold">Learn is not set up yet. Nothing will be sent.</p>
@@ -262,7 +278,7 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
                   {m.role === "user" ? (
                     <p dir="auto" className="bidi-isolate whitespace-pre-wrap wrap-anywhere">{m.content}</p>
                   ) : (
-                    <AnswerView message={m} currentRevision={data.current_revision_id} busy={busy}
+                    <AnswerView message={m} currentRevision={data.current_revision_id} busy={busy} words={words} repoUrl={repoUrl}
                       question={messages[index - 1]?.role === "user" ? messages[index - 1]!.content : null}
                       continuable={index === lastAnswer && (m.state === "interrupted" || m.state === "failed") && !!m.content.trim()
                         && m.revision_id === data.current_revision_id}
@@ -273,7 +289,7 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
             </ol>
           ) : setup?.ready ? (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Starter questions">
-              {STARTERS.map((starter) => (
+              {STARTERS[kind].map((starter) => (
                 <Button key={starter} busy={busy} onClick={() => void send(starter)}>{starter}</Button>
               ))}
             </div>
@@ -281,7 +297,7 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
           <form onSubmit={submit} className="flex flex-col gap-2">
             <label htmlFor="learn-question" className="text-base font-medium text-ink">Your question</label>
             <textarea id="learn-question" value={draft} maxLength={2000} rows={3} onChange={(e) => setDraft(e.target.value)} onKeyDown={keyDown}
-              placeholder={messages.length ? "Ask a follow-up…" : "Ask anything about this post…"}
+              placeholder={messages.length ? "Ask a follow-up…" : `Ask anything about this ${words.noun}…`}
               className="w-full rounded-md border border-control bg-surface px-3 py-2 text-base text-ink placeholder:text-ink-3" />
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" variant="primary" busy={busy || !!running}>Ask</Button>
@@ -300,7 +316,7 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
         {notice ? <p className={`text-base ${TONE[notice.tone]}`}>{notice.text}</p> : null}
       </div>
       <Dialog open={confirmClear} onClose={() => setConfirmClear(false)} title="Clear this conversation?"
-        description="Every question and answer about this post is deleted. Charges already made stay in the allowance.">
+        description={`Every question and answer about this ${words.noun} is deleted. Charges already made stay in the allowance.`}>
         <div className="flex flex-wrap gap-3">
           <Button variant="danger" onClick={() => void clear()}>Clear conversation</Button>
           <Button data-autofocus onClick={() => setConfirmClear(false)}>Keep it</Button>
@@ -310,9 +326,27 @@ export default function LearnPanel({ item }: { item: ItemDetail }) {
   );
 }
 
-function AnswerView({ message: m, currentRevision, question, busy, continuable, onRetry, onContinue }: {
+/** Exactly what a repository answer was given; a file links to that file at that commit on GitHub. */
+function Sources({ sources, repoUrl }: { sources: LearnSourceRef[]; repoUrl?: string }) {
+  if (!sources.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-3" data-testid="learn-sources">
+      <span>Read for this answer:</span>
+      {sources.map((s, n) => s.kind === "readme" ? (
+        <span key={n}>{s.path ?? "README"} (saved README)</span>
+      ) : repoUrl && s.path ? (
+        <a key={n} href={`${repoUrl}/blob/${s.ref}/${s.path.split("/").map(encodeURIComponent).join("/")}`} target="_blank" rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center font-mono text-accent-strong underline underline-offset-2 wrap-anywhere">
+          {s.path} @ {s.ref.slice(0, 7)}
+        </a>
+      ) : <span key={n} className="font-mono">{s.path} @ {s.ref.slice(0, 7)}</span>)}
+    </div>
+  );
+}
+
+function AnswerView({ message: m, currentRevision, question, busy, continuable, onRetry, onContinue, words, repoUrl }: {
   message: LearnMessage; currentRevision: string | null; question: string | null; busy: boolean; continuable: boolean;
-  onRetry: (question: string) => void; onContinue: () => void;
+  onRetry: (question: string) => void; onContinue: () => void; words: (typeof WORDS)[Kind]; repoUrl?: string;
 }) {
   const tokens = m.input_tokens !== null && m.output_tokens !== null ? `${m.input_tokens + m.output_tokens} tokens` : null;
   const parts = m.calls && m.calls > 1 ? ` · ${m.calls} parts` : "";
@@ -323,10 +357,11 @@ function AnswerView({ message: m, currentRevision, question, busy, continuable, 
         {m.state === "streaming" ? <Badge tone="accent">{m.content ? "Answering…" : "Thinking…"}</Badge> : null}
         {m.state === "failed" ? <Badge tone="danger">Failed</Badge> : null}
         {m.state === "interrupted" ? <Badge tone="warn">Incomplete</Badge> : null}
-        {m.revision_id && currentRevision && m.revision_id !== currentRevision ? <Badge tone="warn">From an earlier version of this post</Badge> : null}
-        {m.unverified_quotes ? <Badge tone="warn">{m.unverified_quotes === 1 ? "1 quote" : `${m.unverified_quotes} quotes`} not found in the post</Badge> : null}
+        {m.revision_id && currentRevision && m.revision_id !== currentRevision ? <Badge tone="warn">{words.earlier}</Badge> : null}
+        {m.unverified_quotes ? <Badge tone="warn">{m.unverified_quotes === 1 ? "1 quote" : `${m.unverified_quotes} quotes`} {words.quotes}</Badge> : null}
       </div>
       {m.content ? <MarkdownText text={m.content} /> : m.state === "streaming" ? <Skeleton className="h-6 w-2/3" /> : null}
+      <Sources sources={m.sources ?? []} repoUrl={repoUrl} />
       {m.state === "failed" || m.state === "interrupted" ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-warn">{REASONS[m.reason ?? ""] ?? "This answer did not finish."}{m.content && m.reason !== "budget_exhausted" ? " Only the part shown arrived." : ""}</p>

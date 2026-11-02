@@ -195,6 +195,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/github/repos/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Github Repo */
+        get: operations["getGitHubRepo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/github/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Github Status */
+        get: operations["getGitHubStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/github/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Github
+         * @description Sync now: list every public starred repository and fetch new or changed READMEs, in the background.
+         */
+        post: operations["syncGitHub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -2373,7 +2427,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress" | "library_map_unavailable" | "embeddings_unavailable" | "embedding_model_missing" | "embedding_model_mismatch";
+            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress" | "library_map_unavailable" | "embeddings_unavailable" | "embedding_model_missing" | "embedding_model_mismatch" | "github_unavailable" | "github_token_missing" | "github_token_file_invalid";
         };
         /** Evidence */
         Evidence: {
@@ -2466,6 +2520,164 @@ export interface components {
         FetchResults: {
             /** Fetches */
             fetches: components["schemas"]["Fetch"][];
+        };
+        /** GitHubCounts */
+        GitHubCounts: {
+            /** Starred */
+            starred: number;
+            /** Total */
+            total: number;
+            /** Unstarred */
+            unstarred: number;
+            /** With Readme */
+            with_readme: number;
+        };
+        /** GitHubRepo */
+        GitHubRepo: {
+            annotation: components["schemas"]["Annotation"];
+            /** Archived */
+            archived: boolean;
+            /** Current Revision Id */
+            current_revision_id: string;
+            /** Default Branch */
+            default_branch: string | null;
+            /** Description */
+            description: string | null;
+            /**
+             * First Seen At
+             * @description UTC ISO 8601 timestamp
+             */
+            first_seen_at: string;
+            /** Fork */
+            fork: boolean;
+            /** Forks */
+            forks: number | null;
+            /** Full Name */
+            full_name: string;
+            /** Homepage */
+            homepage: string | null;
+            /** Html Url */
+            html_url: string;
+            /** Id */
+            id: string;
+            labels: components["schemas"]["Labels"];
+            /** Language */
+            language: string | null;
+            /**
+             * Last Seen At
+             * @description UTC ISO 8601 timestamp
+             */
+            last_seen_at: string;
+            /** License */
+            license: string | null;
+            /** Pushed At */
+            pushed_at: string | null;
+            readme: components["schemas"]["Readme"];
+            /** Repo Id */
+            repo_id: number;
+            /** Stargazers */
+            stargazers: number | null;
+            /** Starred */
+            starred: boolean;
+            /** Starred At */
+            starred_at: string | null;
+            /** Topics */
+            topics: string[];
+            /** Unstarred At */
+            unstarred_at: string | null;
+        };
+        /** GitHubRun */
+        GitHubRun: {
+            /** Added */
+            added: number;
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /**
+             * Error
+             * @description Fixed code when the run failed
+             */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /** Pages */
+            pages: number;
+            /** Rate Limit Remaining */
+            rate_limit_remaining: number | null;
+            /** Rate Limit Reset */
+            rate_limit_reset: string | null;
+            /**
+             * Readmes Fetched
+             * @description READMEs downloaded (new or changed)
+             */
+            readmes_fetched: number;
+            /**
+             * Readmes Unchanged
+             * @description READMEs checked and unchanged (304, nothing downloaded)
+             */
+            readmes_unchanged: number;
+            /**
+             * Requests
+             * @description GitHub API requests this run made
+             */
+            requests: number;
+            /** Restarred */
+            restarred: number;
+            /**
+             * Seen
+             * @description Public starred repositories listed in this run
+             */
+            seen: number;
+            /** Skipped Private */
+            skipped_private: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "done" | "failed" | "cancelled";
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "auto" | "manual";
+            /**
+             * Unstarred
+             * @description Repositories no longer starred on GitHub (kept here)
+             */
+            unstarred: number;
+            /**
+             * Updated
+             * @description Repositories whose name, description, topics or other details changed
+             */
+            updated: number;
+            /**
+             * Updated At
+             * @description UTC ISO 8601 timestamp
+             */
+            updated_at: string;
+        };
+        /** GitHubStatus */
+        GitHubStatus: {
+            /** Configured */
+            configured: boolean;
+            counts: components["schemas"]["GitHubCounts"];
+            /** Interval Hours */
+            interval_hours: number;
+            /** Issue */
+            issue: ("github_unavailable" | "github_token_missing" | "github_token_file_invalid") | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /**
+             * Next Auto At
+             * @description When automatic sync runs next (while the app runs)
+             */
+            next_auto_at: string | null;
+            /** @description The open run, else the latest */
+            run: components["schemas"]["GitHubRun"] | null;
         };
         /** Grant */
         Grant: {
@@ -2656,6 +2868,14 @@ export interface components {
             published_at: string | null;
             /** Removed */
             removed: boolean;
+            repo: components["schemas"]["RepoBrief"] | null;
+            /**
+             * Source
+             * @description x: a saved post; github: a starred repository (author_label is its full name, published_at its star date)
+             * @default x
+             * @enum {string}
+             */
+            source: "x" | "github";
             /** Topics */
             topics: string[];
             /** User Title */
@@ -2780,6 +3000,12 @@ export interface components {
              */
             role: "user" | "assistant";
             /**
+             * Sources
+             * @description Repository answers: the README revision and source files (path, commit, blob) given to the model; empty for posts
+             * @default []
+             */
+            sources: components["schemas"]["LearnSourceRef"][];
+            /**
              * State
              * @enum {string}
              */
@@ -2810,6 +3036,32 @@ export interface components {
             provider: string;
             /** Ready */
             ready: boolean;
+        };
+        /**
+         * LearnSourceRef
+         * @description Exactly what an answer about a repository was given: its README revision or a file at a commit.
+         */
+        LearnSourceRef: {
+            /**
+             * Blob Sha
+             * @description Git blob sha of the README or file that was read
+             */
+            blob_sha: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "readme" | "file";
+            /**
+             * Path
+             * @description README or file path in the repository
+             */
+            path: string | null;
+            /**
+             * Ref
+             * @description readme: the saved README revision id; file: the exact commit sha
+             */
+            ref: string;
         };
         /**
          * Learning
@@ -3905,6 +4157,32 @@ export interface components {
              */
             state: "queued" | "approval_paused" | "budget_paused" | "leased" | "retry_wait" | "uncertain" | "failed" | "completed" | "completed_limited" | "cancelled" | "superseded";
         };
+        /** Readme */
+        Readme: {
+            /** Checked At */
+            checked_at: string | null;
+            /** Path */
+            path: string | null;
+            /** Revision Id */
+            revision_id: string;
+            /**
+             * Sha
+             * @description Git blob sha of the README that was saved
+             */
+            sha: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "present" | "missing" | "not_text";
+            /**
+             * Text
+             * @description The original README text (Markdown), unchanged
+             */
+            text: string;
+            /** Truncated */
+            truncated: boolean;
+        };
         /** ReconcileRequest */
         ReconcileRequest: {
             /** Limit */
@@ -3986,6 +4264,41 @@ export interface components {
         RemovalState: {
             /** Removed */
             removed: boolean;
+        };
+        /**
+         * RepoBrief
+         * @description A starred GitHub repository's card facts (``ItemSummary.source == "github"``).
+         */
+        RepoBrief: {
+            /** Archived */
+            archived: boolean;
+            /** Full Name */
+            full_name: string;
+            /** Html Url */
+            html_url: string;
+            /** Language */
+            language: string | null;
+            /**
+             * Readme State
+             * @enum {string}
+             */
+            readme_state: "present" | "missing" | "not_text";
+            /**
+             * Stargazers
+             * @description Stars when last synced
+             */
+            stargazers: number | null;
+            /**
+             * Starred
+             * @description False once the owner unstarred it on GitHub (kept here)
+             */
+            starred: boolean;
+            /** Starred At */
+            starred_at: string | null;
+            /** Topics */
+            topics: string[];
+            /** Unstarred At */
+            unstarred_at: string | null;
         };
         /** Report */
         Report: {
@@ -5812,6 +6125,232 @@ export interface operations {
             };
             /** @description Fixed error code */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getGitHubRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubRepo"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getGitHubStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubStatus"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    syncGitHub: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubStatus"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

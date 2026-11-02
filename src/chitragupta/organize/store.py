@@ -4,13 +4,15 @@ Invariants (all owner-scoped, local backend):
 - Source rows, annotations, manual flat topics and category choices are never written here.
 - An owner's placement (accepted or rejected) is never changed by automatic organizing or Sarvam; a rejected
   node is never proposed again for that item.
-- Counts include only current, non-removed items of the configured collection and active nodes.
+- Counts include only current, non-removed items of the configured collection, the owner's starred GitHub
+  repositories (unstarred ones stay: nothing is deleted) and active nodes.
 - Organizing is idempotent and resumable: an item is (re)organized when its current revision or the embedding
   model changed, or, for an owner-started run, when it is still waiting for review.
 """
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import unicodedata
 
@@ -50,16 +52,30 @@ def clean_keywords(values) -> list[str]:
 
 # --- visibility ------------------------------------------------------------------------------------------
 def visible(repo, owner) -> dict[str, str]:
-    """item id -> current revision id, for current, non-removed items of the configured collection."""
+    """item id -> current revision id, for current, non-removed items of the configured collection, plus the
+    owner's GitHub repositories (their revision ids come from the GitHub revision table)."""
+    from ..github import store as github
+    out = github.visible(repo, owner)
     collection = repo._collection_id(owner)
     if collection is None:
-        return {}
+        return out
     rows = repo._batch([(
         "SELECT i.id, i.current_revision_id FROM items i JOIN library_entries e ON e.owner_id=i.owner_id "
         "AND e.item_id=i.id AND e.revision_id=i.current_revision_id JOIN collection_items c ON c.owner_id=i.owner_id "
         "AND c.item_id=i.id AND c.collection_id=? AND c.user_removed_at IS NULL WHERE i.owner_id=?",
         (collection, owner))])[0]
-    return {r[0]: r[1] for r in rows}
+    return out | {r[0]: r[1] for r in rows}
+
+
+def github_items(repo, owner, item_ids) -> set[str]:
+    ids = list(item_ids)
+    found: set[str] = set()
+    for start in range(0, len(ids), 200):
+        part = ids[start:start + 200]
+        marks = ",".join("?" * len(part))
+        found |= {r[0] for r in repo._batch([(f"SELECT item_id FROM github_repos WHERE owner_id=? "
+                                              f"AND item_id IN ({marks})", (owner, *part))])[0]}
+    return found
 
 
 # --- taxonomy ----------------------------------------------------------------------------------------------
@@ -274,10 +290,15 @@ def remaining(repo, owner, model, *, since=None) -> int:
 
 
 def item_inputs(repo, owner, item_ids) -> dict[str, dict]:
-    """Text, links, revision and any stored vector for each item (read inside the caller's snapshot)."""
+    """Text, links, revision and any stored vector for each item (read inside the caller's snapshot). A GitHub
+    repository's text is its name, description, topics, language and README; its link is the repository."""
+    from ..github import store as github
+    repos = github_items(repo, owner, item_ids)
+    out = github.item_inputs(repo, owner, [i for i in item_ids if i in repos])
     current = visible(repo, owner)
-    out = {}
     for item_id in item_ids:
+        if item_id in repos:
+            continue
         revision = current.get(item_id)
         if revision is None:
             continue
@@ -292,10 +313,23 @@ def item_inputs(repo, owner, item_ids) -> dict[str, dict]:
 
 
 def keyword_hits(repo, owner, node_keywords: dict[str, list[str]], item_ids) -> dict[str, set[str]]:
-    """item id -> nodes whose keywords occur in the item's text, through the existing FTS5 index."""
+    """item id -> nodes whose keywords occur in the item's text, through the existing FTS5 index (posts) or a
+    whole-word phrase match on the organizing text (GitHub repositories, which are not in the post index)."""
     hits: dict[str, set[str]] = {i: set() for i in item_ids}
     if not item_ids:
         return hits
+    repos = github_items(repo, owner, item_ids)
+    if repos:
+        from ..github import store as github
+        texts = {i: v["text"].casefold() for i, v in github.item_inputs(repo, owner, list(repos)).items()}
+        for node, words in node_keywords.items():
+            patterns = [re.compile(r"(?<!\w)" + re.escape(w.casefold()) + r"(?!\w)") for w in words if w.strip()]
+            for item_id, text in texts.items():
+                if any(p.search(text) for p in patterns):
+                    hits[item_id].add(node)
+        item_ids = [i for i in item_ids if i not in repos]
+        if not item_ids:
+            return hits
     marks = ",".join("?" * len(item_ids))
     for node, words in node_keywords.items():
         phrases = [w for w in words if w.strip()]

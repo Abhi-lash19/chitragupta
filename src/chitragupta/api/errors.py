@@ -27,6 +27,8 @@ STATUS = {
     # Library map: local embedding setup problems name the fix.
     "library_map_unavailable": 409, "embeddings_unavailable": 409, "embedding_model_missing": 409,
     "embedding_model_mismatch": 409,
+    # GitHub Stars: setup problems name the fix; nothing is requested from GitHub while any applies.
+    "github_unavailable": 409, "github_token_missing": 409, "github_token_file_invalid": 409,
 }
 
 

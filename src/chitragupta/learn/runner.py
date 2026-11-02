@@ -156,10 +156,10 @@ class LearnRunner:
         conversations.recover(repo, answers, spends)
 
     # --- operations (called by the service under its write lock) ---------------------------------------
-    def send(self, repo, owner: str, item_id: str, text: str) -> Live:
+    def send(self, repo, owner: str, item_id: str, text: str, files: list[str] | None = None) -> Live:
         return self._begin(repo, lambda limit, provider, register: conversations.prepare(
             repo, owner, item_id, text, provider=provider.name, model=provider.model, call_limit=limit,
-            register=register))
+            register=register, files=files))
 
     def continue_answer(self, repo, owner: str, answer_id: str) -> Live:
         return self._begin(repo, lambda limit, provider, register: conversations.prepare_continue(
@@ -355,8 +355,9 @@ class LearnRunner:
         def save(repo):
             conversations.finish(repo, turn, content=content, state=state, reason=reason)
             with repo.snapshot():
+                refs = conversations.sources_of(repo, turn.owner, [turn.answer_id]).get(turn.answer_id)
                 return {"answer": conversations.message_view(conversations.answer_row(repo, turn.owner, turn.answer_id),
-                                                             {"content": content}),
+                                                             {"content": content}, refs),
                         "budget": conversations.budget(repo)}
         try:
             return self._write(save)

@@ -184,3 +184,10 @@ export type PathEntry = Schemas["PathEntry"];
 export type MapSearch = Schemas["MapSearch"];
 export type MapSort = "newest" | "oldest" | "best_match" | "a_z" | "z_a";
 export type PlacementAction = Schemas["PlacementChange"]["action"];
+
+// GitHub Stars: starred repositories synced read-only from GitHub; Learn answers name exactly what they read.
+export type GitHubStatus = Schemas["GitHubStatus"];
+export type GitHubRun = Schemas["GitHubRun"];
+export type GitHubRepo = Schemas["GitHubRepo"];
+export type RepoBrief = Schemas["RepoBrief"];
+export type LearnSourceRef = Schemas["LearnSourceRef"];

@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Dialog } from "@/components/dialog";
 import { BackIcon, InboxIcon } from "@/components/icons";
-import { ItemRow, ItemRowSkeleton } from "@/components/item-row";
+import { ItemRow, ItemRowSkeleton, itemHref } from "@/components/item-row";
 import { ORIGIN_TEXT, REASON_TEXT } from "@/components/library-map";
 import { ErrorState } from "@/components/states";
 import { Button, Card, LiveStatus, SectionTitle, SelectField, StatePanel, TextField } from "@/components/ui";
@@ -199,7 +199,7 @@ export default function MapNodePage() {
                     <ul className="flex"><ItemRow item={item} /></ul>
                     <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-2" data-testid="placement-reason">
                       <span>{placements.map((p) => `${p.name}: ${ORIGIN_TEXT[p.origin]} (${REASON_TEXT[p.reason]})`).join(" · ")}</span>
-                      <Link href={`/items/${item.id}#learn`} prefetch={false} className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 font-medium text-accent-strong hover:underline">Learn</Link>
+                      <Link href={`${itemHref(item)}#learn`} prefetch={false} className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 font-medium text-accent-strong hover:underline">Learn</Link>
                     </p>
                   </li>
                 ))}

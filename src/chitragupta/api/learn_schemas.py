@@ -14,6 +14,14 @@ class LearnQuestion(Request):
     text: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
 
 
+class LearnSourceRef(Response):
+    """Exactly what an answer about a repository was given: its README revision or a file at a commit."""
+    kind: Literal["readme", "file"]
+    path: str | None = Field(description="README or file path in the repository")
+    ref: str = Field(description="readme: the saved README revision id; file: the exact commit sha")
+    blob_sha: str | None = Field(description="Git blob sha of the README or file that was read")
+
+
 class LearnMessage(Response):
     id: ItemId
     role: Literal["user", "assistant"]
@@ -33,6 +41,8 @@ class LearnMessage(Response):
                                                          "or not_sent when refused before execution")
     unverified_quotes: int | None = Field(description="Quoted passages in a complete answer not found in the post")
     calls: int | None = Field(description="Provider calls this answer used (continuations included)")
+    sources: list[LearnSourceRef] = Field(default=[], description="Repository answers: the README revision and "
+                                          "source files (path, commit, blob) given to the model; empty for posts")
 
 
 class LearnBudget(Response):
