@@ -25,10 +25,11 @@ import re
 import stat
 import time
 
+from ..config_paths import GITHUB_ENV_VARIABLE, REPO_ROOT, configured
 from ..contracts import SafeError
 from ..learning.providers import Secret
 
-TOKEN_ENV = Path(__file__).resolve().parents[3] / ".env.chitragupta-github-local"
+TOKEN_ENV = configured(GITHUB_ENV_VARIABLE, REPO_ROOT / ".env.chitragupta-github-local")
 TOKEN_KEY = "GITHUB_STARS_TOKEN"
 MAX_ENV_BYTES = 4096
 API = "https://api.github.com"

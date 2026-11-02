@@ -22,11 +22,12 @@ import stat
 import time
 from urllib.parse import quote
 
+from ..config_paths import AI_ENV_VARIABLE, REPO_ROOT, configured
 from ..contracts import SafeError
 from .providers import OpenAICompatibleAdapter, ProviderProfile, Secret
 
 BASE_URL = "https://openrouter.ai/api/v1"
-AI_ENV = Path(__file__).resolve().parents[3] / ".env.chitragupta-ai-local"
+AI_ENV = configured(AI_ENV_VARIABLE, REPO_ROOT / ".env.chitragupta-ai-local")
 KEY = "OPENROUTER_API_KEY"
 # Tolerated in the shared file, never read here (Sarvam's key and retention confirmation belong to Learn).
 DISABLED_KEYS = frozenset({"GROQ_API_KEY", "SARVAM_API_KEY", "SARVAM_DATA_RETENTION", "SARVAM_PLAN"})

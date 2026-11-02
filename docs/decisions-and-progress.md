@@ -88,8 +88,71 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-71 | **Owner-approved new product direction: real Sarvam-powered Learn as the first usable release (2026-11-01)** | **Problem:** the M0–M9 build passed its tests but was not usable. No real model was active, all model work waited for a terminal `learning-run` command, and most UI tests ran against mocks. The owner reviewed the product/architecture proposal and approved one end-to-end workflow: open a post → Learn → ask naturally → real Sarvam answer → follow-ups → resume after a restart. **Provider:** Sarvam `sarvam-105b`, streamed, replaceable behind one adapter, with no other provider added. **Budget:** **₹100 total** initial testing allowance, enforced in code with a 400-request cap and worst-case reservation and settlement. ₹500, or the proposal's ₹1,000/month, is **not** authorized. **Data:** agent-run live tests use invented content only; no private export, Dev or personal database access. | **Future work, not completed or authorized by this decision:** the broader taxonomy redesign, GitHub ingestion, Research redesign, embeddings, single-process static hosting/launcher and obsolete-table cleanup. Each needs its own owner approval. Older lesson/tutor/draft workflows stay unchanged. Raising the allowance needs a new owner decision and a code change. |
 | D-72 | **Owner-approved: automatic topic organization and a topic-first Home (2026-11-01/02)** | **Approved scope:** an editable category → topic → subtopic tree, including a dedicated GitHub category; automatic local organizing; correction learning and a review inbox; background jobs triggered by import and by a Home action, with no worker commands; a topic-first Home with nested browsing, counts, search and sort. **Dependencies:** FastEmbed 0.9.1 plus its closure, hash-locked in `requirements-phase3.lock`, and a small local CPU embedding model chosen by measurement. The owner named `BAAI/bge-small-en-v1.5` as the starting candidate, required evaluated alternatives, and ruled out falling back to character n-grams. **Data:** read-only aggregate inspection of the owner's copied export at `tmp/x_bookmarks.json` (D-68 path supplied). **Sarvam:** decides final placements only when the owner starts a capped job, inside the **shared ₹100 Learn allowance** (D-71); no bulk calls otherwise. | **Not in scope:** GitHub sync or Stars import, Research, deployment. The precision of automatic placements on real posts is unmeasured (no owner labels); the review inbox and the owner's corrections are the safety net. Placed posts are not re-checked when topics are added. Design, measurements and steps: [library-map.md](library-map.md). |
 | D-73 | **Owner-requested: real, read-only GitHub Stars integration (2026-11-02)** | **Scope:** import every public starred repository through GitHub's official REST API, using the owner's token from the ignored root `.env.chitragupta-github-local` (`GITHUB_STARS_TOKEN`; server-only, never stored, logged or sent to the browser or Sarvam). **Sync:** automatic and manual, incremental (README ETags), rate-limit aware, with retries and restart recovery. **Storage:** README-first; repositories are first-class `github` items keyed by numeric repo id. Unstarred repositories are kept and marked, never deleted. **Repository Learn:** persistent Sarvam conversations over the saved README, plus bounded on-demand reads of ≤ 3 public source files at an exact commit. The references are stored per answer for the future Research engine. **Verification:** a bounded live GitHub check with the owner's token; Sarvam credits must not be spent in agent testing without separate authorization. | **Not in scope:** the Research workflow, private repositories, cloning, any GitHub write, deployment. Notes and triage on repositories are not implemented yet. The first real Sarvam answer about a repository is the owner's test. Design, evidence and steps: [github-stars.md](github-stars.md). |
+| D-74 | **Owner-approved: Docker Desktop, GitHub Actions CI/CD and private GHCR (2026-11-02)** | **Scope** ([requirements](chitragupta-docker-cicd-requirements.md)): production images for the real FastAPI backend and Next.js frontend; Docker Compose on this PC only (`127.0.0.1`); SQLite in a persistent named volume; runtime keys as read-only secrets to the backend only; PR checks; private GHCR publishing after merges to `main` with the job-scoped `GITHUB_TOKEN`. **Approvals (IDs 0–11):** branch; Docker checks, base-image pulls and local builds; a copy of the owner's stopped library (`%TEMP%\chitragupta-phase3-manual\library.sqlite3`, original untouched) in the persistent volume, with pending migrations on the copy only; one real GitHub sync plus one incremental (~65 requests); up to **3** real Sarvam calls in total under an enforced cap; action SHA lookup; local workflow files. **Not approved:** push, publish, deploy, automatic deletion of old GHCR versions, `down -v` on the real project. | Mobile/public access, VM deployment, Turso and Research stay out of scope. The workflows first run when the owner pushes. Design, steps and evidence: [docker.md](docker.md). |
 
 ### Current handover (2026-11-02)
+
+- **D-74: Docker Desktop, GitHub Actions CI/CD and private GHCR implemented. Local images, the owner's real library (a copy), GitHub Stars and one real Learn answer verified on Docker Desktop: PASS (self-review). GitHub-hosted runs and the first GHCR publish wait for the owner's push and merge (2026-11-02, Claude Code).**
+
+  **Git:** branch `feat/docker-ghcr` from `main` @ `56278fd`. The owner created it (the guard refuses branch creation with the owner's untracked requirements doc present). All changes are unstaged and uncommitted.
+
+  **What changed** (details in [docker.md](docker.md)):
+  - **Images** (`docker/`):
+    - backend: python:3.12-slim by digest; hash-locked wheels; the pinned model downloaded and SHA-256 verified at build; non-root;
+    - frontend: node:22-slim by digest; `npm ci --ignore-scripts`; Next standalone, enabled only by `CHITRAGUPTA_STANDALONE=1`.
+  - **Allowlist `.dockerignore`:** no key files, databases, `private/` or `tmp/` reach a build.
+  - **`compose.yaml`:**
+    - the frontend shares the backend's network namespace, so every Host/Origin/CSRF/session check is unchanged;
+    - only `127.0.0.1:${CHITRAGUPTA_PORT:-3000}` is published;
+    - named volume `chitragupta-data`;
+    - key files as read-only secrets to the backend only;
+    - read-only, capability-free, non-root containers;
+    - healthchecks and ordered start;
+    - a `tools` service.
+  - **`compose.build.yaml`:** local builds.
+  - **`src/chitragupta/container.py`:**
+    - serve preflight: never creates or migrates a library, and refuses unfinished journals;
+    - `import`, `backup`, `restore`, `migrate` (backs up first) and `new-library`, under a library lock;
+    - nothing is ever deleted.
+  - **`config_paths.py`:** absolute environment overrides for the two key files and the model folder. Defaults are unchanged.
+  - **Defect fixed:** onnxruntime 1.31 starts Microsoft 1DS telemetry, with HTTPS uploads, on import on Linux. It is now disabled in code before any import (`ORT_DISABLE_TELEMETRY=1`) and in the image.
+  - **`requirements-docker.lock`:** the same 36 versions as `requirements-phase3.lock` with Linux wheel hashes. All 25 pure-Python wheel hashes are identical to the Windows lock.
+  - **Workflows:** `.github/workflows/ci.yml` (PR checks plus synthetic container smoke) and `publish.yml` (main only; `packages: write` in its one job; anonymous-read privacy check before and after pushing; no deletion of old versions). Actions are pinned to verified release SHAs.
+  - **Tests:**
+    - new `tests/test_container.py` (12);
+    - Linux-compatibility repairs: `test_dev_database` (POSIX 0600 for the fake server's file); `test_research_extract` (the AppContainer worker refuses on non-Windows);
+    - two timing races removed: `test_learn` reattach waits for the real attach point; `test_library_map` checks the pre-import state without a waking read.
+
+  **Evidence:**
+
+  | Check | Result |
+  | --- | --- |
+  | Full offline suite, Windows `.venv` 3.12.0 | 461 run / 460 pass / 1 expected skip / 0 fail |
+  | Full offline suite, Linux (backend image, Python 3.12.16, SQLite 3.40.1) | 461 run / 450 pass / 11 skipped (Windows-only) / 0 fail |
+  | `tests.test_container` (Windows and Linux) | 12/12 |
+  | Web (CI commands): lint, build, typecheck | pass. `check:types-drift` differs only by CRLF in the Windows working copy (Git stores LF), so it is identical on CI |
+  | Workflow static check (YAML, permissions, verified pins, no secrets, CI never publishes) | pass. It caught and fixed a YAML error in `ci.yml` |
+  | CI image job run locally (own project/volume, empty keys) | empty volume refused (exit 3); new library; healthy; unlock 200, health 200, no session 401, forged Host 421, FastAPI unreachable; Learn "not set up"; backup and check ok; removed with `down -v` |
+  | Real library | copy SHA-256 equal to the original, original unchanged; integrity ok, 22 migrations, nothing pending (no migration run) |
+  | Running app on Docker Desktop | posts, topics, search, GitHub (README page) and 4 saved Learn conversations served through `127.0.0.1:3000`; security checks pass; no secret patterns in responses or images |
+  | GitHub Stars, real (ID 6) | sync: 61 seen, 1 added with README, 14 `304`, 16 requests; incremental: 1 request |
+  | Sarvam, real (ID 7) | transport-level hard cap of 3, dry-run first; **1 request used**; repository answer complete, saved with README reference; ₹0.23 reported |
+  | Persistence, backup/restore, shutdown | identical counts after restart, recreate, Learn and restore. Restore refused while running and keeps the replaced library. Clean SIGTERM shutdown (143) |
+
+  **Real state left for the owner:**
+  - The `chitragupta` stack is running from local images, with volume `chitragupta-data`.
+  - Inside the volume: the library (+1 synced repository, +1 Learn conversation) and `library.sqlite3.before-restore-20261102T174508Z` from the drill.
+  - Repository-root `backups/` (ignored) holds two backups of real data.
+  - Removed: test projects, their synthetic volumes and the superseded images. Base images and build cache are kept.
+
+  **Not run / limits:**
+  - GitHub-hosted workflow runs and the GHCR publish (the owner pushes and merges).
+  - `docker/ghcr-private-check.sh` was inspected, not executed: the guard blocks nested shells and non-loopback curl. It fails closed.
+  - Research extraction stays Windows-only.
+  - amd64 only.
+  - Earlier notes about other integrated/mock UI specs still apply.
+
+  **Next gate:** owner review, commit, push and PR (CI runs), merge (publish runs). Then confirm both packages are Private, `docker login ghcr.io` with a `read:packages` token, `docker compose pull` and `up -d` (docker.md).
 
 - **D-73: GitHub Stars integration implemented. Offline, real-stack and bounded live GitHub verification PASS (self-review). The real Sarvam repository answer was not run (no spending authorized); ₹0 spent (2026-11-02, Claude Code).**
 

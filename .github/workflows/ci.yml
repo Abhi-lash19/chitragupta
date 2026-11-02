@@ -1,0 +1,108 @@
+# Pull-request checks: offline Python suite, web lint/build/typecheck/type drift, both images built (never
+# published) and a container smoke test on a NEW synthetic library with EMPTY key files. No real records,
+# no owner keys and no repository secrets are used; nothing is pushed anywhere.
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests (offline, synthetic)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install hash-locked dependencies (same pins as the image)
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r requirements-docker.lock
+      - name: Offline test suite
+        env:
+          PYTHONPATH: src
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -B -m unittest discover -q
+
+  web:
+    name: Web lint, build, typecheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.4"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run typecheck
+      - name: Generated API types match the OpenAPI snapshot
+        run: npm run check:types-drift
+
+  images:
+    name: Images build and start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    needs: [python, web]
+    env:
+      # Its own project and volume name: this job can never address the owner's chitragupta-data volume.
+      COMPOSE: docker compose -p chitragupta-ci -f compose.yaml -f compose.build.yaml
+      CHITRAGUPTA_VOLUME: chitragupta-ci-data
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Empty key files outside the checkout
+        # Learn and GitHub Stars then report "not set up" and never send anything.
+        run: |
+          : > "$RUNNER_TEMP/empty-ai-keys"
+          : > "$RUNNER_TEMP/empty-github-keys"
+          {
+            echo "CHITRAGUPTA_AI_KEYS_FILE=$RUNNER_TEMP/empty-ai-keys"
+            echo "CHITRAGUPTA_GITHUB_KEYS_FILE=$RUNNER_TEMP/empty-github-keys"
+            echo "CHITRAGUPTA_BACKUP_DIR=$RUNNER_TEMP/backups"
+          } >> "$GITHUB_ENV"
+      - name: Build both images (not published)
+        run: $COMPOSE build
+      - name: Smoke test on a new synthetic library
+        run: |
+          # An empty volume must be refused, never silently replaced by a new library.
+          if $COMPOSE run --rm --no-deps --entrypoint python backend -m chitragupta.container serve; then
+            echo "::error::serve started without a library"; exit 1
+          fi
+          $COMPOSE run --rm tools new-library
+          $COMPOSE up -d --wait
+          curl -fsS -o /dev/null http://127.0.0.1:3000/unlock
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/health)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/items)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:3000/api/v1/health)" != 200
+          if curl -s --max-time 3 -o /dev/null http://127.0.0.1:8000/api/v1/health; then
+            echo "::error::FastAPI is reachable from the host"; exit 1
+          fi
+          $COMPOSE logs backend | grep -q "Learn: not set up"
+          $COMPOSE run --rm tools backup > /dev/null
+          $COMPOSE run --rm tools check | grep -q '"schema": "current"'
+      - name: Remove the synthetic project
+        if: always()
+        run: $COMPOSE down -v

@@ -150,6 +150,13 @@ Design, measurements and testing steps: [docs/library-map.md](docs/library-map.m
 
 Setup, privacy and testing steps: [docs/github-stars.md](docs/github-stars.md).
 
+**Docker Desktop and private CI/CD (D-74, 2026-11-02).** The real FastAPI backend and production Next.js frontend run together with Docker Compose. The SQLite library lives in the persistent `chitragupta-data` volume. The existing key files are mounted read-only into the backend only, and the app is reachable at `http://127.0.0.1:3000` on this PC only.
+- **Library tools:** `tools` commands import an existing library, back up, restore and migrate. They never overwrite or delete a library.
+- **CI:** GitHub Actions checks every pull request.
+- **Publishing:** after a merge to `main`, both images are published privately to GHCR; publishing refuses if a package is public.
+
+Setup, daily use, updates, backup/restore and troubleshooting: [docs/docker.md](docs/docker.md).
+
 **Phase 3 implementation under the approved plan (D-68), offline only; the workflows below use no real provider.**
 
 | Milestone | Status |

@@ -1,0 +1,83 @@
+# Chitragupta on Docker Desktop: the real FastAPI backend and production Next.js frontend, one SQLite library
+# in a named volume, key files as read-only secrets. Setup, update, backup/restore: docs/docker.md.
+#
+# Network: the frontend shares the backend's network namespace, so Next reaches FastAPI at 127.0.0.1:8000
+# exactly as on the host and every Host/Origin/CSRF/session check is unchanged. FastAPI listens only on that
+# private loopback; only the frontend's port is published, and only on this PC's 127.0.0.1.
+name: chitragupta
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  backend:
+    <<: *hardening
+    image: ${CHITRAGUPTA_BACKEND_IMAGE:-ghcr.io/abhi-lash19/chitragupta-backend}:${CHITRAGUPTA_TAG:-main}
+    init: true
+    restart: unless-stopped
+    environment:
+      CHITRAGUPTA_PORT: "${CHITRAGUPTA_PORT:-3000}"
+      CHITRAGUPTA_AI_ENV_FILE: /run/secrets/chitragupta_ai
+      CHITRAGUPTA_GITHUB_ENV_FILE: /run/secrets/chitragupta_github
+    secrets: [chitragupta_ai, chitragupta_github]
+    volumes:
+      - chitragupta-data:/data
+    tmpfs: [/tmp]
+    ports:
+      # The frontend's port (it shares this network namespace). Never 0.0.0.0; FastAPI's 8000 is not published.
+      - "127.0.0.1:${CHITRAGUPTA_PORT:-3000}:${CHITRAGUPTA_PORT:-3000}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+
+  frontend:
+    <<: *hardening
+    image: ${CHITRAGUPTA_FRONTEND_IMAGE:-ghcr.io/abhi-lash19/chitragupta-frontend}:${CHITRAGUPTA_TAG:-main}
+    init: true
+    restart: unless-stopped
+    network_mode: "service:backend"
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true
+    environment:
+      PORT: "${CHITRAGUPTA_PORT:-3000}"
+      HOSTNAME: 0.0.0.0
+    tmpfs: [/tmp, /app/.next/cache]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/unlock').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 15s
+
+  # One-off library tools (not started by `up`): docker compose run --rm tools <check|backup|restore NAME|migrate|import|new-library>
+  tools:
+    <<: *hardening
+    image: ${CHITRAGUPTA_BACKEND_IMAGE:-ghcr.io/abhi-lash19/chitragupta-backend}:${CHITRAGUPTA_TAG:-main}
+    profiles: [tools]
+    network_mode: none
+    entrypoint: ["python", "-m", "chitragupta.container"]
+    command: ["check"]
+    volumes:
+      - chitragupta-data:/data
+      - ${CHITRAGUPTA_BACKUP_DIR:-./backups}:/backups
+    tmpfs: [/tmp]
+
+# The existing local key files, mounted read-only into the backend only (never into an image or the frontend).
+secrets:
+  chitragupta_ai:
+    file: ${CHITRAGUPTA_AI_KEYS_FILE:-./.env.chitragupta-ai-local}
+  chitragupta_github:
+    file: ${CHITRAGUPTA_GITHUB_KEYS_FILE:-./.env.chitragupta-github-local}
+
+volumes:
+  chitragupta-data:
+    name: ${CHITRAGUPTA_VOLUME:-chitragupta-data}

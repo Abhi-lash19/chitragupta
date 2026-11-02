@@ -53,6 +53,8 @@ class DevLibraryTests(LoopbackCase):
         if os.name == "nt":
             from chitragupta.windows_security import protect_private_path
             protect_private_path(Path(server.database))
+        else:
+            os.chmod(server.database, 0o600)      # the fake server's file, made owner-only as the library requires
         with LibraryRepository(server.database, readonly=True) as local:
             self.assertEqual(local.list_items("alice", limit=50), page)
             self.assertEqual(local.reindex(check_only=True), {"items": 620, "mismatches": 0})

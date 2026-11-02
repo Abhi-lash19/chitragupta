@@ -158,7 +158,9 @@ class PolicyTests(unittest.TestCase):
 class OrganizeFlowTests(MapCase):
     def test_import_organizes_in_background_and_home_shows_the_tree(self):
         client = self.map_client()
-        self.assertFalse(client.get("/api/v1/library-map").json()["seeded"])
+        # Read directly: a library-map read would itself wake the organizer and race with this check.
+        with LibraryRepository(self.path, readonly=True) as repo:
+            self.assertEqual(repo.connection.execute("SELECT count(*) FROM taxonomy_nodes").fetchone()[0], 0)
         self.do_import(client)                          # no worker command: the import queues the work
         status = self.settle(client)
         self.assertEqual((status["job"]["trigger"], status["job"]["state"], status["pending_items"]),

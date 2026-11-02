@@ -28,6 +28,9 @@ export default function config(phase: string): NextConfig {
   const dev = phase === PHASE_DEVELOPMENT_SERVER;
   return {
     distDir: E2E ? (dev ? ".next/e2e" : ".next/e2e-prod") : ".next",
+    // Container image builds only (docker/frontend.Dockerfile): a self-contained server bundle. The owner's
+    // `npm run build` / `npm start` and the test builds are unchanged.
+    output: process.env.CHITRAGUPTA_STANDALONE === "1" ? "standalone" : undefined,
     devIndicators: false,
     // The repository AGENTS.md is the only agent instruction source; do not generate web/AGENTS.md.
     agentRules: false,

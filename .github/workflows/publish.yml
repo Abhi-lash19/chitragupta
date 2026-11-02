@@ -1,0 +1,101 @@
+# After the owner merges to main: build both production images and publish them PRIVATELY to GHCR as
+# ghcr.io/<owner>/chitragupta-backend and -frontend, tagged sha-<short commit> and main.
+# Only the job-scoped GITHUB_TOKEN is used (packages: write in this job only). Old versions are never deleted.
+# Privacy is not assumed: publishing refuses to push into a package anyone can read, and fails loudly if the
+# published images are anonymously readable afterwards.
+name: Publish images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish to private GHCR
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image names
+        id: names
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "owner=${owner}" >> "$GITHUB_OUTPUT"
+          echo "backend=ghcr.io/${owner}/chitragupta-backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=ghcr.io/${owner}/chitragupta-frontend" >> "$GITHUB_OUTPUT"
+      - name: Refuse to publish into a public package
+        run: bash docker/ghcr-private-check.sh "${{ steps.names.outputs.owner }}" main
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Backend tags and labels
+        id: backend
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.names.outputs.backend }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=main
+      - name: Frontend tags and labels
+        id: frontend
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.names.outputs.frontend }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=main
+      - name: Build and push backend
+        id: push-backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/backend.Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.backend.outputs.tags }}
+          labels: ${{ steps.backend.outputs.labels }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      - name: Build and push frontend
+        id: push-frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/frontend.Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.frontend.outputs.tags }}
+          labels: ${{ steps.frontend.outputs.labels }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+      - name: Published images must not be anonymously readable
+        run: bash docker/ghcr-private-check.sh "${{ steps.names.outputs.owner }}" main
+      - name: Summary
+        run: |
+          {
+            echo "### Published (private GHCR)"
+            echo "- \`${{ steps.names.outputs.backend }}\` digest \`${{ steps.push-backend.outputs.digest }}\`"
+            echo "- \`${{ steps.names.outputs.frontend }}\` digest \`${{ steps.push-frontend.outputs.digest }}\`"
+            echo "- tags: \`main\`, \`sha-${GITHUB_SHA::7}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

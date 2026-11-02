@@ -1,0 +1,16 @@
+# Local image builds instead of pulling from GHCR (development and CI):
+#   docker compose -f compose.yaml -f compose.build.yaml build
+#   docker compose -f compose.yaml -f compose.build.yaml up -d
+services:
+  backend:
+    image: chitragupta-backend:local
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+  frontend:
+    image: chitragupta-frontend:local
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+  tools:
+    image: chitragupta-backend:local
