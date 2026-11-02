@@ -11,7 +11,7 @@ from ..search import literal_query
 from . import store
 
 PAGE = 25
-SORTS = ("newest", "oldest", "best_match")
+SORTS = ("newest", "oldest", "best_match", "a_z", "z_a")
 RRF_K = 60                 # standard reciprocal-rank-fusion constant
 SEARCH_ITEMS = 20
 SEARCH_POOL = 50
@@ -101,6 +101,23 @@ def _offset(cursor) -> int:
     return int(cursor)
 
 
+def _titles(repo, owner, live, ids) -> dict[str, str]:
+    """Alphabetical sort key: what a post card shows as its heading (your title, else the author), then its text."""
+    out = {}
+    for start in range(0, len(ids), 200):
+        part = ids[start:start + 200]
+        marks = ",".join("?" * len(part))
+        for r in repo._batch([(
+                f"SELECT r.item_id, r.id, a.user_title, json_extract(r.content_json, '$.author.authorName'), "
+                f"json_extract(r.content_json, '$.author.author'), substr(json_extract(r.content_json, "
+                f"'$.original_text'), 1, 200) FROM item_revisions r LEFT JOIN item_annotations a ON a.owner_id=r.owner_id "
+                f"AND a.item_id=r.item_id WHERE r.owner_id=? AND r.item_id IN ({marks})", (owner, *part))])[0]:
+            if live.get(r[0]) == r[1]:
+                heading = r[2] or r[3] or r[4] or ""
+                out[r[0]] = " ".join(f"{heading} {r[5] or ''}".split()).casefold()
+    return out
+
+
 def node_page(repo, owner, node_id, *, sort, cursor, summaries) -> dict:
     if sort not in SORTS:
         raise SafeError("invalid_request")
@@ -128,6 +145,9 @@ def node_page(repo, owner, node_id, *, sort, cursor, summaries) -> dict:
             (owner, repo._collection_id(owner)))])[0]}
         if sort == "best_match":
             ids.sort(key=lambda i: (-best.get(i, 0.0), i))
+        elif sort in ("a_z", "z_a"):
+            titles = _titles(repo, owner, live, ids)
+            ids.sort(key=lambda i: (titles.get(i, ""), i), reverse=sort == "z_a")
         else:
             ids.sort(key=lambda i: (seen.get(i, ""), i), reverse=sort == "newest")
     start = _offset(cursor)

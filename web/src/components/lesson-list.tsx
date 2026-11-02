@@ -29,7 +29,7 @@ export function LessonIndex() {
           </>
         ) : !list.length ? (
           <StatePanel icon={<InboxIcon />} title="No lessons yet"
-            action={<Link href="/home" prefetch={false} className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">Browse topics</Link>}>
+            action={<Link href="/" prefetch={false} className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">Browse topics</Link>}>
             Open a topic or an item and choose “Teach me” to select its sources.
           </StatePanel>
         ) : (

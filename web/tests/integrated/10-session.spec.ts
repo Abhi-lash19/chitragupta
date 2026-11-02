@@ -32,7 +32,7 @@ test("unlock refuses a wrong token, exchanges the launch token once, and scopes 
   expect(setCookie).toMatch(/;\s*SameSite=strict/i);
   expect(setCookie).toMatch(/;\s*Path=\/api(;|$)/i);
   expect(setCookie, "documented loopback exception: no Secure, no Domain").not.toMatch(/;\s*(Secure|Domain=)/i);
-  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await ready(page, "empty");
 
   const cookies = (await context.cookies()).filter((c) => c.name === "chitragupta_session");

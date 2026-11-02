@@ -41,7 +41,7 @@ def get_map_review(request: Request, status: Literal["review", "unsorted"] = "re
 
 @router.get("/library-map/nodes/{node_id}", response_model=ms.NodePage, responses=READ_ERRORS,
             operation_id="getMapNode")
-def get_map_node(request: Request, node_id: ID, sort: Literal["newest", "oldest", "best_match"] = "newest",
+def get_map_node(request: Request, node_id: ID, sort: Literal["newest", "oldest", "best_match", "a_z", "z_a"] = "newest",
                  cursor: CURSOR = None) -> ms.NodePage:
     return service(request).call("map_node", node_id=node_id, sort=sort, cursor=cursor)
 

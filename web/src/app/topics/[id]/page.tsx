@@ -4,7 +4,6 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { BackIcon, InboxIcon } from "@/components/icons";
 import { ItemRow, ItemRowSkeleton } from "@/components/item-row";
-import { TeachMe, suggestionLabel } from "@/components/source-selector";
 import { ErrorState } from "@/components/states";
 import { TopicEditor } from "@/components/topic-editor";
 import { Button, LiveStatus, StatePanel } from "@/components/ui";
@@ -52,12 +51,12 @@ export default function TopicPage() {
 
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-5">
-      <Link href="/home" prefetch={false} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
+      <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2 self-start rounded-md pr-3 font-medium text-ink-2 hover:text-ink">
         <BackIcon /> Home
       </Link>
       {deleted !== null ? (
         <StatePanel icon={<InboxIcon />} title="Topic removed"
-          action={<Link href="/home" prefetch={false} className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">Back to Home</Link>}>
+          action={<Link href="/" prefetch={false} className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">Back to Home</Link>}>
           {plural(deleted, "item")} no longer {deleted === 1 ? "has" : "have"} this topic. The items themselves are kept.
         </StatePanel>
       ) : uiState === "not-found" ? (
@@ -87,10 +86,6 @@ export default function TopicPage() {
             ) : <p className="text-base text-ink-2">No items in your library currently have this topic.</p>}
           </section>
           <aside aria-label="Topic actions" className="flex min-w-0 flex-col gap-6">
-            {items.length ? (
-              <TeachMe defaultTitle={`Learn: ${topic.name}`} label="Teach me from this topic…"
-                suggestions={items.filter((i) => !i.removed).map((i) => ({ id: i.id, label: suggestionLabel(i), metadataOnly: i.body_state === "metadata_only" }))} />
-            ) : null}
             <TopicEditor key={topic.id} topic={topic} onRenamed={setRenamed}
               onMerged={(target) => router.replace(`/topics/${target.id}`)} onDeleted={setDeleted} />
           </aside>

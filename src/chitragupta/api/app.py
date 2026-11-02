@@ -1,4 +1,5 @@
 """Application factory. No import-time or construction-time I/O; no auto-migration."""
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
@@ -19,15 +20,25 @@ API_TITLE = "Chitragupta private library API"
 API_VERSION = "0.1.0"
 
 
-def create_app(service: Any = None, *, settings=None) -> FastAPI:
-    """Build the app. `service` is the owner-scoped library implementation (M3/M4); None in M1."""
+def create_app(service: Any = None, *, settings=None, organize_on_start=False) -> FastAPI:
+    """Build the app. `service` is the owner-scoped library implementation (M3/M4); None in M1.
+
+    `organize_on_start` (used by `chitragupta serve`): when the server starts, organizing resumes in the
+    background for new, changed or never-organized posts and interrupted jobs. Building the app does nothing.
+    """
     if settings is not None:
         from .service import LocalService
         if service is not None:
             raise ValueError("choose_settings_or_service")
         service = LocalService(settings)
+    lifespan = None
+    if organize_on_start:
+        @asynccontextmanager
+        async def lifespan(_app):
+            service.organizer.wake()
+            yield
     app = FastAPI(title=API_TITLE, version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None,
-                  redirect_slashes=False)
+                  redirect_slashes=False, lifespan=lifespan)
     app.state.service = service
     install_handlers(app)
     app.include_router(router)

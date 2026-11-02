@@ -1,19 +1,20 @@
 "use client";
 // Responsive shell. One navigation is visible per breakpoint so tab order always matches the
 // visual order: bottom bar after the content on phones, header tabs on tablets, a 240 px sidebar on desktop.
-// Library, Home and Learning are primary; Import and Data are secondary (header links on phones, a separate
-// group on larger screens), so the phone bar never holds more than three destinations.
+// Home (topics), All posts and Review are primary; Import and Data are secondary (header links on phones, a
+// separate group on larger screens), so the phone bar never holds more than three destinations. Learning
+// happens inside each post (Learn); the retired offline learning pages are not in the navigation.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { DataIcon, HomeIcon, ImportIcon, LearningIcon, LibraryIcon } from "./icons";
+import { DataIcon, HomeIcon, ImportIcon, InboxIcon, LibraryIcon } from "./icons";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => ReactNode };
 
 const PRIMARY: NavLink[] = [
-  { href: "/", label: "Library", Icon: LibraryIcon },
-  { href: "/home", label: "Home", Icon: HomeIcon },
-  { href: "/learning", label: "Learning", Icon: LearningIcon },
+  { href: "/", label: "Home", Icon: HomeIcon },
+  { href: "/library", label: "All posts", Icon: LibraryIcon },
+  { href: "/home/review", label: "Review", Icon: InboxIcon },
 ];
 const SECONDARY: NavLink[] = [
   { href: "/import", label: "Import", Icon: ImportIcon },
@@ -21,13 +22,8 @@ const SECONDARY: NavLink[] = [
 ];
 
 function isActive(pathname: string, href: string) {
-  if (href === "/") return pathname === "/" || pathname.startsWith("/items/");
-  if (href === "/home") return pathname.startsWith("/home") || pathname.startsWith("/topics/");
-  // Lessons, memory, research, plans, brainstorms and connections are reached from Learning (its section links),
-  // which keeps the phone bar at three destinations.
-  if (href === "/learning") {
-    return ["/learning", "/lessons", "/memory", "/research", "/plans", "/brainstorms", "/connections"].some((prefix) => pathname.startsWith(prefix));
-  }
+  if (href === "/") return pathname === "/" || pathname.startsWith("/home/map") || pathname.startsWith("/topics/");
+  if (href === "/library") return pathname.startsWith("/library") || pathname.startsWith("/items/");
   return pathname.startsWith(href);
 }
 

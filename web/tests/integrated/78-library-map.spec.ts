@@ -17,6 +17,7 @@ async function organized(request: APIRequestContext) {
 test("library map: automatic topics, browse, correct, review, Sarvam decisions, search and editing", async ({ page }) => {
   test.setTimeout(420_000);
   await organized(page.request);
+  const learnRequests = (await (await page.request.get("/api/v1/library-map/status")).json()).budget.requests;
   const map = await (await page.request.get("/api/v1/library-map")).json();
   expect(map.seeded).toBe(true);
   expect(map.organized_items).toBe(map.total_items);
@@ -24,11 +25,20 @@ test("library map: automatic topics, browse, correct, review, Sarvam decisions, 
   const biggest = topics.sort((a, b) => b.item_count - a.item_count)[0]!;
   expect(biggest.item_count).toBeGreaterThan(0);
 
-  // Home: category cards with counts, the organizer's last run, the review card.
+  // Home is the landing page (the old /home address redirects): Browse by topic first, organizing needed no
+  // button, and the navigation offers Home, All posts and Review (no separate Learning area).
   await page.goto("/home");
+  await expect(page).toHaveURL(/\/$/);
   await ready(page, "ready");
   await expect(page.getByTestId("library-map")).toHaveAttribute("data-map-state", "seeded");
-  await expect(page.getByTestId("organize-panel").getByTestId("map-job")).toHaveAttribute("data-job-state", "done");
+  await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Browse by topic");
+  await expect(page.getByRole("button", { name: /organize/i })).toHaveCount(0);
+  await expect(page.getByTestId("map-job")).toHaveCount(0);           // nothing left to sort, nothing to say
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link")).toHaveText([/Chitragupta$/, "Home", "All posts", "Review", "Import", "Data"]);
+  await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Learning", exact: true })).toHaveCount(0);
+  await expect(page.locator("[data-shelf='shelf-recent']")).toBeVisible();   // supporting section below topics
   await expect(page.getByTestId("category-cards").locator("article")).toHaveCount(map.categories.length);
   const card = page.locator(`article[data-category="${biggest.category}"]`);
   await expect(card.getByRole("link", { name: new RegExp(`^${biggest.name.replace(/[.*+?^${}()|[\]\\&]/g, "\\$&")} ${biggest.item_count}$`) })).toBeVisible();
@@ -40,6 +50,13 @@ test("library map: automatic topics, browse, correct, review, Sarvam decisions, 
   await ready(page, "ready");
   await expect(page.getByRole("heading", { level: 1, name: biggest.name })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(biggest.category);
+  // Alphabetical sorts follow the server's order (card heading, then text), in both directions.
+  for (const sort of ["a_z", "z_a"]) {
+    const expected = await (await page.request.get(`/api/v1/library-map/nodes/${biggest.id}?sort=${sort}`)).json();
+    await page.getByRole("combobox", { name: "Sort posts" }).selectOption(sort);
+    await expect(page.locator("main a[href^='/items/']:not([href$='#learn'])").first())
+      .toHaveAttribute("href", `/items/${expected.items[0].item.id}`);
+  }
   await page.getByRole("combobox", { name: "Sort posts" }).selectOption("best_match");
   await expect(page.getByTestId("placement-reason").first()).toContainText(/Auto \((keyword and meaning|clear meaning|keyword)\)/);
   expect(await axeViolations(page), "topic page: axe WCAG A/AA").toEqual([]);
@@ -61,8 +78,9 @@ test("library map: automatic topics, browse, correct, review, Sarvam decisions, 
   const view = await (await page.request.get(`/api/v1/items/${itemId}/placements`)).json();
   expect(view.rejected.map((p: { node_id: string }) => p.node_id)).toContain(biggest.id);
 
-  // Review inbox: accept a suggestion; the choice is the owner's from now on.
-  await page.goto("/home/review");
+  // Review inbox (from the navigation): accept a suggestion; the choice is the owner's from now on.
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Review" }).click();
+  await expect(page).toHaveURL(/\/home\/review$/);
   await expect(page.locator('[data-ui-state="ready"], [data-ui-state="empty"]').first()).toBeVisible();
   const entries = page.locator("[data-review-item]");
   if (await entries.count()) {
@@ -74,11 +92,15 @@ test("library map: automatic topics, browse, correct, review, Sarvam decisions, 
     expect([after.status, after.decided_by, after.placed[0].origin]).toEqual(["placed", "owner", "manual"]);
   }
 
-  // Sarvam decides a few review posts within a cap; the cost lands on the shared allowance.
+  // Optional, collapsed at the bottom and never automatic: Sarvam decides a few review posts within a cap; the
+  // cost lands on the shared allowance.
   const before = await (await page.request.get("/api/v1/library-map/status")).json();
+  expect(before.budget.requests, "nothing was sent to Sarvam without the owner starting it").toBe(learnRequests);
   if (before.review_count > 0) {
     const n = Math.min(8, before.review_count);
     const panel = page.getByTestId("sarvam-panel");
+    await expect(panel.getByRole("spinbutton", { name: "Posts to decide" })).toBeHidden();
+    await panel.getByText("Optional: let Sarvam pick topics for you").click();
     await panel.getByRole("spinbutton", { name: "Posts to decide" }).fill(String(n));
     await panel.getByRole("button", { name: new RegExp(`^Decide ${n} posts?`) }).click();
     await expect(panel.getByTestId("decide-result")).toContainText(`Sarvam decided ${n} post${n === 1 ? "" : "s"}: ${n} placed, 0 fit nothing.`, { timeout: 60_000 });
@@ -90,8 +112,13 @@ test("library map: automatic topics, browse, correct, review, Sarvam decisions, 
     expect(await targetOffenders(page), "review page: target size").toEqual([]);
   }
 
+  // Every saved post stays reachable under All posts.
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "All posts" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "All posts" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: `Showing 25 of ${map.total_items} items` })).toBeVisible();
+
   // Search on Home fuses exact words (FTS5) with meaning (local vectors).
-  await page.goto("/home");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Home" }).click();
   await ready(page, "ready");
   await page.getByRole("searchbox", { name: "Search topics and posts" }).fill("Postgres logical replication");
   await page.getByRole("button", { name: "Search", exact: true }).click();

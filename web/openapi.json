@@ -16029,7 +16029,9 @@
               "enum": [
                 "newest",
                 "oldest",
-                "best_match"
+                "best_match",
+                "a_z",
+                "z_a"
               ],
               "title": "Sort",
               "type": "string"

@@ -90,6 +90,35 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 
 ### Current handover (2026-11-02)
 
+- **D-72 follow-up: ready-to-use Home, simplified navigation, fully automatic organizing. Offline and real-stack verification PASS (self-review); ₹0 spent; no paid call is ever made automatically (2026-11-02, Claude Code).**
+
+  **Git:** branch `feat/topic-first-organization` @ `28c9344`, clean at start; all changes are unstaged and uncommitted. The owner reports `main` is at merge `48ea63b`, but this checkout cannot see it: local `main` and `origin/main` are at `863b2a6`, and the command guard blocks `git fetch`. The branch was not updated; its own commit `28c9344` is the D-72 work the owner reports as merged.
+
+  **What changed** (details in [library-map.md](library-map.md)):
+  - **Automatic organizing, no button.** With no job open, the organizer thread queues one by itself for new, changed or never-organized posts. It wakes when `serve` starts (opt-in app lifespan), after imports, after topic edits (which also re-check posts waiting for review) and when a library-map read finds open or pending work. Unchanged posts are never queued or embedded again. A failed automatic run backs off 10 minutes. No schema change.
+  - **Navigation:** Home is `/` (`/home` redirects), All posts moved to `/library`, Review is in the navigation; Learning is no longer in it. The retired offline workflows lose their entry points on posts and topics (*Teach me*; a knowledge card shows only where one already exists). Their routes and data are kept. **Learn** on each post is unchanged.
+  - **Home:** search, then **Browse by topic** (primary, with *See all posts*), a progress line only while sorting runs, the Review card, Recently added, Continue, then earlier topics. The old flat category/topic shelves were dropped from Home; they are still available as filters under All posts.
+  - **Topic pages:** A to Z and Z to A sorts (card heading, then text), next to newest, oldest and best match.
+  - **Review:** "Let Sarvam decide" moved to a collapsed, optional section at the bottom of Review. Corrections are unchanged.
+  - **Tests:** an `ApiSecurityTests` cleanup now waits for the import-started organizer before deleting its temp directory (a Windows file-lock flake, 2 of 3 runs before the fix).
+
+  **Evidence:**
+
+  | Check | Result |
+  | --- | --- |
+  | `tests.test_library_map` + `tests.test_api_security` | 30/30, three consecutive runs. New tests cover: existing posts organized with no action and only once; resume at server start; failure back-off; re-check after a topic edit; A–Z/Z–A order and an invalid sort |
+  | Full offline suite | 443 run / 442 pass / 1 expected skip / 0 fail |
+  | Integrated browser (real `serve`, real local model, production Next, loopback Sarvam stand-in): `integrated-session`, `integrated-flow` and `integrated-library-map` with `--no-deps` | 6/6. The workflow covers `/home` redirect, no organize button, navigation, A–Z/Z–A, Learn link, correction, Review from the navigation, the collapsed Sarvam section and its capped decision, All posts, search, adding a subtopic, and axe and target-size checks |
+  | Typecheck, lint, OpenAPI snapshot, regenerated TypeScript types | pass / in sync |
+
+  One UI-only fix came after the browser run (the Home progress line no longer appears while a Sarvam job runs); typecheck and lint were rerun on it.
+
+  **Not run (owner asked for focused tests and one browser workflow):** the other integrated specs and the mock-UI suite. These are expected to need updates for the new routes and removed entry points: `30-keyboard` (tabs to a "Library" link), `40-matrix` (`/` states), `80-lessons-memory` (*Teach me* button), and the mock specs `interactions`, `keyboard`, `quality`, `knowledge`, `lessons` and `matrix`.
+
+  **Limitations:** detecting pending work is a linear scan per idle Home read. 5,000–6,000 posts are unmeasured (an estimated ≈ 5 minutes of one-time embedding). A topic-edit re-check request is lost if the server stops first. All D-72 limitations below still apply.
+
+  **Next gate:** owner testing (steps in library-map.md), then commit and merge by the owner.
+
 - **D-72: automatic topic organization and the topic-first Home are implemented. Offline and real-stack verification PASS (self-review). Live Sarvam decisions are BLOCKED until the owner adds a key; ₹0 spent (2026-11-02, Claude Code).**
 
   **Git:** branch `feat/topic-first-organization`, created from `main` @ `863b2a6` after the owner pulled `main`. All changes are unstaged and uncommitted. Design, measurements and owner steps: [library-map.md](library-map.md).

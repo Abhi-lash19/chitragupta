@@ -10003,7 +10003,7 @@ export interface operations {
     getMapNode: {
         parameters: {
             query?: {
-                sort?: "newest" | "oldest" | "best_match";
+                sort?: "newest" | "oldest" | "best_match" | "a_z" | "z_a";
                 cursor?: string | null;
             };
             header?: never;
