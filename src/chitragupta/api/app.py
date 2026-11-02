@@ -7,6 +7,7 @@ from .draft_routes import router as draft_router
 from .errors import install_handlers
 from .learn_routes import router as learn_router
 from .learning_routes import router as learning_router
+from .library_map_routes import router as library_map_router
 from .lesson_routes import router as lesson_router
 from .memory_routes import router as memory_router
 from .research_routes import router as research_router
@@ -32,6 +33,7 @@ def create_app(service: Any = None, *, settings=None) -> FastAPI:
     app.include_router(router)
     app.include_router(learn_router)
     app.include_router(learning_router)
+    app.include_router(library_map_router)
     app.include_router(organization_router)
     app.include_router(lesson_router)
     app.include_router(memory_router)

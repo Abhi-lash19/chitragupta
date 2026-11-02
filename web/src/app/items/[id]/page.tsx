@@ -19,6 +19,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 const KnowledgeCardPanel = dynamic(() => import("@/components/knowledge-card"), { ssr: false, loading: () => <Skeleton className="h-48" /> });
 const LearnPanel = dynamic(() => import("@/components/learn-panel"), { ssr: false, loading: () => <Skeleton className="h-40" /> });
 const RelatedItems = dynamic(() => import("@/components/related-items"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
+const ItemPlacementsPanel = dynamic(() => import("@/components/item-placements"), { ssr: false });
 
 export default function ItemPage() {
   const params = useParams<{ id: string }>();
@@ -97,6 +98,7 @@ export default function ItemPage() {
             }} />
             <LabelsPanel key={`labels-${item.id}`} item={item} onSaved={(state) => setItem({ ...item, labels: state.labels, category_override: state.category_override,
               annotation: { ...item.annotation, version: state.version } })} />
+            {!item.removed ? <ItemPlacementsPanel key={`map-${item.id}`} itemId={item.id} /> : null}
             {!item.removed ? (
               <TeachMe key={`teach-${item.id}-${item.current_revision_id}`} defaultTitle={`Learn: ${item.annotation.user_title ?? item.author_label ?? "this item"}`}
                 label="Teach me from this item…"

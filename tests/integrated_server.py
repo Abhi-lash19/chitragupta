@@ -57,6 +57,21 @@ class MockSarvam(BaseHTTPRequestHandler):
             self.send_response(401)
             self.end_headers()
             return
+        from chitragupta.organize.decide import INSTRUCTIONS as ORGANIZE
+        if body["messages"][0]["content"] == ORGANIZE:   # library-map decisions: each post's first choice
+            posts = json.loads(body["messages"][1]["content"].split("<posts>\n", 1)[1].split("\n</posts>", 1)[0])
+            reply = json.dumps({"decisions": [{"post": p["post"], "topics": p["choices"][:1]} for p in posts]})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self._event({"choices": [{"index": 0, "delta": {"content": reply}, "finish_reason": None}]})
+            self._event({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+            self._event({"choices": [], "usage": {"prompt_tokens": 1200, "completion_tokens": 90, "total_tokens": 1290,
+                                                  "completion_tokens_details": {"reasoning_tokens": 20}}})
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            return
         from chitragupta.learn.conversations import CONTINUE_INSTRUCTION
         questions = [m["content"] for m in body["messages"] if m["role"] == "user"]
         continuing = questions[-1] == CONTINUE_INSTRUCTION

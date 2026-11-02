@@ -136,6 +136,13 @@ This is the selected planning architecture, not a working integration or permiss
 
 **New direction (D-71, 2026-11-01): one genuinely usable workflow first.** **Learn** answers natural questions about one saved post with a real Sarvam model (`sarvam-105b`), streamed and saved per post, with no form, worker command or refresh. It is limited to a ₹100 total testing allowance and 400 questions, and sends nothing until the owner adds a key and confirms zero retention. Setup, privacy and costs: [docs/learn.md](docs/learn.md). Live Sarvam verification is pending the owner's key.
 
+**Topic-first Home (D-72, 2026-11-02).**
+- **Organizing:** imports are organized automatically in the background into an editable category → topic → subtopic tree, with a dedicated GitHub category. It uses a local CPU embedding model (`bge-small-en-v1.5`, chosen by measurement), the existing FTS5 index and the owner's corrections.
+- **Review:** uncertain posts wait in a review inbox. Sarvam decides them only when the owner starts a capped job, within the same ₹100 allowance.
+- **Home:** category cards, nested browsing, counts, search by words or meaning, and sorting.
+
+Design, measurements and testing steps: [docs/library-map.md](docs/library-map.md).
+
 **Phase 3 implementation under the approved plan (D-68), offline only; the workflows below use no real provider.**
 
 | Milestone | Status |

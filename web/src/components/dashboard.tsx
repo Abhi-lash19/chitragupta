@@ -8,6 +8,7 @@ import { formatCount, labelFor, CATEGORY_LABELS } from "@/lib/format";
 import { HomeIcon } from "./icons";
 import { ItemRow, ItemRowSkeleton } from "./item-row";
 import { ErrorState } from "./states";
+import { LibraryMapHome } from "./library-map";
 import { LiveStatus, PageHeader, StatePanel } from "./ui";
 
 const ACTION = "inline-flex min-h-11 items-center rounded-md px-4 font-medium";
@@ -75,7 +76,7 @@ export function HomeDashboard() {
   const items = new Map(dashboard.status === "ready" ? dashboard.data.items.map((item) => [item.id, item]) : []);
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-8">
-      <PageHeader title="Home" description="Pick up where you left off and explore your library by category and topic." />
+      <PageHeader title="Home" description="Your library organized by topic. Browse categories, search by words or meaning, and pick up where you left off." />
       {dashboard.status === "loading" ? (
         <>
           <LiveStatus>Loading your dashboard…</LiveStatus>
@@ -89,7 +90,10 @@ export function HomeDashboard() {
           Shelves appear here once your library has items, categories or topics.
         </StatePanel>
       ) : (
-        dashboard.data.shelves.map((shelf) => renderShelf(shelf, items))
+        <>
+          <LibraryMapHome />
+          {dashboard.data.shelves.map((shelf) => renderShelf(shelf, items))}
+        </>
       )}
     </div>
   );

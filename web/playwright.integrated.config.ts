@@ -53,7 +53,10 @@ export default defineConfig({
     { name: "integrated-research", testMatch: /integrated\/90-research-plans\.spec\.ts/, dependencies: ["integrated-lessons"], use: desktop },
     // Learn: real streamed answers from the harness's loopback model stand-in, before security/erasure.
     { name: "integrated-learn", testMatch: /integrated\/75-learn\.spec\.ts/, dependencies: ["integrated-research"], use: desktop },
-    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-learn"], use: desktop },
+    // Library map: organizing ran in the background since the import; Sarvam decisions come after Learn's exact
+    // allowance checks, and erasure (60) must also remove the map.
+    { name: "integrated-library-map", testMatch: /integrated\/78-library-map\.spec\.ts/, dependencies: ["integrated-learn"], use: desktop },
+    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-library-map"], use: desktop },
     { name: "integrated-erase", testMatch: /integrated\/60-erase\.spec\.ts/, dependencies: ["integrated-security"], use: desktop },
   ],
 });

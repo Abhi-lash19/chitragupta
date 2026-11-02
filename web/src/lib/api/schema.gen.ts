@@ -438,6 +438,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{item_id}/placements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Item Placements */
+        get: operations["getItemPlacements"];
+        put?: never;
+        /**
+         * Set Item Placement
+         * @description `accept` places the post there (yours: never changed automatically); `reject` keeps it out for good.
+         */
+        post: operations["setItemPlacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{item_id}/provenance": {
         parameters: {
             query?: never;
@@ -815,6 +836,167 @@ export interface paths {
         };
         /** Get Lesson Version */
         get: operations["getLessonVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Library Map */
+        get: operations["getLibraryMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide With Sarvam
+         * @description Let Sarvam decide up to `item_limit` review posts, spending at most `max_micros` of the shared allowance.
+         */
+        post: operations["decideWithSarvam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Map Job */
+        post: operations["cancelMapJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Map Node */
+        post: operations["createMapNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Map Node */
+        get: operations["getMapNode"];
+        /** Update Map Node */
+        put: operations["updateMapNode"];
+        post?: never;
+        /** Archive Map Node */
+        delete: operations["archiveMapNode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/organize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Organize Library
+         * @description Organize every new or changed post and re-check posts still waiting for review (local only).
+         */
+        post: operations["organizeLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Map Review */
+        get: operations["getMapReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Map */
+        get: operations["searchMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library-map/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Map Status */
+        get: operations["getMapStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1374,6 +1556,13 @@ export interface components {
              * @enum {string}
              */
             workflow_state: "inbox" | "in_progress" | "archived";
+        };
+        /** ArchiveResult */
+        ArchiveResult: {
+            /** Affected Items */
+            affected_items: number;
+            /** Archived Nodes */
+            archived_nodes: number;
         };
         /** Assessment */
         Assessment: {
@@ -1952,6 +2141,26 @@ export interface components {
             /** Used Requests */
             used_requests: number;
         };
+        /** DecideInfo */
+        DecideInfo: {
+            /**
+             * Call Worst Micros
+             * @description Worst-case cost of one full Sarvam request
+             */
+            call_worst_micros: number;
+            /** Posts Per Call */
+            posts_per_call: number;
+        };
+        /** DecideRequest */
+        DecideRequest: {
+            /** Item Limit */
+            item_limit: number;
+            /**
+             * Max Micros
+             * @description Most this job may spend from the shared allowance
+             */
+            max_micros: number;
+        };
         /** Dismissal */
         Dismissal: {
             /** Item A */
@@ -2164,7 +2373,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress";
+            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress" | "library_map_unavailable" | "embeddings_unavailable" | "embedding_model_missing" | "embedding_model_mismatch";
         };
         /** Evidence */
         Evidence: {
@@ -2380,6 +2589,22 @@ export interface components {
              * @description Items matching the filters; at most 500 for search
              */
             total: number;
+        };
+        /** ItemPlacements */
+        ItemPlacements: {
+            /** Decided By */
+            decided_by: ("local" | "sarvam" | "owner") | null;
+            /** Placed */
+            placed: components["schemas"]["Placement"][];
+            /** Rejected */
+            rejected: components["schemas"]["Placement"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "placed" | "review" | "unsorted" | "not_organized";
+            /** Suggested */
+            suggested: components["schemas"]["Placement"][];
         };
         /** ItemShelf */
         ItemShelf: {
@@ -2749,6 +2974,32 @@ export interface components {
              */
             stale: boolean;
         };
+        /** LibraryMap */
+        LibraryMap: {
+            /** Categories */
+            categories: components["schemas"]["MapNode"][];
+            job: components["schemas"]["OrganizeJob"] | null;
+            /** Organized Items */
+            organized_items: number;
+            /** Placed Items */
+            placed_items: number;
+            /** Review Count */
+            review_count: number;
+            /**
+             * Seeded
+             * @description False until the library is organized for the first time
+             */
+            seeded: boolean;
+            /** Total Items */
+            total_items: number;
+            /** Unsorted Count */
+            unsorted_count: number;
+            /**
+             * Your Topics
+             * @description Your earlier topics (manual and card suggestions)
+             */
+            your_topics: components["schemas"]["YourTopic"][];
+        };
         /** Link */
         Link: {
             /**
@@ -2763,6 +3014,81 @@ export interface components {
             transport: "https" | "http";
             /** Url */
             url: string;
+        };
+        /** MapNode */
+        MapNode: {
+            /** Children */
+            children: components["schemas"]["MapNode"][];
+            /**
+             * Depth
+             * @description 0 category, 1 topic, 2 subtopic
+             */
+            depth: number;
+            /** Description */
+            description: string;
+            /**
+             * Github
+             * @description Inside the GitHub category
+             */
+            github: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Item Count
+             * @description Current, non-removed posts placed here or below
+             */
+            item_count: number;
+            /** Keywords */
+            keywords: string[];
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "seed" | "user";
+            /**
+             * Version
+             * @description Send as If-Match to edit or archive
+             */
+            version: number;
+        };
+        /** MapSearch */
+        MapSearch: {
+            /** Items */
+            items: components["schemas"]["SearchItem"][];
+            /**
+             * Meaning Used
+             * @description False when the local embedding model is not set up (words only)
+             */
+            meaning_used: boolean;
+            /** Query */
+            query: string;
+            /** Topics */
+            topics: components["schemas"]["SearchTopic"][];
+        };
+        /** MapStatus */
+        MapStatus: {
+            /** @description The shared Sarvam allowance (Learn and decisions) */
+            budget: components["schemas"]["LearnBudget"];
+            decide: components["schemas"]["DecideInfo"];
+            job: components["schemas"]["OrganizeJob"] | null;
+            /** Organized Items */
+            organized_items: number;
+            /**
+             * Pending Items
+             * @description New or changed posts not organized yet
+             */
+            pending_items: number;
+            /** Review Count */
+            review_count: number;
+            /** Running */
+            running: boolean;
+            setup: components["schemas"]["OrganizeSetup"];
+            /** Total Items */
+            total_items: number;
+            /** Unsorted Count */
+            unsorted_count: number;
         };
         /** Media */
         Media: {
@@ -2904,6 +3230,111 @@ export interface components {
             /** Views */
             views: number | null;
         };
+        /** NodeChild */
+        NodeChild: {
+            /** Depth */
+            depth: number;
+            /** Id */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Name */
+            name: string;
+        };
+        /** NodeCreate */
+        NodeCreate: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Keywords */
+            keywords?: string[];
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /** NodeDetail */
+        NodeDetail: {
+            /** Depth */
+            depth: number;
+            /** Description */
+            description: string;
+            /** Github */
+            github: boolean;
+            /** Id */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Keywords */
+            keywords: string[];
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "seed" | "user";
+            /** Version */
+            version: number;
+        };
+        /** NodeItem */
+        NodeItem: {
+            item: components["schemas"]["ItemSummary"];
+            /** Placements */
+            placements: components["schemas"]["PlacementReason"][];
+        };
+        /** NodePage */
+        NodePage: {
+            /** Children */
+            children: components["schemas"]["NodeChild"][];
+            /** Items */
+            items: components["schemas"]["NodeItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            node: components["schemas"]["NodeDetail"];
+            /** Path */
+            path: components["schemas"]["PathEntry"][];
+            /** Total */
+            total: number;
+        };
+        /** NodeUpdate */
+        NodeUpdate: {
+            /** Description */
+            description: string;
+            /** Keywords */
+            keywords: string[];
+            /** Name */
+            name: string;
+        };
+        /** NodeView */
+        NodeView: {
+            /** Depth */
+            depth: number;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Keywords */
+            keywords: string[];
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "seed" | "user";
+            /** Parent Id */
+            parent_id: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "archived";
+            /** Version */
+            version: number;
+        };
         /** Observation */
         Observation: {
             /** Adapter */
@@ -2934,6 +3365,65 @@ export interface components {
             /** Run Id */
             run_id: string;
         };
+        /** OrganizeJob */
+        OrganizeJob: {
+            /** Calls */
+            calls: number;
+            /** Created At */
+            created_at: string;
+            /** Done */
+            done: number;
+            /** Error */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /** Item Limit */
+            item_limit: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "organize" | "decide";
+            /** Max Micros */
+            max_micros: number | null;
+            /** Placed */
+            placed: number;
+            /** Review */
+            review: number;
+            /** Spent Micros */
+            spent_micros: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "done" | "failed" | "cancelled";
+            /** Total */
+            total: number;
+            /**
+             * Trigger
+             * @enum {string}
+             */
+            trigger: "import" | "owner";
+            /** Unsorted */
+            unsorted: number;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** OrganizeSetup */
+        OrganizeSetup: {
+            /** Embedding Model */
+            embedding_model: string;
+            /** Embeddings Issue */
+            embeddings_issue: string | null;
+            /** Embeddings Ready */
+            embeddings_ready: boolean;
+            /** Sarvam Issue */
+            sarvam_issue: string | null;
+            /** Sarvam Ready */
+            sarvam_ready: boolean;
+        };
         /** OutcomeCounts */
         OutcomeCounts: {
             /** Accepted */
@@ -2946,6 +3436,13 @@ export interface components {
             partial: number;
             /** Quarantined */
             quarantined: number;
+        };
+        /** PathEntry */
+        PathEntry: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** Permission */
         Permission: {
@@ -2993,6 +3490,69 @@ export interface components {
             purpose: string;
             /** Revoke */
             revoke?: string[];
+        };
+        /** Placed */
+        Placed: {
+            /** Node Id */
+            node_id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "auto" | "sarvam" | "manual";
+            /** Path */
+            path: components["schemas"]["PathEntry"][];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "keyword_and_meaning" | "clear_meaning" | "github_link" | "keyword" | "like_confirmed" | "sarvam" | "owner" | "candidate";
+        };
+        /** Placement */
+        Placement: {
+            /** Node Id */
+            node_id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "auto" | "sarvam" | "manual";
+            /** Path */
+            path: components["schemas"]["PathEntry"][];
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "keyword_and_meaning" | "clear_meaning" | "github_link" | "keyword" | "like_confirmed" | "sarvam" | "owner" | "candidate";
+            /** Score */
+            score: number | null;
+        };
+        /** PlacementChange */
+        PlacementChange: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "accept" | "reject";
+            /** Node Id */
+            node_id: string;
+        };
+        /** PlacementReason */
+        PlacementReason: {
+            /** Name */
+            name: string;
+            /** Node Id */
+            node_id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "auto" | "sarvam" | "manual";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "keyword_and_meaning" | "clear_meaning" | "github_link" | "keyword" | "like_confirmed" | "sarvam" | "owner" | "candidate";
         };
         /** Plan */
         Plan: {
@@ -3564,6 +4124,31 @@ export interface components {
              */
             url: string;
         };
+        /** ReviewEntry */
+        ReviewEntry: {
+            item: components["schemas"]["ItemSummary"];
+            /**
+             * Placed
+             * @description Already placed elsewhere (e.g. under GitHub)
+             */
+            placed: components["schemas"]["Placed"][];
+            /** Suggestions */
+            suggestions: components["schemas"]["Suggestion"][];
+        };
+        /** ReviewPage */
+        ReviewPage: {
+            /** Items */
+            items: components["schemas"]["ReviewEntry"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "review" | "unsorted";
+            /** Total */
+            total: number;
+        };
         /** RevisionDetail */
         RevisionDetail: {
             /** Author Label */
@@ -3648,6 +4233,23 @@ export interface components {
              * @enum {string}
              */
             kind: "same_author";
+        };
+        /** SearchItem */
+        SearchItem: {
+            item: components["schemas"]["ItemSummary"];
+            /** Matched */
+            matched: ("words" | "meaning")[];
+        };
+        /** SearchTopic */
+        SearchTopic: {
+            /** Depth */
+            depth: number;
+            /** Id */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Path */
+            path: string[];
         };
         /** SectionCitation */
         SectionCitation: {
@@ -3841,6 +4443,15 @@ export interface components {
              */
             status: "todo" | "doing" | "done" | "skipped";
         };
+        /** Suggestion */
+        Suggestion: {
+            /** Node Id */
+            node_id: string;
+            /** Path */
+            path: components["schemas"]["PathEntry"][];
+            /** Score */
+            score: number | null;
+        };
         /** Topic */
         Topic: {
             /** Id */
@@ -4015,6 +4626,15 @@ export interface components {
              * @description Repeating a key returns the same turn; it never adds another
              */
             turn_key: string;
+        };
+        /** YourTopic */
+        YourTopic: {
+            /** Id */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Name */
+            name: string;
         };
     };
     responses: never;
@@ -6507,6 +7127,173 @@ export interface operations {
             };
         };
     };
+    getItemPlacements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPlacements"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setItemPlacement: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPlacements"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getProvenance: {
         parameters: {
             query?: never;
@@ -8807,6 +9594,925 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Lesson"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getLibraryMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMap"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decideWithSarvam: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapStatus"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancelMapJob: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapStatus"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createMapNode: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeView"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMapNode: {
+        parameters: {
+            query?: {
+                sort?: "newest" | "oldest" | "best_match";
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodePage"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateMapNode: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "If-Match": string;
+            };
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeView"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    archiveMapNode: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "If-Match": string;
+            };
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveResult"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    organizeLibrary: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapStatus"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMapReview: {
+        parameters: {
+            query?: {
+                status?: "review" | "unsorted";
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    searchMap: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapSearch"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMapStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapStatus"];
                 };
             };
             /** @description Fixed error code */

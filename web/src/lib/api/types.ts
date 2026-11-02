@@ -164,3 +164,23 @@ export type LearnMessage = Schemas["LearnMessage"];
 export type LearnBudget = Schemas["LearnBudget"];
 export type LearnSetup = Schemas["LearnSetup"];
 export type LearnEvent = Schemas["LearnEvent"];
+
+// Library map (topic-first Home): local organizing, owner corrections, capped Sarvam decisions.
+export type LibraryMap = Schemas["LibraryMap"];
+export type MapNode = Schemas["MapNode"];
+export type YourTopic = Schemas["YourTopic"];
+export type OrganizeJob = Schemas["OrganizeJob"];
+export type MapStatus = Schemas["MapStatus"];
+export type NodePage = Schemas["NodePage"];
+export type NodeView = Schemas["NodeView"];
+export type NodeCreate = Schemas["NodeCreate"];
+export type NodeUpdate = Schemas["NodeUpdate"];
+export type ArchiveResult = Schemas["ArchiveResult"];
+export type ReviewPage = Schemas["ReviewPage"];
+export type ReviewEntry = Schemas["ReviewEntry"];
+export type ItemPlacements = Schemas["ItemPlacements"];
+export type Placement = Schemas["Placement"];
+export type PathEntry = Schemas["PathEntry"];
+export type MapSearch = Schemas["MapSearch"];
+export type MapSort = "newest" | "oldest" | "best_match";
+export type PlacementAction = Schemas["PlacementChange"]["action"];

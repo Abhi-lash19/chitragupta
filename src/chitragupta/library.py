@@ -492,7 +492,9 @@ class LibraryRepository(Repository):
                 from .action_plans import erase as erase_plans
                 from .learning.assist import erase as erase_assist
                 from .learn.conversations import erase as erase_learn
-                learning_tables = erase_learn(self, owner)            # Learn conversations reference items
+                from .organize.store import erase as erase_library_map
+                learning_tables = erase_library_map(self, owner)      # placements/vectors reference items
+                learning_tables += erase_learn(self, owner)           # Learn conversations reference items
                 learning_tables += erase_assist(self, owner)          # drafts reference policies and budgets
                 learning_tables += erase_plans(self, owner)           # 3D rows reference items by ID
                 learning_tables += erase_research(self, owner)        # 3C rows reference items/revisions
