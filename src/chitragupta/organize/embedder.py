@@ -12,7 +12,13 @@ import os
 from pathlib import Path
 import threading
 
+from ..config_paths import MODELS_VARIABLE, REPO_ROOT, configured
 from ..contracts import SafeError
+
+# onnxruntime (imported through fastembed) starts Microsoft's 1DS telemetry, with HTTPS uploads, as soon as it
+# is imported on Linux. Nothing about the library may leave this computer, so it is switched off before any
+# import can happen; this module is the only path to fastembed/onnxruntime.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 NAME = "BAAI/bge-small-en-v1.5"
 TAG = "bge-small-en-v1.5@aa8f8b06"            # stored with every vector: a model change re-embeds
@@ -27,7 +33,7 @@ FILES = {
     "tokenizer_config.json": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53",
 }
 QUERY = "Represent this sentence for searching relevant passages: "
-MODELS_DIR = Path(__file__).resolve().parents[3] / "tmp" / "phase3-models"
+MODELS_DIR = configured(MODELS_VARIABLE, REPO_ROOT / "tmp" / "phase3-models")
 # Measured: 95% of posts are ≤ 217 tokens and 10 of 620 exceed the model's 512; ~1.3 tokens per word.
 WINDOW_WORDS = 350
 MAX_WINDOWS = 4

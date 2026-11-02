@@ -9,6 +9,9 @@ There is no form, worker command, policy or refresh step. Decision record: D-71 
 
 ## One-time setup
 
+In Docker Desktop the same key file is used: it is mounted read-only into the backend container only (see
+[docker.md](docker.md)).
+
 1. **Create a key and turn off retention in Sarvam.**
    - In the Sarvam dashboard, create an API key.
    - Open **Settings → Workspace → Data retention** and turn on the **Model APIs** override.

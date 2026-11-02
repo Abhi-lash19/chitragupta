@@ -1,0 +1,20 @@
+# Allowlist: only what the two images need reaches the build context. Key files (.env*), private/, tmp/,
+# databases, backups, the local virtual environment and node_modules never do.
+*
+!requirements-docker.lock
+!src/
+!docker/
+!web/
+web/node_modules/
+web/.next/
+web/.cache/
+web/tests/
+web/test-results/
+web/playwright-report/
+web/tsconfig.tsbuildinfo
+web/next-env.d.ts
+**/__pycache__/
+**/*.py[cod]
+**/.env*
+**/*.sqlite3*
+**/*.db

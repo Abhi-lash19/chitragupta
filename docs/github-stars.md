@@ -45,6 +45,8 @@ authorized for agent testing; ₹0 spent).
 4. Start the app as usual (`chitragupta serve …`). The first sync starts automatically. Progress and results
    are on the **Import** page under *GitHub Stars*.
 
+In Docker Desktop the same file is mounted read-only into the backend container only (see [docker.md](docker.md)).
+
 The token is read only by the server, for each sync or code question. It is sent only to `api.github.com`. It is
 never stored in the database, logged, returned by the API, or given to the browser or to Sarvam.
 

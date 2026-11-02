@@ -322,11 +322,18 @@ class LearnLiveTests(LearnCase):
         self.assertEqual((state["messages"][1]["state"], state["messages"][1]["content"]), ("streaming", "First piece. "))
         self.error(self.ask(client, "Second question")[0], 409, "answer_in_progress")
         self.error(client.delete(f"/api/v1/items/{self.text_item}/learn"), 409, "answer_in_progress")
-        attached = {}
+        attached, marked, snapshot = {}, threading.Event(), live.mark
+
+        def mark():                            # the reattaching stream reads its starting point here
+            try:
+                return snapshot()
+            finally:
+                marked.set()
+        live.mark = mark
         follower = threading.Thread(target=lambda: attached.setdefault(
             "events", [json.loads(l) for l in client.get(f"/api/v1/learn/messages/{live.turn.answer_id}/stream").text.splitlines()]))
         follower.start()
-        time.sleep(0.2)
+        self.assertTrue(marked.wait(10), "the follower never attached")   # not a timing guess
         body.gate.set()
         thread.join(10)
         follower.join(10)

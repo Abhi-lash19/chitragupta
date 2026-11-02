@@ -1,4 +1,5 @@
 """M5 isolated extraction (E4): adversarial invented HTML parsed only inside the AppContainer worker."""
+import os
 import unittest
 
 from chitragupta.contracts import SafeError
@@ -21,6 +22,12 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(extract_worker.extract("caf\xe9".encode("latin-1"), "text/plain", "latin-1")["text"], "café")
 
     def test_extraction_runs_in_the_isolated_worker(self):
+        if os.name != "nt":
+            # The worker is a Windows AppContainer; without it extraction refuses rather than parse in-process.
+            with self.assertRaises(SafeError) as e:
+                extract.extract(PAGE, "text/html", "utf-8")
+            self.assertEqual(e.exception.code, "isolation_unavailable")
+            return
         result = extract.extract(PAGE, "text/html", "utf-8")    # real zero-capability AppContainer launch
         self.assertEqual(result.text, extract_worker.extract(PAGE, "text/html", "utf-8")["text"])
         self.assertEqual((result.extractor, result.extractor_version, len(result.digest)),
