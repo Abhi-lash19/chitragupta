@@ -73,11 +73,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Empty key files outside the checkout
-        # Learn and GitHub Stars then report "not set up" and never send anything.
+      - name: Empty key files and a backups folder outside the checkout
+        # Empty key files: Learn and GitHub Stars report "not set up" and never send anything.
+        # The backups folder must belong to the containers' non-root user (uid 10001): on a Linux host Docker
+        # would otherwise create the missing bind-mount folder owned by root, and the tools could not write it.
         run: |
           : > "$RUNNER_TEMP/empty-ai-keys"
           : > "$RUNNER_TEMP/empty-github-keys"
+          sudo install -d -o 10001 -g 10001 -m 0700 "$RUNNER_TEMP/backups"
           {
             echo "CHITRAGUPTA_AI_KEYS_FILE=$RUNNER_TEMP/empty-ai-keys"
             echo "CHITRAGUPTA_GITHUB_KEYS_FILE=$RUNNER_TEMP/empty-github-keys"
@@ -85,24 +88,40 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Build both images (not published)
         run: $COMPOSE build
-      - name: Smoke test on a new synthetic library
+      - name: An empty volume is refused, never replaced by a new library
         run: |
-          # An empty volume must be refused, never silently replaced by a new library.
           if $COMPOSE run --rm --no-deps --entrypoint python backend -m chitragupta.container serve; then
             echo "::error::serve started without a library"; exit 1
           fi
+      - name: Start on a new synthetic library
+        run: |
           $COMPOSE run --rm tools new-library
           $COMPOSE up -d --wait
+      - name: Real frontend and API, local-only exposure and access checks
+        run: |
+          set -o pipefail
           curl -fsS -o /dev/null http://127.0.0.1:3000/unlock
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/health)" = 200
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/items)" = 401
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:3000/api/v1/health)" != 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:3000/api/v1/health)" = 421
           if curl -s --max-time 3 -o /dev/null http://127.0.0.1:8000/api/v1/health; then
             echo "::error::FastAPI is reachable from the host"; exit 1
           fi
-          $COMPOSE logs backend | grep -q "Learn: not set up"
-          $COMPOSE run --rm tools backup > /dev/null
-          $COMPOSE run --rm tools check | grep -q '"schema": "current"'
+          logs="$($COMPOSE logs backend)"
+          grep -q "Learn: not set up" <<< "$logs"
+      - name: Backup, restore and persistence across container replacement
+        run: |
+          set -o pipefail
+          name="$($COMPOSE run --rm tools backup | jq -r '.backup')"
+          test -n "$name" && test "$name" != null
+          # The running app holds the library: replacing it must be refused.
+          if $COMPOSE run --rm tools restore "$name"; then
+            echo "::error::restore ran while the app was running"; exit 1
+          fi
+          $COMPOSE down                        # containers removed; the volume (the library) is kept
+          $COMPOSE run --rm tools restore "$name" | jq -e '.status == "restored" and .check.integrity == "ok"'
+          $COMPOSE up -d --wait                # serve refuses a missing library, so this proves it persisted
+          $COMPOSE run --rm tools check | jq -e '.check.integrity == "ok" and .check.schema == "current"'
       - name: Remove the synthetic project
         if: always()
         run: $COMPOSE down -v

@@ -214,7 +214,14 @@ def import_existing(source: Path = IMPORT_FILE, database: Path = DATABASE) -> di
 def backup(database: Path = DATABASE, backups: Path = BACKUPS, label: str = "") -> dict:
     if not database.is_file():
         raise SafeError("database_not_found")
-    backups.mkdir(parents=True, exist_ok=True)
+    try:
+        backups.mkdir(parents=True, exist_ok=True)
+    except PermissionError:
+        raise SafeError("backup_folder_not_writable") from None
+    # Checked before any work: on a Linux host Docker creates a missing bind-mounted folder owned by root, which
+    # this non-root container cannot write (docs/docker.md, Troubleshooting).
+    if not os.access(backups, os.W_OK | os.X_OK):
+        raise SafeError("backup_folder_not_writable")
     name = f"chitragupta-{_stamp()}{'-' + label if label else ''}.sqlite3"
     staging = _new_private_file(database.with_name(f".backup-{name}"))
     source = sqlite3.connect(_ro_uri(database), uri=True)
@@ -229,11 +236,14 @@ def backup(database: Path = DATABASE, backups: Path = BACKUPS, label: str = "") 
         if checked["integrity"] != "ok":
             raise SafeError("backup_integrity_failed")
         final, partial = backups / name, _new_private_file(backups / (name + ".partial"))
-        shutil.copyfile(staging, partial)
-        _fsync(partial)
-        if _sha256(partial) != _sha256(staging):
-            raise SafeError("copy_mismatch")
-        os.replace(partial, final)
+        try:
+            shutil.copyfile(staging, partial)
+            _fsync(partial)
+            if _sha256(partial) != _sha256(staging):
+                raise SafeError("copy_mismatch")
+            os.replace(partial, final)
+        finally:
+            partial.unlink(missing_ok=True)       # this run's own unfinished copy only; gone once renamed
         return {"status": "backed_up", "backup": name, "bytes": final.stat().st_size, "check": checked,
                 "counts": counts(staging)}
     finally:

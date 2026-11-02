@@ -113,6 +113,7 @@ Copy important backups somewhere else too. The `backups` folder and the Docker v
 | backend log: *needs attention … migration_required* | Run `tools migrate` (see Updating) |
 | backend log: *unfinished SQLite transaction journal* | The app stopped mid-write. Start the previous version once so SQLite can roll the journal back, or restore a backup. Do not delete files in the volume by hand |
 | tools say `library_in_use` | The app is running. `docker compose stop` first (backup works while running) |
+| backup says `backup_folder_not_writable` | Only on a Linux host (for example a future VM): Docker created the missing backups folder owned by root. Create it for the containers' user first: `sudo install -d -o 10001 -g 10001 -m 0700 backups`. Docker Desktop on Windows is not affected |
 | `Learn: not set up (…)` in the backend log | The AI key file is missing or incomplete; see [learn.md](learn.md). Nothing is sent |
 | GitHub Stars shows *not set up* | See [github-stars.md](github-stars.md) for the token file |
 | "port is already allocated" | Something else uses 3000. Set `$env:CHITRAGUPTA_PORT="3100"` and open `http://127.0.0.1:3100` |
@@ -128,7 +129,7 @@ Copy important backups somewhere else too. The `backups` folder and the Docker v
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | every pull request (and on demand) | Offline Python suite on Linux; web lint, build, typecheck and API type drift; both images built (not published). A smoke test then: refuses an empty volume; starts a new **synthetic** library with **empty** key files; checks the unlock page, API health, 401 without a session, Host refusal, that FastAPI is unreachable from the host, and backup/check. No owner keys, real records or repository secrets |
+| `.github/workflows/ci.yml` | every pull request (and on demand) | Offline Python suite on Linux; web lint, build, typecheck and API type drift; both images built (not published). A smoke test then: refuses an empty volume; starts a new **synthetic** library with **empty** key files; checks the unlock page, API health, 401 without a session, Host refusal (421), that FastAPI is unreachable from the host and that Learn is not set up; then backup, restore refused while running, containers replaced with the volume kept, restore, restart and an integrity/schema check. No owner keys, real records or repository secrets |
 | `.github/workflows/publish.yml` | push to `main` (your merge), or on demand from `main` | Builds both images and pushes `ghcr.io/abhi-lash19/chitragupta-backend` and `-frontend` with tags `main` and `sha-<commit>`, using only the job-scoped `GITHUB_TOKEN` (`packages: write` in this job only). Before pushing, it **refuses** if a package is anonymously readable (public). After pushing, it **fails** if the images are anonymously readable. Old versions are never deleted |
 
 Security and pinning:

@@ -92,6 +92,21 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 
 ### Current handover (2026-11-02)
 
+- **D-74 CI fix (2026-11-03, Claude Code; self-review): PR #18's smoke step failed with `{"error":"operation_failed"}` on the backup.**
+  - **Cause, reproduced locally:** on a Linux host Docker creates the missing bind-mounted backups folder owned by root. The non-root tools (uid 10001) got `PermissionError` (errno 13). Docker Desktop on Windows does not enforce this, so it passed locally.
+  - **Fix:**
+    - CI creates the folder owned by uid 10001 (mode 0700) first;
+    - `backup` now refuses up front with a clear `backup_folder_not_writable`, and removes its own unfinished copy on any failure;
+    - a docker.md troubleshooting row explains the error.
+  - **Smoke test:** split into named steps. The forged-Host check is exact (421). New coverage: restore refused while running, containers replaced with the volume kept, then restore, restart and an integrity/schema check. Nothing essential removed. Container security unchanged (non-root, read-only, no capabilities).
+  - **Evidence:**
+    - root-owned folder gives the clear refusal; the owned folder backs up and restores (in the image, synthetic);
+    - `tests.test_container` 13/13 on Windows and Linux;
+    - full Windows suite 462 run / 461 pass / 1 skip / 0 fail;
+    - workflow static check passes;
+    - the new smoke sequence passes locally on its own project and volume.
+  - **Unverified:** the GitHub-hosted rerun (the owner pushes).
+
 - **D-74: Docker Desktop, GitHub Actions CI/CD and private GHCR implemented. Local images, the owner's real library (a copy), GitHub Stars and one real Learn answer verified on Docker Desktop: PASS (self-review). GitHub-hosted runs and the first GHCR publish wait for the owner's push and merge (2026-11-02, Claude Code).**
 
   **Git:** branch `feat/docker-ghcr` from `main` @ `56278fd`. The owner created it (the guard refuses branch creation with the owner's untracked requirements doc present). All changes are unstaged and uncommitted.

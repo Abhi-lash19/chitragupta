@@ -127,6 +127,22 @@ class SafetyTests(ContainerToolsCase):
             self.assertEqual(container.backup(self.database, self.backups)["check"]["integrity"], "ok")
         self.assertEqual(sha(self.database), before)
 
+    def test_a_backup_folder_the_container_cannot_write_is_reported_clearly(self):
+        # On a Linux host Docker creates a missing bind-mounted folder owned by root; the non-root tools cannot
+        # write it. That must be a clear refusal before any work, not an opaque "operation_failed".
+        container.import_existing(self.source, self.database)
+        before = sha(self.database)
+        self.backups.mkdir()
+        real_access = os.access
+        with patch("chitragupta.container.os.access",
+                   side_effect=lambda path, mode: False if Path(path) == self.backups else real_access(path, mode)):
+            with self.assertRaises(SafeError) as raised:
+                container.backup(self.database, self.backups)
+        self.assertEqual(raised.exception.code, "backup_folder_not_writable")
+        self.assertEqual(list(self.backups.iterdir()), [])
+        self.assertEqual([p.name for p in self.root.glob(".backup-*")], [])   # nothing left behind
+        self.assertEqual(sha(self.database), before)
+
     def test_an_unfinished_journal_blocks_replacing_the_library(self):
         container.import_existing(self.source, self.database)
         saved = container.backup(self.database, self.backups)
