@@ -24,6 +24,9 @@ STATUS = {
     # Learn: setup problems name the fix; nothing is sent while any of them applies.
     "learn_disabled": 409, "learn_key_missing": 409, "learn_retention_unconfirmed": 409,
     "learn_key_file_invalid": 409, "answer_in_progress": 409,
+    # Library map: local embedding setup problems name the fix.
+    "library_map_unavailable": 409, "embeddings_unavailable": 409, "embedding_model_missing": 409,
+    "embedding_model_mismatch": 409,
 }
 
 

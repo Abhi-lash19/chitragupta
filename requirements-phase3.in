@@ -1,0 +1,10 @@
+# Phase 3 retrieval (plan section 10.2 "Retrieval" family; owner approval 2026-11-01 for FastEmbed and a small
+# local CPU embedding model). Existing API pins are repeated so the resolver can never move them.
+# Regenerate: python -m pip lock --only-binary=:all: --uploaded-prior-to 2026-11-01T00:00:00Z -r requirements-phase3.in -o <outside-repo>/pylock.phase3.toml
+fastapi==0.141.1
+starlette==1.6.0
+pydantic==2.13.5
+uvicorn==0.53.0
+httpx==0.28.1
+certifi==2026.7.22    # already installed via requirements-api.lock; never upgraded by this install
+fastembed==0.9.1

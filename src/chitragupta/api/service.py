@@ -37,6 +37,11 @@ DRAFT_WRITES = {"queue_draft", "adopt_draft", "dismiss_draft", "cancel_draft"}
 # Learn: real answers streamed by the in-process runner (no worker command); local backend only.
 LEARN_READS = {"learn_state", "learn_attach"}
 LEARN_WRITES = {"learn_send", "learn_continue", "learn_stop", "learn_clear"}
+# Library map (topic-first Home): local embeddings organize in the in-process organizer; Sarvam decides only
+# when the owner starts a capped job. Local backend only.
+LIBRARY_MAP_READS = {"library_map", "map_node", "map_review", "map_search", "map_status", "item_placements"}
+LIBRARY_MAP_WRITES = {"map_organize", "map_decide", "map_cancel", "create_map_node", "update_map_node",
+                      "archive_map_node", "set_item_placement"}
 MEMORY_READS = {"get_memory_settings", "list_memory"}
 MEMORY_WRITES = {"set_memory_settings", "update_memory", "delete_memory", "clear_memory"}
 ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "approval_paused": "paused",
@@ -461,6 +466,112 @@ def learn_write(service, repository, owner, operation, **arguments):
     return None
 
 
+def map_status(service, repository, owner) -> dict:
+    from ..learn import conversations
+    from ..organize import decide, store, views
+    from ..organize.embedder import TAG
+    organizer = service.organizer
+    with repository.snapshot():
+        job = store.open_job(repository, owner) or store.latest_job(repository, owner)
+        board = views.tree(repository, owner)
+        pending = store.remaining(repository, owner, TAG)
+        budget = conversations.budget(repository)
+    # Worst case of one full Sarvam request (8 posts of the maximum length, 8 topics each).
+    sample = [{"item_id": str(i), "text": "x" * decide.TEXT_CHARS, "links": [], "choices": [f"n{i}{j}" for j in range(8)]}
+              for i in range(decide.POSTS_PER_CALL)]
+    messages, _, _ = decide.build(sample, {n: "Category > Topic name of typical length" for p in sample for n in p["choices"]})
+    call_worst = conversations.worst_case_micros(conversations.estimate_tokens(messages), decide.MAX_OUTPUT_TOKENS)
+    return {"job": store.job_view(job), "running": organizer.running(), "pending_items": pending,
+            "total_items": board["total_items"], "organized_items": board["organized_items"],
+            "review_count": board["review_count"], "unsorted_count": board["unsorted_count"],
+            "setup": organizer.setup(), "budget": budget,
+            "decide": {"posts_per_call": decide.POSTS_PER_CALL, "call_worst_micros": call_worst}}
+
+
+def library_map_read(service, repository, owner, operation, **arguments):
+    from ..organize import store, views
+    from ..organize.embedder import TAG
+    summaries = lambda ids: visible_summaries(repository, owner, ids)  # noqa: E731
+    if operation == "map_status":
+        result = map_status(service, repository, owner)
+    else:
+        with repository.snapshot():
+            if operation == "library_map":
+                result = views.tree(repository, owner) | {
+                    "job": store.job_view(store.open_job(repository, owner))}
+            elif operation == "map_node":
+                result = views.node_page(repository, owner, arguments["node_id"], sort=arguments["sort"],
+                                         cursor=arguments["cursor"], summaries=summaries)
+            elif operation == "map_review":
+                result = views.review_page(repository, owner, status=arguments["status"], cursor=arguments["cursor"],
+                                           summaries=summaries)
+            elif operation == "item_placements":
+                result = views.item_view(repository, owner, arguments["item_id"])
+            else:
+                embedder = service.organizer.embedder
+
+                def embed(text):
+                    if embedder.issue() is not None:
+                        return None
+                    try:
+                        return embedder.query(text)
+                    except Exception:
+                        return None     # meaning search is optional; word search still answers
+                result = views.search(repository, owner, arguments["q"], embed_query=embed, model=TAG,
+                                      summaries=summaries)
+    with repository.snapshot():
+        if store.open_job(repository, owner) is not None:
+            service.organizer.wake()      # resumes queued or interrupted work (e.g. after a restart)
+    return result
+
+
+def library_map_write(service, repository, owner, operation, **arguments):
+    from ..learn import conversations
+    from ..organize import store, views
+    organizer = service.organizer
+    if operation == "map_organize":
+        if organizer.embedder.issue():
+            raise SafeError(organizer.embedder.issue())
+        with repository.transaction():
+            store.seed(repository, owner)
+            store.enqueue(repository, owner, "organize", "owner")
+        organizer.wake()
+        return map_status(service, repository, owner)
+    if operation == "map_decide":
+        issue = service.learn.setup_issue()
+        if issue is not None:
+            raise SafeError(issue)
+        with repository.transaction():
+            remaining = conversations.budget(repository)["remaining_micros"]
+            if arguments["max_micros"] > remaining:
+                raise SafeError("budget_exhausted")
+            store.enqueue(repository, owner, "decide", "owner", item_limit=arguments["item_limit"],
+                          max_micros=arguments["max_micros"])
+        organizer.wake()
+        return map_status(service, repository, owner)
+    if operation == "map_cancel":
+        with repository.transaction():
+            rows = repository._batch([("SELECT state FROM organize_jobs WHERE owner_id=? AND id=?",
+                                       (owner, arguments["job_id"]))])[0]
+            if not rows:
+                raise SafeError("not_found")
+            store.finish_job(repository, arguments["job_id"], "cancelled")
+        organizer.stop_all()          # the thread stops before its next write; other open jobs resume on wake
+        return map_status(service, repository, owner)
+    if operation == "create_map_node":
+        return store.create_node(repository, owner, arguments["parent_id"], arguments["name"],
+                                 arguments["description"], arguments["keywords"])
+    if operation == "update_map_node":
+        return store.update_node(repository, owner, arguments["node_id"], arguments["expected_version"],
+                                 name=arguments["name"], description=arguments["description"],
+                                 keywords=arguments["keywords"])
+    if operation == "archive_map_node":
+        return store.archive_node(repository, owner, arguments["node_id"], arguments["expected_version"])
+    store.correct(repository, owner, arguments["item_id"], arguments["node_id"], arguments["action"])
+    with repository.snapshot():
+        return views.item_view(repository, owner, arguments["item_id"])
+
+
 def safe_failure(error):
     if isinstance(error, SafeError):
         if error.code.startswith(("remote_", "libsql_")) or error.code == "foreign_keys_unavailable":
@@ -490,6 +601,8 @@ class LocalService:
         self.research_fetcher, self.research_extractor = fetch.fetch, extract.extract
         from ..learn.runner import LearnRunner
         self.learn = LearnRunner(self)   # no I/O until a Learn request arrives
+        from ..organize.runner import Organizer
+        self.organizer = Organizer(self)   # no I/O (or model load) until library-map work exists
 
     def bind(self, request):
         return BoundService(self, request)
@@ -525,6 +638,12 @@ class LocalService:
                 with open_library(self.settings, readonly=True) as repository:
                     repository.verify()
                     return learn_read(self, repository, owner, operation, **arguments)
+            if (operation in LIBRARY_MAP_READS or operation in LIBRARY_MAP_WRITES) and self.settings.backend != "local":
+                raise ApiError("library_map_unavailable")
+            if operation in LIBRARY_MAP_READS:
+                with open_library(self.settings, readonly=True) as repository:
+                    repository.verify()
+                    return library_map_read(self, repository, owner, operation, **arguments)
             if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS \
                     or operation in LESSON_READS or operation in MEMORY_READS or operation in RESEARCH_READS \
                     or operation in PLANNING_READS or operation in DRAFT_READS:
@@ -559,6 +678,7 @@ class LocalService:
                     # Invalidate already-received uploads even if erasure later fails closed.
                     self.epoch += 1
                     self.learn.stop_all()   # answers in flight stop; their charges still settle
+                    self.organizer.stop_all()   # organizing stops before its next write
                 # Never create a DB from an HTTP request. Only explicit CLI migration may do so.
                 if self.settings.backend == "local" and not Path(self.settings.database).is_file():
                     raise ApiError("database_unavailable")
@@ -566,6 +686,8 @@ class LocalService:
                     repository.verify()
                     if operation in LEARN_WRITES:
                         return learn_write(self, repository, owner, operation, **arguments)
+                    if operation in LIBRARY_MAP_WRITES:
+                        return library_map_write(self, repository, owner, operation, **arguments)
                     if operation in LEARNING_WRITES:
                         return learning_write(repository, owner, operation, self.settings, **arguments)
                     if operation in ORGANIZATION_WRITES:
@@ -587,6 +709,14 @@ class LocalService:
                     result = getattr(repository, operation)(owner, **arguments)
                     if operation == "select_current_revision":
                         return with_learning(repository, owner, result)
+                    if operation == "commit_import" and result["status"] != "refused" \
+                            and self.settings.backend == "local" and self.organizer.embedder.issue() is None:
+                        # New and changed posts are organized automatically in the background.
+                        from ..organize import store
+                        with repository.transaction():
+                            store.seed(repository, owner)
+                            store.enqueue(repository, owner, "organize", "import")
+                        self.organizer.wake()
                     return result
         except (SafeError, sqlite3.Error) as error:
             if self.settings.backend == "turso" and isinstance(error, SafeError) and error.code in {

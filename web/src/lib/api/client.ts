@@ -11,6 +11,8 @@ import type {
   DraftCreate, DraftKind, DraftList, DraftRun, FetchResults, PermissionUpdate, Plan, PlanAction, PlanBody, PlanCreate,
   PlanList, PlanVersion, Report, ReportReviewIn, ResearchCreate, ResearchEvidence, ResearchList, ResearchResource,
   ResearchSession, ResourceCreate, StepStatus, LearnConversation, LearnEvent,
+  ArchiveResult, ItemPlacements, LibraryMap, MapSearch, MapSort, MapStatus, NodeCreate, NodePage, NodeUpdate, NodeView,
+  PlacementAction, ReviewPage,
 } from "./types";
 
 export interface ApiClient {
@@ -153,6 +155,23 @@ export interface ApiClient {
   continueLearn(answerId: string, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean>;
   stopLearnAnswer(answerId: string): Promise<void>;
   clearLearn(itemId: string): Promise<void>;
+
+  // Library map (topic-first Home). Organizing runs on the server in the background (no worker command);
+  // Sarvam decides review posts only when the owner starts a capped job.
+  getLibraryMap(): Promise<LibraryMap>;
+  getMapStatus(): Promise<MapStatus>;
+  searchMap(q: string): Promise<MapSearch>;
+  getMapNode(id: string, sort: MapSort, cursor?: string): Promise<NodePage>;
+  getMapReview(status: "review" | "unsorted", cursor?: string): Promise<ReviewPage>;
+  organizeLibrary(): Promise<MapStatus>;
+  decideWithSarvam(itemLimit: number, maxMicros: number): Promise<MapStatus>;
+  cancelMapJob(jobId: string): Promise<MapStatus>;
+  createMapNode(body: NodeCreate): Promise<NodeView>;
+  /** `expectedVersion` is the node's `version`. */
+  updateMapNode(id: string, body: NodeUpdate, expectedVersion: number): Promise<NodeView>;
+  archiveMapNode(id: string, expectedVersion: number): Promise<ArchiveResult>;
+  getItemPlacements(itemId: string): Promise<ItemPlacements>;
+  setItemPlacement(itemId: string, nodeId: string, action: PlacementAction): Promise<ItemPlacements>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
@@ -164,7 +183,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   context_too_large: 422, session_closed: 409, research_fetch_disabled: 409, too_many_resources: 409,
   resource_not_in_item: 422, url_invalid: 422, url_port_refused: 422, citation_mismatch: 422,
   learn_disabled: 409, learn_key_missing: 409, learn_retention_unconfirmed: 409, learn_key_file_invalid: 409,
-  answer_in_progress: 409,
+  answer_in_progress: 409, library_map_unavailable: 409, embeddings_unavailable: 409, embedding_model_missing: 409,
+  embedding_model_mismatch: 409,
 };
 
 export class ApiError extends Error {

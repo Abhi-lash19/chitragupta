@@ -215,6 +215,12 @@ class SecurityMiddleware:
                 allowed = {"cursor", "limit"}
             elif method == "GET" and path == "/api/v1/drafts":
                 allowed = {"kind", "parent_id"}
+            elif method == "GET" and path == "/api/v1/library-map/search":
+                allowed = {"q"}
+            elif method == "GET" and path == "/api/v1/library-map/review":
+                allowed = {"status", "cursor"}
+            elif method == "GET" and path.startswith("/api/v1/library-map/nodes/"):
+                allowed = {"sort", "cursor"}
             elif method == "DELETE" and path.startswith("/api/v1/organization/topics/"):
                 allowed = {"preview"}
             elif path == "/api/v1/imports" and method == "POST":
@@ -231,6 +237,8 @@ class SecurityMiddleware:
                                                   or path.startswith("/api/v1/learning/batches/") and path.endswith("/control")
                                                   or path.startswith("/api/v1/items/") and path.endswith("/learning")
                                                   or path.startswith("/api/v1/items/") and path.endswith("/learn/messages")
+                                                  or path.startswith("/api/v1/items/") and path.endswith("/placements")
+                                                  or path in ("/api/v1/library-map/decide", "/api/v1/library-map/nodes")
                                                   or path == "/api/v1/organization/topics"
                                                   or path.startswith("/api/v1/organization/topics/") and path.endswith("/merge")
                                                   or path == "/api/v1/lessons"

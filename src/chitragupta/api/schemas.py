@@ -33,6 +33,7 @@ ErrorCode = Literal[
     "url_port_refused", "citation_mismatch",
     "learn_disabled", "learn_key_missing", "learn_retention_unconfirmed", "learn_key_file_invalid",
     "answer_in_progress",
+    "library_map_unavailable", "embeddings_unavailable", "embedding_model_missing", "embedding_model_mismatch",
 ]
 
 

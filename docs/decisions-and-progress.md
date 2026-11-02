@@ -86,8 +86,54 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | ID | Status | Decision and reason | Consequence / revisit trigger |
 | --- | --- | --- | --- |
 | D-71 | **Owner-approved new product direction: real Sarvam-powered Learn as the first usable release (2026-11-01)** | **Problem:** the M0–M9 build passed its tests but was not usable. No real model was active, all model work waited for a terminal `learning-run` command, and most UI tests ran against mocks. The owner reviewed the product/architecture proposal and approved one end-to-end workflow: open a post → Learn → ask naturally → real Sarvam answer → follow-ups → resume after a restart. **Provider:** Sarvam `sarvam-105b`, streamed, replaceable behind one adapter, with no other provider added. **Budget:** **₹100 total** initial testing allowance, enforced in code with a 400-request cap and worst-case reservation and settlement. ₹500, or the proposal's ₹1,000/month, is **not** authorized. **Data:** agent-run live tests use invented content only; no private export, Dev or personal database access. | **Future work, not completed or authorized by this decision:** the broader taxonomy redesign, GitHub ingestion, Research redesign, embeddings, single-process static hosting/launcher and obsolete-table cleanup. Each needs its own owner approval. Older lesson/tutor/draft workflows stay unchanged. Raising the allowance needs a new owner decision and a code change. |
+| D-72 | **Owner-approved: automatic topic organization and a topic-first Home (2026-11-01/02)** | **Approved scope:** an editable category → topic → subtopic tree, including a dedicated GitHub category; automatic local organizing; correction learning and a review inbox; background jobs triggered by import and by a Home action, with no worker commands; a topic-first Home with nested browsing, counts, search and sort. **Dependencies:** FastEmbed 0.9.1 plus its closure, hash-locked in `requirements-phase3.lock`, and a small local CPU embedding model chosen by measurement. The owner named `BAAI/bge-small-en-v1.5` as the starting candidate, required evaluated alternatives, and ruled out falling back to character n-grams. **Data:** read-only aggregate inspection of the owner's copied export at `tmp/x_bookmarks.json` (D-68 path supplied). **Sarvam:** decides final placements only when the owner starts a capped job, inside the **shared ₹100 Learn allowance** (D-71); no bulk calls otherwise. | **Not in scope:** GitHub sync or Stars import, Research, deployment. The precision of automatic placements on real posts is unmeasured (no owner labels); the review inbox and the owner's corrections are the safety net. Placed posts are not re-checked when topics are added. Design, measurements and steps: [library-map.md](library-map.md). |
 
-### Current handover (2026-11-01)
+### Current handover (2026-11-02)
+
+- **D-72: automatic topic organization and the topic-first Home are implemented. Offline and real-stack verification PASS (self-review). Live Sarvam decisions are BLOCKED until the owner adds a key; ₹0 spent (2026-11-02, Claude Code).**
+
+  **Git:** branch `feat/topic-first-organization`, created from `main` @ `863b2a6` after the owner pulled `main`. All changes are unstaged and uncommitted. Design, measurements and owner steps: [library-map.md](library-map.md).
+
+  **Dependencies:** FastEmbed 0.9.1 plus its closure.
+  - Installed offline from hash-verified wheels: `requirements-phase3.in` / `.lock`, 38 pins with the existing API pins unchanged; `pip check` is clean.
+  - Two candidate models were downloaded to the ignored `tmp/phase3-models` (201 MB total). Only `bge-small-en-v1.5` @ `aa8f8b06` is used; its five files are SHA-256 pinned in code.
+
+  **Real-export inspection:** read-only and aggregate-only on `tmp/x_bookmarks.json`. No content was printed, logged, copied into tests or sent to any service.
+
+  **Backend:**
+  - Migration `0005_library_map`: tables `taxonomy_nodes`, `item_placements`, `item_organize_state`, `item_vectors`, `organize_jobs` and `provider_spend_tags`.
+  - Package `organize/`: `embedder`, `classifier` (measured policy), `store`, `views`, `decide` (Sarvam prompt and parse) and `runner` (in-process organizer).
+  - API: `/api/v1/library-map/*` and `/api/v1/items/{id}/placements`.
+  - Behaviour: imports auto-queue organizing; Learn recovery also knows about organize spend holds; erasure stops the organizer and deletes the map.
+
+  **Web:**
+  - Home gains search, organizing progress, a review card, category cards and your earlier topics; the old shelves are kept.
+  - New pages `/home/map/[id]` and `/home/review`, plus a *Topic map* panel on the post page.
+
+  **Evidence:**
+
+  | Check | Result |
+  | --- | --- |
+  | `tests.test_library_map` | 10/10 (policy, import → background organize, corrections and near-duplicate learning, editing and archiving, hybrid search, erasure and isolation, Sarvam decisions on the shared ledger, caps before sending, real pinned model smoke) |
+  | Full offline suite | 440 run / 439 pass / 1 expected skip / 0 fail (before the final UI-only spacing fixes and the 2-thread embedder cap; focused tests rerun after: 10/10) |
+  | Integrated browser suite (real `serve`, real local model, production Next, loopback Sarvam stand-in) | 114/114, including new `78-library-map` (organize, browse, sort, Learn link, remove, review accept, Sarvam decide 8 posts, search, add subtopic, axe and target-size checks) |
+  | Shipped organizer on a temporary copy of the real export (deleted afterwards) | 620 posts in 66.5 s, peak 510 MiB: 383 placed, 199 review, 38 unsorted, 24 in GitHub |
+  | Typecheck, lint, OpenAPI and TypeScript regeneration | pass |
+
+  **Repaired during verification:**
+  - A 21 px link in the post-page panel and a 35 px **Learn** link (V4 target size).
+  - 6 px spacing between the post card and its **Learn** link.
+  - A keyboard-spec flake while the organizer saturated the CPU; ONNX is now capped at 2 threads, with no measured slowdown.
+
+  **Limitations:**
+  - Placement precision on real posts is unmeasured (no owner labels).
+  - Re-organizing re-checks only review and unsorted posts.
+  - Local backend only.
+  - The real Sarvam decision call is not live-verified.
+
+  **Next gate:** owner testing (steps in library-map.md), then commit and merge by the owner.
+
+### Earlier handover (2026-11-01)
 
 - **Learn fix within D-71: long answers, continuation and multi-turn context (2026-11-01, Claude Code; self-review).** Branch `feat/sarvam-learn` @ `f8eab0b`, clean at start; changes are unstaged and uncommitted. The owner reports `main` is at merge `5a659e9`, but this checkout cannot see it: the local `main` and `origin/main` are still at `82ca543`, and the command guard blocks `git fetch`. The branch was not updated (see the report).
 

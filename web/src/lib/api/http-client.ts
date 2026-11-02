@@ -232,6 +232,25 @@ export class HttpApiClient implements ApiClient {
     this.stream("POST", `/learn/messages/${segment(answerId)}/continue`, undefined, onEvent, signal);
   stopLearnAnswer: ApiClient["stopLearnAnswer"] = (answerId) => this.request("POST", `/learn/messages/${segment(answerId)}/stop`);
   clearLearn: ApiClient["clearLearn"] = (itemId) => this.request("DELETE", `/items/${segment(itemId)}/learn`);
+
+  getLibraryMap: ApiClient["getLibraryMap"] = () => this.request("GET", "/library-map");
+  getMapStatus: ApiClient["getMapStatus"] = () => this.request("GET", "/library-map/status");
+  searchMap: ApiClient["searchMap"] = (q) => this.request("GET", `/library-map/search${search({ q })}`);
+  getMapNode: ApiClient["getMapNode"] = (id, sort, cursor) =>
+    this.request("GET", `/library-map/nodes/${segment(id)}${search({ sort, cursor })}`);
+  getMapReview: ApiClient["getMapReview"] = (status, cursor) => this.request("GET", `/library-map/review${search({ status, cursor })}`);
+  organizeLibrary: ApiClient["organizeLibrary"] = () => this.request("POST", "/library-map/organize");
+  decideWithSarvam: ApiClient["decideWithSarvam"] = (itemLimit, maxMicros) =>
+    this.request("POST", "/library-map/decide", { json: { item_limit: itemLimit, max_micros: maxMicros } });
+  cancelMapJob: ApiClient["cancelMapJob"] = (jobId) => this.request("POST", `/library-map/jobs/${segment(jobId)}/cancel`);
+  createMapNode: ApiClient["createMapNode"] = (body) => this.request("POST", "/library-map/nodes", { json: body });
+  updateMapNode: ApiClient["updateMapNode"] = (id, body, expectedVersion) =>
+    this.request("PUT", `/library-map/nodes/${segment(id)}`, { json: body, headers: ifMatch(expectedVersion) });
+  archiveMapNode: ApiClient["archiveMapNode"] = (id, expectedVersion) =>
+    this.request("DELETE", `/library-map/nodes/${segment(id)}`, { headers: ifMatch(expectedVersion) });
+  getItemPlacements: ApiClient["getItemPlacements"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/placements`);
+  setItemPlacement: ApiClient["setItemPlacement"] = (itemId, nodeId, action) =>
+    this.request("POST", `/items/${segment(itemId)}/placements`, { json: { node_id: nodeId, action } });
 }
 
 function ifMatch(version: number): Record<string, string> {

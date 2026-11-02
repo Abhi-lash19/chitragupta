@@ -150,6 +150,9 @@ class LearnRunner:
         with self.lock:
             answers = set(self.active)
             spends = {spend for live in self.active.values() for spend in live.spends}
+        organizer = getattr(self.service, "organizer", None)   # library-map decisions share the allowance
+        if organizer is not None:
+            spends |= organizer.active_spends()
         conversations.recover(repo, answers, spends)
 
     # --- operations (called by the service under its write lock) ---------------------------------------

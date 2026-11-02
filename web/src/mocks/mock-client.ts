@@ -301,6 +301,22 @@ export class MockApiClient implements ApiClient {
   stopLearnAnswer: ApiClient["stopLearnAnswer"] = () => this.respond(() => undefined);
   clearLearn: ApiClient["clearLearn"] = () => this.respond(() => undefined);
 
+  // The library map needs the local server (embeddings run there); mock mode reports it as unavailable.
+  private unavailable = <T,>(): Promise<T> => this.respond(() => Promise.reject(new ApiError("library_map_unavailable")));
+  getLibraryMap: ApiClient["getLibraryMap"] = () => this.unavailable();
+  getMapStatus: ApiClient["getMapStatus"] = () => this.unavailable();
+  searchMap: ApiClient["searchMap"] = () => this.unavailable();
+  getMapNode: ApiClient["getMapNode"] = () => this.unavailable();
+  getMapReview: ApiClient["getMapReview"] = () => this.unavailable();
+  organizeLibrary: ApiClient["organizeLibrary"] = () => this.unavailable();
+  decideWithSarvam: ApiClient["decideWithSarvam"] = () => this.unavailable();
+  cancelMapJob: ApiClient["cancelMapJob"] = () => this.unavailable();
+  createMapNode: ApiClient["createMapNode"] = () => this.unavailable();
+  updateMapNode: ApiClient["updateMapNode"] = () => this.unavailable();
+  archiveMapNode: ApiClient["archiveMapNode"] = () => this.unavailable();
+  getItemPlacements: ApiClient["getItemPlacements"] = () => this.unavailable();
+  setItemPlacement: ApiClient["setItemPlacement"] = () => this.unavailable();
+
   getMemorySettings = () => this.respond(() => this.lessons.getMemorySettings());
   setMemorySettings: ApiClient["setMemorySettings"] = (body, expected) => this.respond(() => this.lessons.setMemorySettings(body, expected));
   listMemory = () => this.respond(() => this.lessons.listMemory());
