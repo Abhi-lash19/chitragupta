@@ -94,7 +94,8 @@ export interface ApiClient {
   clearMemory(confirmation: string): Promise<void>;
 
   // Phase 3 M5/M6: research sessions. Nothing is disclosed or fetched without an exact, active permission.
-  listResearch(): Promise<ResearchList>;
+  /** With `anchorItemId`: only the research started from that saved post or repository. */
+  listResearch(anchorItemId?: string): Promise<ResearchList>;
   createResearch(body: ResearchCreate): Promise<ResearchSession>;
   getResearch(id: string): Promise<ResearchSession>;
   /** `expectedVersion` is the session's `question_version`. */
@@ -113,6 +114,9 @@ export interface ApiClient {
   /** `expectedNumber` is the latest report version number, or 0 when none exists. */
   saveResearchReport(id: string, body: string, expectedNumber: number): Promise<Report>;
   reviewResearchReport(id: string, versionId: string, body: ReportReviewIn): Promise<Report>;
+  /** Research with Sarvam (D-75): each starts one background step and returns the session; poll `getResearch`. */
+  suggestResearchSources(id: string): Promise<ResearchSession>;
+  writeResearchReport(id: string): Promise<ResearchSession>;
 
   // Phase 3 M7: speculative brainstorms, tracked plans (steps are never performed) and connections.
   createBrainstorm(body: BrainstormCreate): Promise<Brainstorm>;
@@ -187,6 +191,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   invalid_state: 409, operation_uncertain: 409, stale_input: 409, topic_exists: 409, permission_required: 403,
   context_too_large: 422, session_closed: 409, research_fetch_disabled: 409, too_many_resources: 409,
   resource_not_in_item: 422, url_invalid: 422, url_port_refused: 422, citation_mismatch: 422,
+  research_ai_unavailable: 409, run_in_progress: 409, too_many_runs: 429, no_shareable_evidence: 409,
   learn_disabled: 409, learn_key_missing: 409, learn_retention_unconfirmed: 409, learn_key_file_invalid: 409,
   answer_in_progress: 409, library_map_unavailable: 409, embeddings_unavailable: 409, embedding_model_missing: 409,
   embedding_model_mismatch: 409, github_unavailable: 409, github_token_missing: 409, github_token_file_invalid: 409,

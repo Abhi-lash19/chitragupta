@@ -9,7 +9,8 @@ import type {
   Adopted, Assessment, AssessmentCreate, Brainstorm, BrainstormBody, BrainstormCreate, BrainstormList,Connection, Draft, DraftCreate,
   DraftKind, DraftRun, EvidenceSummary, PermissionAction, PermissionUpdate, Plan, PlanAction, PlanBody, PlanBodyOut,
   PlanCreate, PlanSummary, PlanVersion, Report, ReportReviewIn, ReportVersion, ResearchCreate, ResearchEvidence,
-  ResearchFetch, ResearchPermission, ResearchResource, ResearchSession, ResearchSummary, ResourceCreate, StepStatus,
+  ResearchFetch, ResearchPermission, ResearchResource, ResearchRun, ResearchSession, ResearchSuggestion, ResearchSummary,
+  ResourceCreate, StepStatus,
 } from "@/lib/api/types";
 import type { MockEntry } from "./mock-client";
 import { hexId } from "./mock-knowledge";
@@ -32,6 +33,7 @@ interface MockSession {
   anchor_item_id: string | null; created_at: string; updated_at: string; operation: string;
   resources: ResearchResource[]; permissions: ResearchPermission[]; fetches: ResearchFetch[];
   evidence: (ResearchEvidence & { fetch_id: string })[]; assessments: Assessment[]; report: ReportVersion[];
+  runs: ResearchRun[]; suggestions: Omit<ResearchSuggestion, "added">[];
 }
 interface MockBrainstorm { id: string; question: string; created_at: string; items: string[]; operation: string; versions: Brainstorm["versions"] }
 interface MockPlan {
@@ -82,7 +84,7 @@ export class MockResearch {
     const session: MockSession = {
       id: hexId("research", "seed-1"), question: "How do the saved synthetic posts describe database indexes?", question_version: 1,
       permission_version: 3, state: "open", anchor_item_id: null, created_at: SEEDED, updated_at: SEEDED, operation: "seed-research-0001",
-      resources: [], permissions: [], fetches: [], evidence: [], assessments: [], report: [],
+      resources: [], permissions: [], fetches: [], evidence: [], assessments: [], report: [], runs: [], suggestions: [],
     };
     const first = this.resource(session, "https://example.org/synthetic/indexes", SEEDED);
     this.resource(session, "https://example.com/synthetic/storage-notes", SEEDED);
@@ -104,7 +106,7 @@ export class MockResearch {
 
     const closed: MockSession = { ...session, id: hexId("research", "seed-2"), question: "An earlier synthetic question that is now closed.",
       state: "closed", operation: "seed-research-0002", permission_version: 0, created_at: "2026-10-17T09:00:00Z", updated_at: "2026-10-17T10:00:00Z",
-      resources: [], permissions: [], fetches: [], evidence: [], assessments: [], report: [] };
+      resources: [], permissions: [], fetches: [], evidence: [], assessments: [], report: [], runs: [], suggestions: [] };
     this.sessions.set(closed.id, closed);
 
     if (live.length < 2) return;
@@ -195,14 +197,58 @@ export class MockResearch {
       id: session.id, question: session.question, anchor_item_id: session.anchor_item_id, question_version: session.question_version,
       permission_version: session.permission_version, state: open ? "open" : "closed", expires_at: EXPIRES, created_at: session.created_at,
       updated_at: session.updated_at, resources: session.resources, fetches: session.fetches, evidence,
+      anchor: this.anchor(session.anchor_item_id), runs: [...session.runs].reverse(),
+      suggestions: session.suggestions.map((s) => ({ ...s, added: session.resources.some((r) => r.url === s.url) })),
       permissions: session.permissions.map((p) => ({ ...p, active: open && p.revoked_at === null && p.expires_at > at
         && p.question_version === session.question_version })),
     });
   }
 
-  listResearch(): { sessions: ResearchSummary[] } {
-    const all = [...this.sessions.values()].sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
-    return { sessions: all.map((s) => ({ id: s.id, question: s.question, state: s.state, updated_at: s.updated_at })) };
+  listResearch(anchorItemId?: string): { sessions: ResearchSummary[] } {
+    const all = [...this.sessions.values()].filter((s) => !anchorItemId || s.anchor_item_id === anchorItemId)
+      .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+    return { sessions: all.map((s) => ({ id: s.id, question: s.question, state: s.state, updated_at: s.updated_at,
+      anchor_item_id: s.anchor_item_id })) };
+  }
+
+  private anchor(id: string | null): ResearchSession["anchor"] {
+    const entry = id ? this.entries.get(id) : undefined;
+    if (!entry) return null;
+    return { id: entry.summary.id, source: entry.summary.source === "github" ? "github" : "x",
+      label: entry.summary.author_label ?? entry.summary.excerpt.slice(0, 80) };
+  }
+
+  /** Mock "Suggest sources": no Sarvam here. The saved post's own links, plus one invented page while sharing is on. */
+  suggest(id: string): ResearchSession {
+    const session = this.session(id, true);
+    if (session.runs.some((r) => r.state === "running")) throw new ApiError("run_in_progress");
+    const at = now();
+    const run: ResearchRun = { id: hexId("run", session.id, String(session.runs.length)), kind: "suggest", state: "done", error: null,
+      summary: { saved_links: 0, github_files: 0, web: 0 }, created_at: at, finished_at: at };
+    const add = (kind: ResearchSuggestion["kind"], url: string, title: string | null, reason: string) => {
+      if (session.suggestions.some((s) => s.url === url) || session.resources.some((r) => r.url === url)) return;
+      session.suggestions.push({ id: hexId("suggestion", session.id, url), kind, url, title, reason, created_at: at });
+      const key = kind === "saved_link" ? "saved_links" : kind === "github_file" ? "github_files" : "web";
+      run.summary[key] = Number(run.summary[key] ?? 0) + 1;
+    };
+    const entry = session.anchor_item_id ? this.entries.get(session.anchor_item_id) : undefined;
+    for (const link of entry?.detail.links ?? []) add("saved_link", link.url, null, "A link in the saved post.");
+    if (this.active(session, "disclose_search_query")) {
+      add("web", "https://example.org/synthetic/suggested-page", "Invented suggestion (mock)", "Mock output: not from Sarvam.");
+    } else {
+      run.summary.web_skipped = "not_shared";
+    }
+    session.runs.push(run);
+    session.updated_at = at;
+    return this.outSession(session);
+  }
+
+  /** Mock "Write report with Sarvam": refuses as a server without Sarvam would, after the same permission checks. */
+  writeReport(id: string): ResearchSession {
+    const session = this.session(id, true);
+    if (!this.active(session, "disclose_search_query") || !this.active(session, "save_report")) throw new ApiError("permission_required");
+    if (!session.evidence.some((e) => this.active(session, "disclose_evidence_to_model", e.resource_id))) throw new ApiError("no_shareable_evidence");
+    throw new ApiError("learn_disabled");
   }
 
   createResearch(body: ResearchCreate): ResearchSession {
@@ -216,7 +262,7 @@ export class MockResearch {
     const at = now();
     const session: MockSession = { id: hexId("research", body.client_operation_id), question, question_version: 1, permission_version: 0,
       state: "open", anchor_item_id: body.anchor_item_id ?? null, created_at: at, updated_at: at, operation: body.client_operation_id,
-      resources: [], permissions: [], fetches: [], evidence: [], assessments: [], report: [] };
+      resources: [], permissions: [], fetches: [], evidence: [], assessments: [], report: [], runs: [], suggestions: [] };
     this.sessions.set(session.id, session);
     return this.outSession(session);
   }

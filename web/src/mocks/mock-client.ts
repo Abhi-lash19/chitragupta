@@ -331,7 +331,9 @@ export class MockApiClient implements ApiClient {
 
   // ---- Phase 3 M5-M7 research, brainstorms, plans, connections and drafts (state lives in MockResearch) ----
 
-  listResearch = () => this.respond(() => this.research.listResearch());
+  listResearch: ApiClient["listResearch"] = (anchorItemId) => this.respond(() => this.research.listResearch(anchorItemId));
+  suggestResearchSources: ApiClient["suggestResearchSources"] = (id) => this.respond(() => this.research.suggest(id));
+  writeResearchReport: ApiClient["writeResearchReport"] = (id) => this.respond(() => this.research.writeReport(id));
   createResearch: ApiClient["createResearch"] = (body) => this.respond(() => this.research.createResearch(body));
   getResearch: ApiClient["getResearch"] = (id) => this.respond(() => this.research.getResearch(id));
   updateResearchQuestion: ApiClient["updateResearchQuestion"] = (id, question, expected) => this.respond(() => this.research.updateQuestion(id, question, expected));

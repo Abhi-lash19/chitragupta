@@ -129,39 +129,41 @@ test("report versions need the save permission and are reviewed only by the pers
   await expect(report.getByRole("button", { name: "Accept version 1" })).toHaveCount(0);
 });
 
-test("model drafts are labelled, queued only for the owner's CLI worker, and adopted explicitly", async ({ page }) => {
+test("Sarvam proposes sources only as addresses to add, and a report needs every permission first", async ({ page }) => {
   await page.goto(SEEDED);
   await ready(page, "ready");
-  const panel = page.getByTestId("drafts-panel");
-  await expect(panel.getByText("“chitragupta learning-run --work drafts”", { exact: false }).first()).toBeVisible();
-  const seeded = panel.getByRole("list", { name: "Drafts" }).locator(":scope > li").first();
-  await expect(seeded.getByText("Model draft", { exact: true })).toBeVisible();
-  await expect(seeded.getByText("Fake/offline", { exact: true })).toBeVisible();
+  const sarvam = page.getByTestId("sarvam-research");
+  await expect(sarvam.getByText("Sarvam sees nothing yet: sharing the question is off.")).toBeVisible();
+  await expect(sarvam.getByRole("button", { name: "Write report with Sarvam" })).toBeDisabled();
 
-  // Adoption saves a report, so it needs the save permission like any other report version.
-  await seeded.getByRole("button", { name: "Adopt as a new version" }).click();
-  await expect(panel.getByText("Not allowed: grant the matching permission first. (permission_required)")).toBeVisible();
-  await expect(region(page, "Report").getByText("No report yet.")).toBeVisible();
+  // Not shared: Sarvam is not asked at all.
+  await sarvam.getByRole("button", { name: "Suggest sources" }).click();
+  const steps = sarvam.getByRole("list", { name: "Sarvam steps" }).locator(":scope > li");
+  await expect(steps.first()).toHaveAttribute("data-run-state", "done");
+  await expect(steps.first().getByText(/Sarvam was not asked: sharing the question is off\./)).toBeVisible();
 
   const permissions = region(page, "Permissions");
-  await permissions.getByRole("group", { name: "This question" }).getByRole("checkbox", { name: "Save report versions" }).check();
+  const question = permissions.getByRole("group", { name: "This question" });
+  await question.getByRole("checkbox", { name: "Share the question and its saved item with Sarvam" }).check();
+  await question.getByRole("checkbox", { name: "Save report versions" }).check();
   await permissions.getByRole("button", { name: "Review and grant…" }).click();
   await page.getByRole("dialog", { name: "Grant exactly these?" }).getByRole("button", { name: "Grant exactly these" }).click();
   await expect(page.getByRole("dialog", { name: "Grant exactly these?" })).toBeHidden();
-  await seeded.getByRole("button", { name: "Adopt as a new version" }).click();
-  await expect(panel.getByText("Adopted as a new report version, attributed to the model.", { exact: false })).toBeVisible();
-  const report = region(page, "Report");
-  await expect(report).toHaveAttribute("data-report-version", "1");
-  await expect(report.getByText("Model draft", { exact: true })).toBeVisible();
-  await expect(report.getByText("Fake/offline", { exact: true })).toBeVisible();
-  await expect(region(page, "Assessments").locator("[data-assessment-label]").filter({ hasText: "Model draft" })).toHaveCount(1);
 
-  await panel.getByRole("button", { name: "Ask for a model draft" }).click();
-  await expect(panel.getByText(/^Asked for a model draft\. Queued\. It is made only when you run/)).toBeVisible();
-  const queued = panel.getByRole("list", { name: "Drafts" }).locator(":scope > li").first();
-  await expect(queued).toHaveAttribute("data-draft-state", "queued");
-  await queued.getByRole("button", { name: "Cancel request" }).click();
-  await expect(queued).toHaveAttribute("data-draft-state", "cancelled");
+  // Shared: a proposed page is listed, labelled, and only becomes an unfetched address when added.
+  await sarvam.getByRole("button", { name: "Suggest sources" }).click();
+  const suggestions = page.getByRole("list", { name: "Suggested sources" }).locator(":scope > li");
+  await expect(suggestions).toHaveCount(1);
+  await expect(suggestions.first().getByText("Proposed by Sarvam", { exact: true })).toBeVisible();
+  await suggestions.first().getByRole("button", { name: /^Add / }).click();
+  await expect(suggestions.first().getByText("Added", { exact: true })).toBeVisible();
+  await expect(region(page, "Addresses").getByTestId("resource-url").last()).toHaveText("https://example.org/synthetic/suggested-page");
+  await expect(region(page, "Addresses").getByRole("button", { name: "Fetch address 3" })).toBeDisabled();
+
+  // Everything is allowed now; this mock server has no Sarvam, so the refusal is shown and nothing is saved.
+  await sarvam.getByRole("button", { name: "Write report with Sarvam" }).click();
+  await expect(sarvam.getByText("Sarvam is turned off on this server. Start it with Learn enabled. (learn_disabled)")).toBeVisible();
+  await expect(region(page, "Report").getByText("No report yet.")).toBeVisible();
 });
 
 test("closing a session ends every permission and hides actions; deleting asks first", async ({ page }) => {
@@ -172,7 +174,8 @@ test("closing a session ends every permission and hides actions; deleting asks f
   await expect(page.getByText("Closed. Every permission stopped applying; what was saved is kept.")).toBeVisible();
   await expect(region(page, "Permissions").locator("[data-permission-active=true]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Fetch address/ })).toHaveCount(0);
-  await expect(page.getByTestId("drafts-panel").getByRole("button", { name: "Ask for a model draft" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Suggest sources" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Write report with Sarvam" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Delete research…" }).click();
   await page.getByRole("dialog", { name: "Delete this research?" }).getByRole("button", { name: "Delete research" }).click();

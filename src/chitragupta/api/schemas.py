@@ -31,6 +31,7 @@ ErrorCode = Literal[
     "topic_exists",
     "session_closed", "research_fetch_disabled", "too_many_resources", "resource_not_in_item", "url_invalid",
     "url_port_refused", "citation_mismatch",
+    "research_ai_unavailable", "run_in_progress", "too_many_runs", "no_shareable_evidence",
     "learn_disabled", "learn_key_missing", "learn_retention_unconfirmed", "learn_key_file_invalid",
     "answer_in_progress",
     "library_map_unavailable", "embeddings_unavailable", "embedding_model_missing", "embedding_model_mismatch",

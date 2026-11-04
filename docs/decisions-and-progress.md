@@ -89,8 +89,109 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-72 | **Owner-approved: automatic topic organization and a topic-first Home (2026-11-01/02)** | **Approved scope:** an editable category → topic → subtopic tree, including a dedicated GitHub category; automatic local organizing; correction learning and a review inbox; background jobs triggered by import and by a Home action, with no worker commands; a topic-first Home with nested browsing, counts, search and sort. **Dependencies:** FastEmbed 0.9.1 plus its closure, hash-locked in `requirements-phase3.lock`, and a small local CPU embedding model chosen by measurement. The owner named `BAAI/bge-small-en-v1.5` as the starting candidate, required evaluated alternatives, and ruled out falling back to character n-grams. **Data:** read-only aggregate inspection of the owner's copied export at `tmp/x_bookmarks.json` (D-68 path supplied). **Sarvam:** decides final placements only when the owner starts a capped job, inside the **shared ₹100 Learn allowance** (D-71); no bulk calls otherwise. | **Not in scope:** GitHub sync or Stars import, Research, deployment. The precision of automatic placements on real posts is unmeasured (no owner labels); the review inbox and the owner's corrections are the safety net. Placed posts are not re-checked when topics are added. Design, measurements and steps: [library-map.md](library-map.md). |
 | D-73 | **Owner-requested: real, read-only GitHub Stars integration (2026-11-02)** | **Scope:** import every public starred repository through GitHub's official REST API, using the owner's token from the ignored root `.env.chitragupta-github-local` (`GITHUB_STARS_TOKEN`; server-only, never stored, logged or sent to the browser or Sarvam). **Sync:** automatic and manual, incremental (README ETags), rate-limit aware, with retries and restart recovery. **Storage:** README-first; repositories are first-class `github` items keyed by numeric repo id. Unstarred repositories are kept and marked, never deleted. **Repository Learn:** persistent Sarvam conversations over the saved README, plus bounded on-demand reads of ≤ 3 public source files at an exact commit. The references are stored per answer for the future Research engine. **Verification:** a bounded live GitHub check with the owner's token; Sarvam credits must not be spent in agent testing without separate authorization. | **Not in scope:** the Research workflow, private repositories, cloning, any GitHub write, deployment. Notes and triage on repositories are not implemented yet. The first real Sarvam answer about a repository is the owner's test. Design, evidence and steps: [github-stars.md](github-stars.md). |
 | D-74 | **Owner-approved: Docker Desktop, GitHub Actions CI/CD and private GHCR (2026-11-02)** | **Scope** ([requirements](chitragupta-docker-cicd-requirements.md)): production images for the real FastAPI backend and Next.js frontend; Docker Compose on this PC only (`127.0.0.1`); SQLite in a persistent named volume; runtime keys as read-only secrets to the backend only; PR checks; private GHCR publishing after merges to `main` with the job-scoped `GITHUB_TOKEN`. **Approvals (IDs 0–11):** branch; Docker checks, base-image pulls and local builds; a copy of the owner's stopped library (`%TEMP%\chitragupta-phase3-manual\library.sqlite3`, original untouched) in the persistent volume, with pending migrations on the copy only; one real GitHub sync plus one incremental (~65 requests); up to **3** real Sarvam calls in total under an enforced cap; action SHA lookup; local workflow files. **Not approved:** push, publish, deploy, automatic deletion of old GHCR versions, `down -v` on the real project. | Mobile/public access, VM deployment, Turso and Research stay out of scope. The workflows first run when the owner pushes. Design, steps and evidence: [docker.md](docker.md). |
+| D-75 | **Owner-requested: real AI Research in the Docker app (2026-11-03)** | **Scope:** start Research from a saved post or repository; Sarvam proposes sources (the post's links, commit-pinned repository files, and web pages only while *Share the question…* is granted) and writes evidence-backed report versions from the extracts the owner allowed it to read. The Phase 3C permissions, exact-URL fetcher, immutable evidence, assessments and append-only reports are reused unchanged. Citations are matched word for word against the saved extracts; unmatched findings are saved only as "insufficient". Calls share Learn's key, zero-retention confirmation and ₹100 allowance. Background steps (`0007_research_ai`: runs and suggestions) survive restarts; an interrupted step is reported as such and its hold settled. A seccomp-sandboxed Linux extraction worker makes page reading work in Docker; Compose enables fetching by default. The offline draft panel is removed from research sessions. | **Not in scope:** lessons, memory, brainstorming, X sync, deployment, UI redesign, own web search. Live Sarvam/fetch/GitHub checks on the owner's real stack need the owner's approval (listed in the handover). Design and testing steps: [research.md](research.md). |
+| D-76 | **Owner-requested: simpler agent development permissions (2026-11-03)** | Routine development needs no per-command approval: Docker builds/Compose/container tests, `.venv` Python and dependency installs, npm, Playwright, local servers, public-network requests, read-only Git and `git fetch origin`. **Still prohibited:** `git add/commit/push/merge/pull`, publishing (`gh pr create/merge`, `docker push`, `npm publish`), Git forms that discard work, credential exposure (key files are never displayed or copied; applications load them themselves). **Confirmed per command, never silent:** deleting Docker volumes or database/backup files, history-rewriting Git, branch switching on a dirty tree. The Claude Code guard became a short denylist; the `.claude/task-permissions.json` approval cache is retired. AGENTS.md rule 9 and the Git paragraph are aligned. | Paid APIs, live/private data, deployment and Phase 4 boundaries are unchanged. The guard is a backstop, not a sandbox (interpreted code can still do anything its runtime allows). |
 
 ### Current handover (2026-11-02)
+
+- **D-75 report verification (2026-11-03, ₹4 owner cap, Claude Code; self-review): real report PASS; final suites not rerun.** Details are in [research.md](research.md#report-generation-owner-approved-additional-spend-of-at-most-4).
+  - **Live (real Docker app, local images, the owner's library):**
+    - two real Sarvam reports were saved as versions 1 and 2 of the same session, append-only;
+    - their citations are exact matches; unmatched quotes were removed and the findings downgraded to insufficient;
+    - both versions persisted through a recreation and 2 restarts, and through the switch back to the normal stack;
+    - the reports render as structured Markdown inside Chitragupta (headings, block quotes, lists; desktop and 360 px), with no console errors.
+  - **Spend:** ₹2.68 through the ledger plus under ₹0.01 of diagnostics, against the ₹4 cap (enforced at ₹3.95). The cap then refused further calls. The shared allowance stands at ₹5.12 of ₹100.
+  - **Defects fixed** (each reproduced red, then green):
+    - Research calls request ≥ 12,288 output tokens: Sarvam always reasons and used 8,803 tokens on a real report;
+    - the Sarvam stream guard now scales with `max_tokens` (fixed 2 MiB broke long-reasoning calls; this also affected Learn on a Pro plan);
+    - quotes match regardless of whitespace while storing the exact source span (every code and Markdown quote was being dropped);
+    - untitled sources show their file name;
+    - the version picker says "by Sarvam";
+    - the phone header overflowed 360 px by 16 px after D-75 added the Research link.
+  - **Tests:**
+    - focused `test_research_ai`, `test_learn` and `test_research_extract`: 49 run / 47 pass / 2 skip;
+    - web typecheck and lint pass.
+  - **Final verification (same day, ₹0 of a further ₹2 approval used; self-review): PASS.** Runs were split by viewport, with 2 workers, so memory held.
+    - **Full offline Python suite:** 477 run / 474 pass / 3 skip / 0 fail.
+    - **Full mock UI suite:** 385 pass / 191 skip / 80 fail (recorded baseline 384 / 191 / 81). Every failure is a recorded stale item from D-71/D-72:
+      - pre-redesign screenshot baselines;
+      - specs that still expect the library at `/` (Load more, Filters, search, the "Library" link);
+      - keyboard, Home shelves, the knowledge-card and *Teach me* specs, and V9.
+    - The research spec passes at every viewport.
+    - **Integrated** (isolated synthetic stack, `--no-deps` without the known-broken keyboard, matrix and lessons projects): 20 pass / 2 fail, both pre-existing: `70-learning` Home shelves and `60-erase`'s 620-vs-623 count.
+    - **Regressions found and fixed:**
+      - the first header fix cut the gaps between header links to 4 px, which failed V4 (8 px) on 55 mobile-360 pages. Spacing is restored and the room now comes from link padding; those 55 tests then passed;
+      - the real app still scrolled sideways at 320 px (346 px wide). The V2 test missed it because mobile emulation widens `innerWidth` to fit overflowing content. The test now also compares the page width with 320 itself (red at 347, then green). Below 360 px the header now shows only the brand mark, and the name stays available to screen readers.
+    - **Real Docker app** (rebuilt frontend image, bundle checked for the new classes):
+      - at 360 and 320 px, seven pages (Home, All posts, Research, the research session, Import, Data, Review) fit exactly; header links are 44 px tall and 8 px apart;
+      - report v1 and v2 render as structured sections, and the version picker switches between them;
+      - the reports persisted through 2 further backend restarts and 2 frontend recreations;
+      - no console errors.
+  - **Not verified live:** continuation (no live reply was cut off with text; covered offline) and Sarvam web suggestions.
+  - **Release readiness:** ready for owner review, commit and a PR. Before publishing:
+    - the GHCR `:main` images predate migration `0007`, so the next published images must come from this branch;
+    - the stale mock and integrated specs and baselines (D-71/D-72) remain a separate clean-up.
+  - **Next gate:** owner review and the commit/publication decision.
+
+- **D-75 live verification (2026-11-03, Claude Code; self-review): BLOCKED on one item, the real Sarvam report.** Everything else passed on the real Docker app; details in [research.md](research.md#live-verification-2026-11-03).
+  - **Real state:**
+    - `chitragupta-data` was migrated to `0007_research_ai` by `tools migrate`. Its own backup is `backups/chitragupta-20261103T140202Z-before-migrate.sqlite3`. Integrity is OK and all counts are unchanged (1,240 posts, 62 repositories).
+    - The stack runs normally on `chitragupta-*:local` images. The older GHCR `:main` images predate `0007`, so use the local images until this branch is published.
+    - Two research sessions about `skyzh/tiny-llm` remain in the library as test data.
+  - **Live, passed:**
+    - real GitHub file suggestions;
+    - 4 real public fetches (raw GitHub files and a GitHub Pages HTML page) extracted cleanly by the Linux sandbox;
+    - honest failure handling and ledger charging;
+    - persistence across 3 recreations and a restart;
+    - real-browser checks of the app (no console errors).
+  - **Sarvam (3 calls, hard-capped; ₹1.05):**
+    - call 1 was cut off at the 1,500-token suggestion limit;
+    - call 2 was rejected (the account refuses reasoning effort `none`; ₹0);
+    - call 3, the report, was cut off at 4,096 tokens. Nothing was saved.
+  - **Defects fixed** (each reproduced red, then green):
+    - repository-file ranking (the repository's own name matched test helpers; "batching" missed `batch.py`);
+    - research calls now use the full per-call limit with Learn's "low" effort;
+    - cut-off replies continue automatically (≤ 3 calls, only while text is added) and charge the usage reported after the cut;
+    - steps record their call and token counts;
+    - a stale nav assertion in `78-library-map`.
+  - **Suites:**
+    - Windows full 474 run / 471 pass / 3 skip / 0 fail;
+    - the Linux full rerun was stopped by Claude Code for low system memory and not repeated. The earlier Linux run (before this task's fixes) failed only on the since-fixed clock-dependent test and on files that weren't mounted;
+    - integrated (without the known-broken keyboard/matrix/lessons projects): 20 pass / 2 fail, both pre-existing: `70-learning` Home shelves (D-72) and `60-erase` expects 620 items while the GitHub stand-in adds 3 (D-73); erasure itself worked.
+  - **Next gate:** owner approval of about 3 more Sarvam calls to verify a real report (and web suggestions) with the continuation fix.
+
+- **D-76 agent permissions (2026-11-03, Claude Code; self-review): done.**
+  - **Changed:** the local Claude Code `.claude/settings.json` and guard hooks (git-ignored) and the tracked `AGENTS.md` (rule 9, the Git paragraph and a new "Development command permissions" section).
+  - **Evidence:**
+    - hook suite 6/6 through the real hook: 39 allowed, 22 ask and 50 deny cases in Bash and PowerShell syntax;
+    - live through Claude Code's own tools: `git fetch origin`, Docker Compose, a container run, `.venv` pip, npm and npx Playwright ran without prompts;
+    - `git add/commit/merge` (dry-run probes), nested `git push`, an `.env` read (shell and Read tool) and a credential-variable print were all refused.
+  - **Not changed:** Research (D-75) work is paused at its owner approval gate, as left.
+  - **Observed:** the owner's real `chitragupta` containers had stopped cleanly (exit 143) about 8 hours earlier, before this task. The `chitragupta-data` volume is intact. They were not restarted.
+
+- **D-75 Real AI Research (2026-11-03, Claude Code; self-review): offline and synthetic-Docker PASS; live checks wait for owner approval.**
+  - **Git:** branch `feat/real-research` from `main` @ `4cba121`; everything unstaged and uncommitted.
+  - **Backend:** `research/assist.py` (suggest/report runs, citation matching, ledger charging, restart recovery); `research/sandbox_linux.py` and `extract.py` (seccomp Linux worker, proof required); migration `0007_research_ai` (runs, suggestions); `github/inspect.research_files`; anchored sessions and the `anchor_item_id` list filter (also allowed by the query allowlist in `api/security.py`); `POST /research/{id}/suggestions` and `/report/sarvam`; four new error codes; Compose `CHITRAGUPTA_RESEARCH_FETCH` (default `enabled`), passed by `container.serve`.
+  - **Web:** Research card on post and repository pages; a Research nav link; on the session page the Sarvam card (what is shared, Suggest sources, Write report, step status with polling) and Suggested sources (Add address). The offline drafts panel is removed from research sessions. Contract regenerated (additive only).
+  - **Defects found and fixed in self-review:**
+    - GitHub file suggestions failed with `batch_requires_transaction`;
+    - `/research?anchor_item_id=` was rejected by the query allowlist;
+    - new schema names collided with existing `Run`/`Suggestion`;
+    - one shared cancel event stopped steps started after an erasure (reproduced red, then fixed with one event per run);
+    - a shutdown mid-call was reported as a provider error (now interrupted);
+    - a clock-dependent test was fixed.
+  - **Evidence:**
+
+    | Check | Result |
+    | --- | --- |
+    | Full Windows suite | 472 run / 468 pass / 3 skip / 1 fail. The failure was the clock-dependent test, since fixed: `tests.test_research_ai` 8/8 |
+    | Full Linux suite (hardened image, read-only, no capabilities, no network) | 470 run / 455 pass / 11 skip (Windows-only) / 1 fail (the same test) / 3 errors (`web/`, `scripts/` not mounted). Those 4 modules rerun with the files: 23/23 |
+    | Linux seccomp sandbox | blocks socket, exec, fork, signals, write/create/unlink/mkdir; the broker refuses missing or weak proof |
+    | Web | typecheck and lint pass; `tests/ui/research.spec.ts` 7/7 (mobile-360) |
+    | Synthetic Docker run (own project, port 3300, invented key, stand-in Sarvam and pages, real sandbox; removed afterwards) | Suggest without sharing: links only, Sarvam not asked. Shared: web proposal. Fetch and extract: script dropped. Report v1 by the model, not fake: 1 supported, 1 insufficient, 1 citation dropped, unshared page not sent. v2 appended, v1 identical. HTTP 500 → failed `provider_error`. After `down`/`up`: sessions, evidence, suggestions and reports kept; mid-call step interrupted (`app_restarted`); all 6 ledger rows settled; no key or page text in logs |
+
+  - **Mock UI suite:** 384 pass / 191 skip / 81 fail. The failures are the stale specs and V12 baselines recorded under D-71/D-72: Knowledge card, *Teach me*, Home/Library matrix, keyboard. Keyboard fails identically without the new nav link; `plans` passes alone. Item-page baselines change further because of the new Research card. Not regenerated.
+  - **Not run (owner approval needed):** applying `0007` to the real volume (`tools migrate`, which backs up first) and running the real stack on the new images; one real research session; up to 3 capped Sarvam calls; up to 2 GitHub requests; up to 3 exact public fetches; the integrated Playwright suite.
 
 - **D-74 CI fix (2026-11-03, Claude Code; self-review): PR #18's smoke step failed with `{"error":"operation_failed"}` on the backup.**
   - **Cause, reproduced locally:** on a Linux host Docker creates the missing bind-mounted backups folder owned by root. The non-root tools (uid 10001) got `PermissionError` (errno 13). Docker Desktop on Windows does not enforce this, so it passed locally.

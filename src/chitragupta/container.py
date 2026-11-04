@@ -308,8 +308,12 @@ def serve(database: Path = DATABASE) -> int:
         return 3
     from .cli import main as cli
     frontend_port = os.environ.get("CHITRAGUPTA_PORT", "3000")
+    argv = ["serve", "--database", str(database), "--port", str(API_PORT), "--frontend-port", frontend_port]
+    if os.environ.get("CHITRAGUPTA_RESEARCH_FETCH") == "enabled":
+        # Research may read exact URLs the owner approved one by one (isolated extraction; see docs/research.md).
+        argv += ["--research-fetch", "enabled"]
     try:
-        return cli(["serve", "--database", str(database), "--port", str(API_PORT), "--frontend-port", frontend_port])
+        return cli(argv)
     finally:
         lock.release()
 

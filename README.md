@@ -139,7 +139,7 @@ This is the selected planning architecture, not a working integration or permiss
 **Topic-first Home (D-72, 2026-11-02).**
 - **Organizing:** fully automatic, with no button or worker command. New, changed and never-organized posts are sorted in the background (at server start, after imports and when Home is opened), into an editable category → topic → subtopic tree with a dedicated GitHub category. It uses a local CPU embedding model (`bge-small-en-v1.5`, chosen by measurement), the existing FTS5 index and the owner's corrections.
 - **Review:** uncertain posts wait in a review inbox. Sarvam decides them only when the owner opens the optional section and starts a capped job, within the same ₹100 allowance.
-- **Home** (the landing page `/`): Browse by topic first, then Review, Recently added and Continue. Navigation is Home, All posts (`/library`), Review, Import and Data. Learning happens inside each post (**Learn**); the older offline learning pages are no longer in the navigation.
+- **Home** (the landing page `/`): Browse by topic first, then Review, Recently added and Continue. Navigation is Home, All posts (`/library`), Review, Research, Import and Data. Learning happens inside each post (**Learn**); the older offline learning pages are no longer in the navigation.
 
 Design, measurements and testing steps: [docs/library-map.md](docs/library-map.md).
 
@@ -157,13 +157,20 @@ Setup, privacy and testing steps: [docs/github-stars.md](docs/github-stars.md).
 
 Setup, daily use, updates, backup/restore and troubleshooting: [docs/docker.md](docs/docker.md).
 
+**Research with Sarvam (D-75, 2026-11-03).** Start research from a saved post or repository with a natural question.
+- **Sources:** **Suggest sources** lists the post's links, relevant repository files at one exact commit and, only if you allow sharing the question, pages Sarvam proposes. Suggestions are proposals; every fetch, disclosure and save still needs its own exact permission.
+- **Reports:** **Write report with Sarvam** gives an answer, findings, limitations and uncertainties. Every citation is matched word for word against the pages you allowed it to read; unmatched claims are saved only as "insufficient evidence". Each run adds a report version and never changes an earlier one.
+- **Storage and safety:** sessions, evidence and reports survive restarts. In Docker, page text is extracted in a seccomp-sandboxed worker with no network or write access.
+
+How it works, what Sarvam sees and testing steps: [docs/research.md](docs/research.md).
+
 **Phase 3 implementation under the approved plan (D-68), offline only; the workflows below use no real provider.**
 
 | Milestone | Status |
 | --- | --- |
 | 3A (M0–M2) | Self-review PASS: cards, categories, topics, dashboard. |
 | M3/M4 | Lessons, tutor and automatic memory: backend, API and UI implemented. Their queued runs are processed only by an explicit, bounded command: `learning-run --work workflows --provider fake` (`--work cards`, the default, keeps routine cards unchanged). |
-| M5–M7 | Research permissions and bound exact-URL fetch (off unless `serve --research-fetch enabled`), evidence assessments and reports, and connections, brainstorms and editable plans: backend, API and UI implemented. Model-assisted research, brainstorm and plan drafts are proposals only, adopted explicitly. They are processed only by `learning-run --work drafts --provider fake`. |
+| M5–M7 | Research permissions and bound exact-URL fetch (off unless `serve --research-fetch enabled`; on by default in Docker), evidence assessments and reports, and connections, brainstorms and editable plans: backend, API and UI implemented. Model-assisted brainstorm and plan drafts are proposals only, adopted explicitly, processed only by `learning-run --work drafts --provider fake`. Research now uses real Sarvam instead (D-75). |
 | M8 | Offline PASS: lexical retrieval baseline measured. Embeddings not adopted (candidates not installed, so unmeasured). |
 | M9 | Offline regression and local upgrade/backup/restore/erasure evidence PASS. The bounded Dev task is blocked until the owner provides backup/restore evidence. |
 

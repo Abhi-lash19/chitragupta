@@ -476,6 +476,33 @@ class LearnBoundaryTests(LearnCase):
         self.assertEqual((state["messages"][1]["state"], state["messages"][1]["content"]), ("streaming", "so far"))
         self.assertEqual(attach["answer"]["state"], "streaming")
 
+    def test_a_long_reasoning_stream_within_the_call_limit_is_not_mistaken_for_a_bad_response(self):
+        # Found live (D-75): Sarvam sends one ~380-byte SSE line per token, reasoning included, so a fixed 2 MB stream
+        # guard failed a 12,288-token call after ~5,500 reasoning tokens and charged its worst case.
+        reasoning = {"id": "x" * 36, "object": "chat.completion.chunk", "created": 1, "model": sarvam.MODEL,
+                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": None, "reasoning": "word",
+                                                        "refusal": None, "function_call": None, "tool_calls": None},
+                                  "finish_reason": None, "logprobs": None}], "usage": None, "system_fingerprint": None}
+        tokens = 7000
+        body = sse(*[reasoning] * tokens, chunk("Answer."), chunk(finish="stop"), usage(100, tokens + 2, tokens))
+        self.assertGreater(len(body), sarvam.MAX_STREAM_BYTES)
+
+        def run(body, max_tokens):
+            chat = sarvam.SarvamChat(Secret(KEY), transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)))
+            try:
+                return list(chat.stream([{"role": "user", "content": "Q"}], max_tokens=max_tokens,
+                                        cancel=threading.Event(), deadline=time.monotonic() + 60))
+            finally:
+                chat.close()
+        events = run(body, 12288)
+        self.assertEqual([e for e in events if e[0] != "usage"], [("delta", "Answer."), ("finish", "stop")])
+        self.assertEqual(events[-1], ("usage", sarvam.Usage(100, tokens + 2, tokens)))
+        # A stream far larger than its call could legitimately produce is still refused.
+        with self.assertRaises(sarvam.ProviderFailure) as refused:
+            run(sse(*[reasoning] * tokens), 1024)
+        self.assertEqual(refused.exception.code, "provider_bad_response")
+
     def test_stated_plan_sets_the_per_call_limit_and_an_unknown_plan_is_refused(self):
         self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_PLAN=pro\n")
         script = Script(answer("Pro plan answer."))

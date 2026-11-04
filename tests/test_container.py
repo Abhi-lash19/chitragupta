@@ -152,18 +152,18 @@ class SafetyTests(ContainerToolsCase):
         self.assertEqual(raised.exception.code, "unfinished_transaction")
 
     def test_migrate_backs_up_first_then_applies_only_pending_migrations(self):
-        older = [m for m in migration_files(library=True) if m[0] != "0006_github_stars"]
+        *older, (latest, *_) = migration_files(library=True)               # an image one release behind
         self.make_library(self.database, posts=0, migrations=older)        # imports need the current schema
         status = container.integrity(self.database)
-        self.assertEqual((status["schema"], status["migrations_pending"]), ("migration_required", ["0006_github_stars"]))
+        self.assertEqual((status["schema"], status["migrations_pending"]), ("migration_required", [latest]))
         result = container.migrate(self.database, self.backups)
         self.assertEqual(result["status"], "migrated")
-        self.assertEqual(result["applied"], ["0006_github_stars"])
+        self.assertEqual(result["applied"], [latest])
         self.assertEqual(result["check"]["schema"], "current")
-        self.assertEqual(result["counts"]["github_repositories"], 0)       # the new table exists now
-        pre =self.backups / result["backup"]
+        self.assertEqual(result["counts"]["github_repositories"], 0)
+        pre = self.backups / result["backup"]
         self.assertTrue(pre.name.endswith("-before-migrate.sqlite3"))
-        self.assertEqual(container.integrity(pre)["migrations_pending"], ["0006_github_stars"])
+        self.assertEqual(container.integrity(pre)["migrations_pending"], [latest])
         self.assertEqual(container.migrate(self.database, self.backups)["status"], "already_current")
 
     def test_serve_never_starts_on_a_missing_or_outdated_library(self):
@@ -190,11 +190,16 @@ class SafetyTests(ContainerToolsCase):
             with self.assertRaises(SafeError):
                 container.LibraryLock(self.database).acquire()               # tools are locked out meanwhile
             return 0
-        with patch.dict(os.environ, {"CHITRAGUPTA_PORT": "3100"}), patch("chitragupta.cli.main", side_effect=fake_cli):
-            self.assertEqual(container.serve(self.database), 0)
-        self.assertEqual(seen["argv"], ["serve", "--database", str(self.database), "--port", "8000",
-                                        "--frontend-port", "3100"])
-        container.LibraryLock(self.database).acquire().release()            # released after serve
+        base = ["serve", "--database", str(self.database), "--port", "8000", "--frontend-port", "3100"]
+        # Research page reading is on only when Compose says so (its default); any other value leaves it off.
+        for value, expected in ((None, base), ("disabled", base), ("enabled", base + ["--research-fetch", "enabled"])):
+            env = {"CHITRAGUPTA_PORT": "3100", "CHITRAGUPTA_RESEARCH_FETCH": value or ""}
+            with patch.dict(os.environ, env), patch("chitragupta.cli.main", side_effect=fake_cli):
+                if value is None:
+                    del os.environ["CHITRAGUPTA_RESEARCH_FETCH"]
+                self.assertEqual(container.serve(self.database), 0)
+            self.assertEqual(seen["argv"], expected)
+            container.LibraryLock(self.database).acquire().release()        # released after serve
 
     def test_tool_output_is_aggregate_only(self):
         out = io.StringIO()

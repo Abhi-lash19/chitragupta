@@ -26,7 +26,8 @@ RESEARCH_READS = {"list_research", "get_research", "list_research_fetches", "get
                   "list_research_assessments", "get_research_report"}
 RESEARCH_WRITES = {"create_research", "update_research_question", "close_research", "add_research_resource",
                    "set_research_permissions", "fetch_research_resources", "delete_research_evidence",
-                   "assess_research_claim", "save_research_report", "review_research_report", "delete_research"}
+                   "assess_research_claim", "save_research_report", "review_research_report", "delete_research",
+                   "suggest_research_sources", "write_research_report"}
 PLANNING_READS = {"list_connections", "list_brainstorms", "get_brainstorm", "list_plans", "get_plan",
                   "get_plan_version"}
 PLANNING_WRITES = {"dismiss_connection", "create_brainstorm", "add_brainstorm_version", "delete_brainstorm",
@@ -327,22 +328,35 @@ def draft_call(repository, owner, operation, **arguments):
     return {"kind": rows[0]["kind"], "parent_id": rows[0]["parent_id"]}
 
 
-def research_read(repository, owner, operation, **arguments):
-    from ..research import reports, sessions
+def research_read(repository, owner, operation, active_runs=frozenset(), **arguments):
+    from ..research import assist, reports, sessions
     with repository.snapshot():
         if operation == "list_research_assessments":
             return {"assessments": reports.assessments(repository, owner, arguments["session_id"])}
         if operation == "get_research_report":
             return reports.get_report(repository, owner, arguments["session_id"])
         if operation == "list_research":
-            return {"sessions": sessions.list_sessions(repository, owner)}
+            return {"sessions": sessions.list_sessions(repository, owner, anchor_item_id=arguments.get("anchor_item_id"))}
         if operation == "get_research_evidence":
             return sessions.get_evidence(repository, owner, arguments["session_id"], arguments["evidence_id"])
         session = sessions.get_session(repository, owner, arguments["session_id"])
-        return {"fetches": session["fetches"]} if operation == "list_research_fetches" else session
+        if operation == "list_research_fetches":
+            return {"fetches": session["fetches"]}
+        row = sessions._session(repository, owner, arguments["session_id"])
+        return session | assist.session_extras(repository, owner, row, set(active_runs))
 
 
 def research_write(service, repository, owner, operation, **arguments):
+    """Research writes; a returned session also carries its anchor, Sarvam runs and suggestions."""
+    result = _research_write(service, repository, owner, operation, **arguments)
+    if isinstance(result, dict) and "permissions" in result and "runs" not in result:
+        from ..research import assist, sessions
+        row = sessions._session(repository, owner, result["id"])
+        result = result | assist.session_extras(repository, owner, row, service.research_ai.active_runs())
+    return result
+
+
+def _research_write(service, repository, owner, operation, **arguments):
     from ..research import reports, sessions
     session_id = arguments.get("session_id")
     if operation == "assess_research_claim":
@@ -373,6 +387,11 @@ def research_write(service, repository, owner, operation, **arguments):
         return sessions.set_permissions(repository, owner, session_id, expected_version=arguments["expected_version"],
                                         grant=arguments["grant"], revoke=arguments["revoke"],
                                         purpose=arguments["purpose"])
+    if operation in ("suggest_research_sources", "write_research_report"):
+        kind = "suggest" if operation == "suggest_research_sources" else "report"
+        service.research_ai.start(repository, owner, session_id, kind)
+        return research_read(repository, owner, "get_research", active_runs=service.research_ai.active_runs(),
+                             session_id=session_id)
     if operation == "fetch_research_resources":
         if not service.settings.research_fetch:
             raise SafeError("research_fetch_disabled")
@@ -625,11 +644,21 @@ class LocalService:
         self.organizer = Organizer(self)   # no I/O (or model load) until library-map work exists
         from ..github.sync import GitHubSync
         self.github = GitHubSync(self)     # no I/O until the server starts or the owner opens GitHub
+        from ..research.assist import ResearchAI
+        self.research_ai = ResearchAI(self)   # no I/O until the owner starts a Sarvam research step
 
     def start_background(self):
         """Server start: organizing resumes and GitHub Stars sync on its schedule (if a token is configured)."""
         self.organizer.wake()
         self.github.start()
+        if self.settings.backend == "local":       # research runs a restart cut short are shown as interrupted
+            from ..dev_database import open_library
+            from ..research import assist
+            try:
+                with self.write_lock, open_library(self.settings) as repository, repository.transaction():
+                    assist.recover(repository, self.research_ai.active_runs())
+            except Exception:
+                pass                               # reads report them as interrupted anyway
 
     def _learn_files(self, owner, item_id, text) -> list[str]:
         """Before a question about a starred repository is accepted: read the few public source files it needs
@@ -726,7 +755,8 @@ class LocalService:
                     if operation in PLANNING_READS:
                         return planning_read(repository, owner, operation, **arguments)
                     if operation in RESEARCH_READS:
-                        return research_read(repository, owner, operation, **arguments)
+                        return research_read(repository, owner, operation,
+                                             active_runs=self.research_ai.active_runs(), **arguments)
                     if operation in MEMORY_READS:
                         return memory_read(repository, owner, operation, **arguments)
                     if operation in LESSON_READS:
@@ -752,6 +782,7 @@ class LocalService:
                     self.learn.stop_all()   # answers in flight stop; their charges still settle
                     self.organizer.stop_all()   # organizing stops before its next write
                     self.github.stop_all()      # syncing stops before its next request or write
+                    self.research_ai.stop_all()  # research runs stop; a call in flight still settles
                 # Never create a DB from an HTTP request. Only explicit CLI migration may do so.
                 if self.settings.backend == "local" and not Path(self.settings.database).is_file():
                     raise ApiError("database_unavailable")

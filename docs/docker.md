@@ -10,7 +10,7 @@ you push and merge (not yet run). Requirements: [chitragupta-docker-cicd-require
 | --- | --- | --- |
 | `frontend` | production Next.js server (`ghcr.io/abhi-lash19/chitragupta-frontend`) | Never the development mock client. Published only at **`http://127.0.0.1:3000`** on this PC. |
 | `backend` | the real FastAPI app (`ghcr.io/abhi-lash19/chitragupta-backend`) | Listens only on its private loopback; port 8000 is **not** published. Includes the pinned embedding model (SHA-256 verified at build and again before loading). |
-| `chitragupta-data` | named Docker volume | The SQLite library (posts, notes, topics, embeddings, GitHub revisions, Learn history). Survives restarts, image updates and container replacement. |
+| `chitragupta-data` | named Docker volume | The SQLite library (posts, notes, topics, embeddings, GitHub revisions, Learn history, research sessions and reports). Survives restarts, image updates and container replacement. |
 | key files | your existing `.env.chitragupta-ai-local` and `.env.chitragupta-github-local` | Mounted **read-only into the backend only** as Compose secrets. Never copied into an image, the frontend, the browser or logs. |
 | `tools` | the backend image, on demand | `check`, `backup`, `restore`, `migrate`, `import`, `new-library`. No network. |
 
@@ -181,8 +181,9 @@ Security and pinning:
 
 - The workflows have not run on GitHub yet: they run after you push. Their YAML, permissions and pins were checked
   statically, and their commands were run locally.
-- Research extraction's isolated worker is Windows-only: in Docker it refuses (`isolation_unavailable`), as before
-  on non-Windows. Research is out of scope here.
+- Research (D-75) works in Docker: page text is extracted in a seccomp-sandboxed worker inside the backend, and
+  fetching is on by default (`CHITRAGUPTA_RESEARCH_FETCH=enabled`; set it to `disabled` before `up` to turn it
+  off). See [research.md](research.md).
 - One app instance per volume; SQLite stays single-process, as before.
 - `linux/amd64` images only.
 - The launch token is printed in the backend log, which is visible to anyone who can open Docker Desktop on this PC.

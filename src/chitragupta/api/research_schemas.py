@@ -122,6 +122,39 @@ class Session(Response):
     permissions: list[Permission]
     fetches: list[Fetch]
     evidence: list[EvidenceSummary]
+    anchor: "ResearchAnchor | None" = None
+    runs: list["ResearchRun"] = Field(default_factory=list, description="Recent Sarvam steps, newest first")
+    suggestions: list["ResearchSuggestion"] = Field(default_factory=list,
+                                            description="Proposed sources (not evidence; each needs its own approval)")
+
+
+class ResearchAnchor(Response):
+    id: ItemId
+    source: Literal["x", "github"]
+    label: str
+
+
+class ResearchRun(Response):
+    id: ItemId
+    kind: Literal["suggest", "report"]
+    state: Literal["running", "done", "failed", "interrupted"]
+    error: str | None
+    summary: dict[str, int | str] = Field(description="Counts only (suggestions by kind, report number, findings)")
+    created_at: Timestamp
+    finished_at: Timestamp | None
+
+
+class ResearchSuggestion(Response):
+    id: ItemId
+    kind: Literal["saved_link", "github_file", "web"]
+    url: str
+    title: str | None
+    reason: str | None
+    added: bool = Field(description="Already added as a resource of this session")
+    created_at: Timestamp
+
+
+Session.model_rebuild()
 
 
 class SessionSummary(Response):
@@ -129,6 +162,7 @@ class SessionSummary(Response):
     question: str
     state: Literal["open", "closed"]
     updated_at: Timestamp
+    anchor_item_id: ItemId | None = None
 
 
 class SessionList(Response):

@@ -25,6 +25,15 @@ const CODE_TEXT: Record<string, string> = {
   not_found: "It no longer exists.",
   invalid_request: "Check the fields and try again.",
   idempotency_conflict: "This request changed while it was being sent. Try again.",
+  run_in_progress: "A Sarvam step is already running for this research. Wait for it to finish.",
+  too_many_runs: "Two Sarvam research steps are already running. Try again when one finishes.",
+  no_shareable_evidence: "Nothing to send yet: save a page's text and allow sending it to Sarvam first.",
+  research_ai_unavailable: "Research with Sarvam is not available on this server.",
+  learn_disabled: "Sarvam is turned off on this server. Start it with Learn enabled.",
+  learn_key_missing: "Add your Sarvam API key to the local key file (see docs/learn.md). Nothing was sent.",
+  learn_retention_unconfirmed: "In Sarvam's dashboard, set data retention to “No retention”, then add SARVAM_DATA_RETENTION=none to the local key file (see docs/learn.md). Nothing was sent.",
+  learn_key_file_invalid: "The local key file could not be read. Check its format (see docs/learn.md). Nothing was sent.",
+  provider_error: "Sarvam returned an error. Nothing was saved; the call was charged as reported.",
 };
 
 export const STALE_TEXT = "This changed since you looked — review and retry. Nothing was overwritten.";

@@ -217,6 +217,8 @@ class SecurityMiddleware:
                 allowed = {"kind", "parent_id"}
             elif method == "GET" and path == "/api/v1/library-map/search":
                 allowed = {"q"}
+            elif method == "GET" and path == "/api/v1/research":
+                allowed = {"anchor_item_id"}
             elif method == "GET" and path == "/api/v1/library-map/review":
                 allowed = {"status", "cursor"}
             elif method == "GET" and path.startswith("/api/v1/library-map/nodes/"):

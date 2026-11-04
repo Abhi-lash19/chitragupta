@@ -153,6 +153,9 @@ class LearnRunner:
         organizer = getattr(self.service, "organizer", None)   # library-map decisions share the allowance
         if organizer is not None:
             spends |= organizer.active_spends()
+        research = getattr(self.service, "research_ai", None)   # so do Research suggestions and reports
+        if research is not None:
+            spends |= research.active_spends()
         conversations.recover(repo, answers, spends)
 
     # --- operations (called by the service under its write lock) ---------------------------------------

@@ -7,7 +7,9 @@ Verified against Sarvam's documentation on 2026-11-01:
   sent too, with the same key.
 - Model: ``sarvam-105b`` (128K context). Per-call ``max_tokens`` limits by plan: Starter 4096, Pro 16384,
   Business 128000.
-- ``reasoning_effort`` accepts ``none``, ``low``, ``high`` and ``max``. Reasoning tokens are billed as
+- ``reasoning_effort`` was documented as ``none``, ``low``, ``high`` and ``max``. Live (2026-11-03) this
+  account rejected ``none`` with HTTP 400 ("Input should be 'low', 'medium' or 'high'"), and omitting it still
+  reasons; Learn already falls back to ``low`` when ``none`` is refused. Reasoning tokens are billed as
   output tokens and count toward ``max_tokens``. The finish reason ``length`` means ``max_tokens`` was
   reached.
 - Price: ₹15 per million input tokens and ₹60 per million output tokens. Cached input is ₹5, but it is
@@ -52,7 +54,10 @@ CONTINUATION_EFFORT = "none"
 KEY, RETENTION, PLAN = "SARVAM_API_KEY", "SARVAM_DATA_RETENTION", "SARVAM_PLAN"
 # Other keys the shared local key file may hold. They are tolerated and never read into a Secret here.
 OTHER_KEYS = frozenset({"OPENROUTER_API_KEY", "GROQ_API_KEY"})
+# Runaway-stream guard. Sarvam sends one SSE line per token, reasoning included: measured live at ~380 bytes per
+# token (largest line 537), so the bound scales with the call's max_tokens and never drops below 2 MB.
 MAX_STREAM_BYTES = 2 * 1024 * 1024
+STREAM_BYTES_PER_TOKEN = 1024
 # Refused before any model execution, so nothing was charged. 429 is Sarvam's documented quota/rate refusal.
 NOT_EXECUTED = {400: "provider_rejected", 401: "provider_auth_failed", 403: "provider_auth_failed",
                 404: "provider_rejected", 413: "provider_rejected", 422: "provider_rejected",
@@ -196,10 +201,10 @@ class SarvamChat:
                 raise ProviderFailure(code or "provider_error", False if code else None)
             if response.headers.get("content-encoding", "identity").lower() != "identity":
                 raise ProviderFailure("provider_bad_response", None)
-            received = 0
+            received, limit = 0, max(MAX_STREAM_BYTES, max_tokens * STREAM_BYTES_PER_TOKEN)
             for line in response.iter_lines():
                 received += len(line) + 1
-                if received > MAX_STREAM_BYTES:
+                if received > limit:
                     raise ProviderFailure("provider_bad_response", None)
                 if cancel.is_set():
                     yield "finish", "stopped"

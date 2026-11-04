@@ -8,6 +8,7 @@ import { BackIcon } from "@/components/icons";
 import { ItemBadges, Monogram } from "@/components/item-row";
 import { CapturedDetails, ImageNotice, LinksAndMedia, ProvenancePanel, RemovalPanel, RevisionsPanel, SourceText, TriageForm } from "@/components/item-panels";
 import { DetailImages } from "@/components/post-images";
+import { StartResearch } from "@/components/research-assist";
 import { ErrorState } from "@/components/states";
 import { Button, LiveStatus, Skeleton } from "@/components/ui";
 import { useApi, useResource } from "@/lib/api/provider";
@@ -85,6 +86,7 @@ export default function ItemPage() {
               <SourceText item={item} />
             </section>
             {!item.removed ? <LearnPanel key={item.id} item={item} /> : null}
+            {!item.removed ? <StartResearch key={`research-${item.id}`} itemId={item.id} subject="post" /> : null}
             <DetailImages media={item.media} />
             <ImageNotice media={item.media} />
             {/* Cards from the retired offline card workflow stay readable; no new ones are offered. */}

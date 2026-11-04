@@ -63,10 +63,12 @@ test("research: exact grants, an honestly refused fetch, report review, revocati
   expect((await (await page.request.get(`/api/v1/research/${id}/assessments`)).json()).assessments
     .map((a: { label: string; author: string }) => [a.label, a.author])).toEqual([["insufficient", "user"]]);
 
-  // A report draft would disclose evidence: with none permitted, asking is blocked here and refused by the API.
-  const drafts = page.getByTestId("drafts-panel");
-  await expect(drafts.getByRole("button", { name: "Ask for a model draft" })).toBeDisabled();
+  // A report would disclose evidence: with none permitted, asking is blocked here and refused by the API.
+  await expect(page.getByTestId("sarvam-research").getByRole("button", { name: "Write report with Sarvam" })).toBeDisabled();
   const headers = { ...ORIGIN_HEADERS(baseURL!), "X-CSRF-Token": await csrf(page.request) };
+  const sarvam = await page.request.post(`/api/v1/research/${id}/report/sarvam`, { headers });
+  expect(sarvam.status()).toBe(403);
+  expect((await sarvam.json()).error.code).toBe("permission_required");
   const refused = await page.request.post("/api/v1/drafts", { headers, data: { kind: "research_draft", parent_id: id, client_operation_id: "integrated-research-draft" } });
   expect(refused.status()).toBe(403);
   expect((await refused.json()).error.code).toBe("permission_required");

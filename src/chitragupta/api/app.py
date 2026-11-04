@@ -42,6 +42,7 @@ def create_app(service: Any = None, *, settings=None, start_background=False) ->
                 yield
             finally:
                 service.github.stop_all()
+                service.research_ai.stop_all()
     app = FastAPI(title=API_TITLE, version=API_VERSION, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False, lifespan=lifespan)
     app.state.service = service

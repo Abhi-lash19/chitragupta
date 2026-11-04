@@ -19,6 +19,8 @@ services:
     restart: unless-stopped
     environment:
       CHITRAGUPTA_PORT: "${CHITRAGUPTA_PORT:-3000}"
+      # Research may read exact URLs you approve one by one, in an isolated worker (docs/research.md).
+      CHITRAGUPTA_RESEARCH_FETCH: "${CHITRAGUPTA_RESEARCH_FETCH:-enabled}"
       CHITRAGUPTA_AI_ENV_FILE: /run/secrets/chitragupta_ai
       CHITRAGUPTA_GITHUB_ENV_FILE: /run/secrets/chitragupta_github
     secrets: [chitragupta_ai, chitragupta_github]
