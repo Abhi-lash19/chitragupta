@@ -66,5 +66,8 @@ test("V2: content reflows at 320 CSS px without horizontal scrolling", async ({ 
     await page.goto(path);
     await ready(page);
     expect(await overflowOffenders(page), path).toEqual([]);
+    // Mobile emulation widens the layout viewport to fit overflowing content, so innerWidth alone cannot reveal
+    // it (found live, D-75: the phone header's third link pushed the page to 346 px). Compare with 320 itself.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} page width`).toBeLessThanOrEqual(320);
   }
 });

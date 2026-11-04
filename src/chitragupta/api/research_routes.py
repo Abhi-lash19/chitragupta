@@ -4,7 +4,9 @@ Thin handlers over the session-bound service. Discovery stays manual: there is n
 because no search adapter is configured. A fetch runs only for resources with a current permission and
 only when the server was started with `--research-fetch enabled`.
 """
-from fastapi import APIRouter, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response as RawResponse
 
 from . import research_schemas as rs
@@ -23,8 +25,24 @@ def create_research(request: Request, body: rs.ResearchCreate, _csrf: CSRF) -> r
 
 
 @router.get("/research", response_model=rs.SessionList, responses=READ_ERRORS, operation_id="listResearch")
-def list_research(request: Request) -> rs.SessionList:
-    return service(request).call("list_research")
+def list_research(request: Request,
+                  anchor_item_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None) -> rs.SessionList:
+    return service(request).call("list_research", anchor_item_id=anchor_item_id)
+
+
+@router.post("/research/{session_id}/suggestions", response_model=rs.Session, responses=CREATE_ERRORS,
+             operation_id="suggestResearchSources")
+def suggest_research_sources(request: Request, session_id: ID, _csrf: CSRF) -> rs.Session:
+    """Start a background step that proposes sources (saved links, repository files and, while sharing is
+    granted, Sarvam's web suggestions). Nothing is fetched or approved by it."""
+    return service(request).call("suggest_research_sources", session_id=session_id)
+
+
+@router.post("/research/{session_id}/report/sarvam", response_model=rs.Session, responses=CREATE_ERRORS,
+             operation_id="writeResearchReport")
+def write_research_report(request: Request, session_id: ID, _csrf: CSRF) -> rs.Session:
+    """Start a background Sarvam step that writes a new report version from the evidence approved for sharing."""
+    return service(request).call("write_research_report", session_id=session_id)
 
 
 @router.get("/research/{session_id}", response_model=rs.Session, responses=READ_ERRORS, operation_id="getResearch")

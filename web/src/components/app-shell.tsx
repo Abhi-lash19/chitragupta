@@ -1,13 +1,13 @@
 "use client";
 // Responsive shell. One navigation is visible per breakpoint so tab order always matches the
 // visual order: bottom bar after the content on phones, header tabs on tablets, a 240 px sidebar on desktop.
-// Home (topics), All posts and Review are primary; Import and Data are secondary (header links on phones, a
+// Home (topics), All posts and Review are primary; Research, Import and Data are secondary (header links on phones, a
 // separate group on larger screens), so the phone bar never holds more than three destinations. Learning
 // happens inside each post (Learn); the retired offline learning pages are not in the navigation.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { DataIcon, HomeIcon, ImportIcon, InboxIcon, LibraryIcon } from "./icons";
+import { DataIcon, HomeIcon, ImportIcon, InboxIcon, LibraryIcon, SearchIcon } from "./icons";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => ReactNode };
 
@@ -17,6 +17,7 @@ const PRIMARY: NavLink[] = [
   { href: "/home/review", label: "Review", Icon: InboxIcon },
 ];
 const SECONDARY: NavLink[] = [
+  { href: "/research", label: "Research", Icon: SearchIcon },
   { href: "/import", label: "Import", Icon: ImportIcon },
   { href: "/data-controls", label: "Data", Icon: DataIcon },
 ];
@@ -31,7 +32,8 @@ function Brand() {
   return (
     <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2.5 rounded-md text-ink">
       <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-accent font-serif text-base font-semibold text-on-accent">C</span>
-      <span className="font-serif text-lg font-semibold">Chitragupta</span>
+      {/* Below 360 px the phone header needs the room for its three links: only the mark shows, the name stays readable to assistive technology. */}
+      <span className="font-serif text-lg font-semibold max-[359px]:sr-only">Chitragupta</span>
     </Link>
   );
 }
@@ -42,7 +44,9 @@ function NavLinks({ layout, links, labelledBy }: { layout: "sidebar" | "tabs" | 
     sidebar: "flex min-h-11 items-center gap-3 rounded-md px-3 text-base font-medium",
     tabs: "flex min-h-11 items-center gap-2 rounded-md px-3 text-base font-medium",
     bar: "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-sm font-medium",
-    compact: "flex min-h-11 min-w-11 items-center justify-center rounded-md px-2.5 text-sm font-medium",
+    // Phone header: three text links must fit beside the brand at 320 px; spacing stays 8 px (V4) and each
+    // target at least 44 px, so the width comes from the links' own padding.
+    compact: "flex min-h-11 min-w-11 items-center justify-center rounded-md px-1 text-sm font-medium",
   }[layout];
   return (
     <ul aria-labelledby={labelledBy} className={layout === "sidebar" ? "flex flex-col gap-2" : layout === "compact" ? "flex gap-2" : "flex w-full gap-2"}>

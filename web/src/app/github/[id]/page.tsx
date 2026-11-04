@@ -8,6 +8,7 @@ import { useParams, useRouter } from "next/navigation";
 import { BackIcon } from "@/components/icons";
 import { Monogram } from "@/components/item-row";
 import { MarkdownText } from "@/components/markdown-text";
+import { StartResearch } from "@/components/research-assist";
 import { ErrorState } from "@/components/states";
 import { Badge, Button, Card, LiveStatus, SectionTitle, Skeleton } from "@/components/ui";
 import { useResource } from "@/lib/api/provider";
@@ -104,6 +105,7 @@ export default function GitHubRepoPage() {
             </Card>
 
             <LearnPanel key={repo.id} item={{ id: repo.id }} kind="repo" repoUrl={repo.html_url} />
+            <StartResearch key={`research-${repo.id}`} itemId={repo.id} subject="repository" />
           </article>
           <aside aria-label="Topics and details" className="flex min-w-0 flex-col gap-6">
             <ItemPlacementsPanel key={`map-${repo.id}`} itemId={repo.id} />

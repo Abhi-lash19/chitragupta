@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 import { asApiError, useApi } from "@/lib/api/provider";
 import type { Assessment, AssessmentLabel, CitationIn, PermissionAction, Report, ResearchSession } from "@/lib/api/types";
 import { ASSESSMENT_LABELS, PERMISSION_LABELS, formatDateTime, labelFor, plural } from "@/lib/format";
+import { MarkdownText } from "./markdown-text";
 import { Badge, Button, Card, SectionTitle, SelectField, TextAreaField, type Tone } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
 
@@ -35,7 +36,7 @@ function AssessmentRow({ assessment, onReassess, open }: { assessment: Assessmen
       <p id={name} dir="auto" className="bidi-isolate text-base text-ink wrap-anywhere">{assessment.claim}</p>
       <span className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
         <Badge tone={LABEL_TONES[assessment.label] ?? "neutral"}>{labelFor(ASSESSMENT_LABELS, assessment.label)}</Badge>
-        {assessment.author === "model" ? <Badge tone="accent">Model draft</Badge> : <Badge>Your assessment</Badge>}
+        {assessment.author === "model" ? <Badge tone="accent">{assessment.fake ? "Model draft" : "By Sarvam"}</Badge> : <Badge>Your assessment</Badge>}
         {assessment.fake ? <Badge tone="warn">Fake/offline</Badge> : null}
         {assessment.weakened ? <Badge tone="warn">Cited evidence was deleted</Badge> : null}
         <span>Version {assessment.version} · {plural(assessment.citations.length, "exact quote")} from {plural(assessment.independent_extracts, "independent extract")}</span>
@@ -204,20 +205,23 @@ export function ReportCard({ session, report, refresh }: { session: ResearchSess
           {versions.length > 1 ? (
             <div className="max-w-md">
               <SelectField label="Show report version" value={shown.id} onChange={(e) => setShownId(e.target.value)}
-                options={versions.map((v): [string, string] => [v.id, [`Version ${v.number}`, v.author === "model" ? "model draft" : "yours",
+                options={versions.map((v): [string, string] => [v.id, [`Version ${v.number}`, v.author === "model" ? (v.fake ? "model draft" : "by Sarvam") : "yours",
                   v.fake ? "fake/offline" : null, v.id === latest?.id ? "latest" : null].filter(Boolean).join(" · ")])} />
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold text-ink">Version {shown.number}</h3>
-            {shown.author === "model" ? <Badge tone="accent">Model draft</Badge> : <Badge tone="success">Your text</Badge>}
+            {shown.author === "model" ? <Badge tone="accent">{shown.fake ? "Model draft" : "Written by Sarvam"}</Badge> : <Badge tone="success">Your text</Badge>}
             {shown.fake ? <Badge tone="warn">Fake/offline</Badge> : null}
             {shown.stale ? <Badge tone="warn">Evidence changed since</Badge> : null}
             {shown.review ? <Badge tone={shown.review.decision === "accepted" ? "success" : "warn"}>
               {shown.review.decision === "accepted" ? "Accepted by you" : "Changes requested by you"}</Badge> : <Badge>Not reviewed</Badge>}
           </div>
           {shown.fake ? <p className="text-sm text-warn">Made by the offline fake provider for testing. It is not real model output.</p> : null}
-          <p dir="auto" data-testid="report-body" className="bidi-isolate whitespace-pre-wrap rounded-md border border-line p-3 text-base text-ink wrap-anywhere">{shown.body}</p>
+          <article data-testid="report-body" aria-label={`Report version ${shown.number}`}
+            className="rounded-md border border-line p-4 leading-relaxed sm:p-6">
+            <MarkdownText text={shown.body} headingLevel={4} />
+          </article>
           <p className="text-sm text-ink-3">Saved {formatDateTime(shown.created_at)}{shown.review?.note ? ` · your review note: ${shown.review.note}` : ""}</p>
           {!shown.review ? (
             <div className="flex flex-col gap-3">

@@ -52,6 +52,12 @@ def _ext(path: str) -> str:
     return name[name.rfind("."):] if "." in name else ""
 
 
+def _hit(word: str, parts: set[str]) -> bool:
+    """A question word matches a path word exactly, or (both 4+ characters) either contains the other:
+    "batching" matches batch.py and "cache" matches kv_cache.py."""
+    return any(word == p or (len(word) >= 4 and len(p) >= 4 and (word in p or p in word)) for p in parts)
+
+
 def choose(paths: list[tuple[str, int]], question: str, limit: int = MAX_FILES) -> list[str]:
     """Deterministic choice of at most ``limit`` readable files for the question."""
     q = question.casefold()
@@ -73,8 +79,8 @@ def choose(paths: list[tuple[str, int]], question: str, limit: int = MAX_FILES) 
         if path in chosen:
             continue
         parts = set(re.findall(r"[a-z0-9]{3,}", path.casefold().replace("_", " ")))
-        score = sum(2 if w in path.rsplit("/", 1)[-1].casefold() else 1 for w in words if w in parts or
-                    any(w in part for part in parts if len(w) >= 4))
+        name_parts = set(re.findall(r"[a-z0-9]{3,}", path.rsplit("/", 1)[-1].casefold().replace("_", " ")))
+        score = sum(2 if _hit(w, name_parts) else 1 for w in words if _hit(w, parts))
         if score:
             source_bonus = 1 if _ext(path) not in (".md", ".mdx", ".txt", ".json", ".yaml", ".yml") else 0
             scored.append((-(score * 2 + source_bonus), path.count("/"), path))
@@ -111,6 +117,43 @@ def _tree(client, settings_write, owner, item, full_name, commit):
     return paths
 
 
+def _commit(client, row) -> str:
+    """The default branch resolved to one exact commit (one request)."""
+    response = client.get(repo_url(row["full_name"], "commits/" + "/".join(
+        _segment(p) for p in row["default_branch"].split("/"))), accept="application/vnd.github.sha")
+    commit = response.body.decode("ascii", "ignore").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise GitHubFailure("github_error")
+    return commit
+
+
+TEST_PATH = re.compile(r"(^|/)(tests?|tests_\w+|testing|spec|__tests__)/|(^|/)test_[^/]*$|_test\.\w+$|"
+                       r"\.(spec|test)\.\w+$", re.I)
+
+
+def research_choice(paths: list[tuple[str, int]], question: str, full_name: str, limit: int) -> list[str]:
+    """``choose`` for Research. The repository's own name (often in the question) is not a topic word: it would
+    match half the paths. Test files are kept but ranked after the code and docs they cover."""
+    for name in {full_name, *full_name.split("/")}:
+        words = [w for w in re.split(r"[^A-Za-z0-9]+", name) if w]
+        if words:
+            question = re.sub(r"\b" + r"[-_\s/]?".join(map(re.escape, words)) + r"\b", " ", question, flags=re.I)
+    ranked = choose(paths, question, limit=len(paths))
+    return ([p for p in ranked if not TEST_PATH.search(p)] + [p for p in ranked if TEST_PATH.search(p)])[:limit]
+
+
+def research_files(client, write, owner: str, item_id: str, question: str, limit: int) -> tuple[str, str, list[str]]:
+    """For Research: the repository's name, its current commit and up to ``limit`` files chosen for the question
+    (at most two requests: the commit, and the file list unless it is already kept for that commit). Nothing is
+    read here; Research proposes these as exact, commit-pinned URLs for the owner to approve."""
+    row = write(lambda r: store.repo_row(r, owner, item_id))
+    if row is None or not row["default_branch"]:
+        return "", "", []
+    commit = _commit(client, row)
+    paths = _tree(client, write, owner, item_id, row["full_name"], commit)
+    return row["full_name"], commit, research_choice(paths, question, row["full_name"], limit)
+
+
 def inspect(client, write, owner: str, item_id: str, question: str) -> list[dict]:
     """Read (or reuse) the files chosen for ``question``. ``write(action)`` runs ``action(repo)`` in a short
     transaction. Returns file reads: id, path, commit_sha, blob_sha, content, truncated."""
@@ -118,11 +161,7 @@ def inspect(client, write, owner: str, item_id: str, question: str) -> list[dict
     if row is None or not row["default_branch"] or not wants_code(question):
         return []
     full_name = row["full_name"]
-    response = client.get(repo_url(full_name, "commits/" + "/".join(_segment(p) for p in row["default_branch"].split("/"))),
-                          accept="application/vnd.github.sha")
-    commit = response.body.decode("ascii", "ignore").strip()
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        raise GitHubFailure("github_error")
+    commit = _commit(client, row)
     paths = _tree(client, write, owner, item_id, full_name, commit)
     reads = []
     for path in choose(paths, question):

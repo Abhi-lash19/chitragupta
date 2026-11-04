@@ -3,8 +3,8 @@
 // version (and, for page actions, the exact address), so the ledger shows precisely what is allowed now. Grants
 // send exactly the reviewed set; revocation is immediate. Fetching asks the server to fetch one exact address and
 // shows the server's answer as returned, including a disabled fetcher. Evidence is extracted page text: a source
-// claim, never verified fact. Assessments cite exact quotes; reports are versioned, reviewed by the person, and a
-// model draft becomes a version only through explicit adoption.
+// claim, never verified fact. Assessments cite exact quotes; reports are versioned and reviewed by the person.
+// Sarvam (research-assist.tsx) proposes sources and writes report versions only within the same permissions.
 import { useState, type FormEvent } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type {
@@ -12,7 +12,7 @@ import type {
 } from "@/lib/api/types";
 import { FETCH_OUTCOME_LABELS, PERMISSION_LABELS, formatCount, formatDateTime, labelFor } from "@/lib/format";
 import { Dialog } from "./dialog";
-import { DraftsPanel } from "./drafts-panel";
+import { AnchorLine, SarvamCard, SuggestionsCard } from "./research-assist";
 import { AssessmentsCard, ReportCard, activePermission } from "./research-report";
 import { Badge, Button, Card, SectionTitle, Skeleton, TextAreaField, TextField } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
@@ -78,7 +78,10 @@ function QuestionCard({ session, refresh, onDeleted }: { session: ResearchSessio
     <header className="flex flex-col gap-3">
       <p className="text-sm text-ink-3">Research</p>
       {editing === null ? (
-        <h1 className="bidi-isolate font-serif text-2xl font-semibold text-ink wrap-anywhere lg:text-3xl">{session.question}</h1>
+        <>
+          <h1 className="bidi-isolate font-serif text-2xl font-semibold text-ink wrap-anywhere lg:text-3xl">{session.question}</h1>
+          <AnchorLine session={session} />
+        </>
       ) : (
         <form onSubmit={save} className="flex flex-col gap-3">
           <TextAreaField label="Research question" value={editing} maxLength={1000} data-autofocus onChange={(e) => setEditing(e.target.value)}
@@ -407,23 +410,21 @@ function EvidenceCard({ session, refresh }: { session: ResearchSession; refresh:
 
 export function ResearchWorkspace({ data, refresh, onDeleted }: { data: ResearchBundle; refresh: () => Promise<void>; onDeleted: () => void }) {
   const { session, assessments, report } = data;
-  const latest = report.versions.reduce((max, v) => Math.max(max, v.number), 0);
-  const disclosable = session.evidence.some((e) => activePermission(session, "disclose_evidence_to_model", e.resource_id));
   return (
     <div className="flex flex-col gap-6">
       <QuestionCard session={session} refresh={refresh} onDeleted={onDeleted} />
+      {/* The report is the result: full width and first (always here, so saving a version never remounts it). */}
+      <ReportCard session={session} report={report} refresh={refresh} />
       <div className="grid gap-8 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
+          <SarvamCard session={session} refresh={refresh} />
+          <SuggestionsCard session={session} refresh={refresh} />
           <ResourcesCard session={session} refresh={refresh} />
           <PermissionsCard session={session} refresh={refresh} />
           <EvidenceCard session={session} refresh={refresh} />
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <AssessmentsCard session={session} assessments={assessments.assessments} refresh={refresh} />
-          <ReportCard session={session} report={report} refresh={refresh} />
-          <DraftsPanel kind="research_draft" parentId={session.id} expectedVersion={latest} onAdopted={() => void refresh()} onStale={() => void refresh()}
-            blocked={session.state !== "open" ? "This session is closed." : !disclosable
-              ? `A report draft needs “${PERMISSION_LABELS.disclose_evidence_to_model}” for at least one saved page.` : null} />
         </div>
       </div>
     </div>

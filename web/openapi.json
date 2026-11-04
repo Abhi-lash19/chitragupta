@@ -2474,6 +2474,10 @@
               "url_invalid",
               "url_port_refused",
               "citation_mismatch",
+              "research_ai_unavailable",
+              "run_in_progress",
+              "too_many_runs",
+              "no_shareable_evidence",
               "learn_disabled",
               "learn_key_missing",
               "learn_retention_unconfirmed",
@@ -8145,6 +8149,35 @@
         "title": "ReportVersionCreate",
         "type": "object"
       },
+      "ResearchAnchor": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "x",
+              "github"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "label"
+        ],
+        "title": "ResearchAnchor",
+        "type": "object"
+      },
       "ResearchCreate": {
         "additionalProperties": false,
         "properties": {
@@ -8232,6 +8265,154 @@
           "follow_ups"
         ],
         "title": "ResearchDraftBody",
+        "type": "object"
+      },
+      "ResearchRun": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "description": "UTC ISO 8601 timestamp",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "suggest",
+              "report"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed",
+              "interrupted"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "summary": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Counts only (suggestions by kind, report number, findings)",
+            "title": "Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "error",
+          "summary",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "ResearchRun",
+        "type": "object"
+      },
+      "ResearchSuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "Already added as a resource of this session",
+            "title": "Added",
+            "type": "boolean"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "saved_link",
+              "github_file",
+              "web"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "title",
+          "reason",
+          "added",
+          "created_at"
+        ],
+        "title": "ResearchSuggestion",
         "type": "object"
       },
       "Resource": {
@@ -8779,6 +8960,16 @@
       "Session": {
         "additionalProperties": false,
         "properties": {
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "anchor_item_id": {
             "anyOf": [
               {
@@ -8850,6 +9041,14 @@
             "title": "Resources",
             "type": "array"
           },
+          "runs": {
+            "description": "Recent Sarvam steps, newest first",
+            "items": {
+              "$ref": "#/components/schemas/ResearchRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
           "state": {
             "enum": [
               "open",
@@ -8857,6 +9056,14 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "suggestions": {
+            "description": "Proposed sources (not evidence; each needs its own approval)",
+            "items": {
+              "$ref": "#/components/schemas/ResearchSuggestion"
+            },
+            "title": "Suggestions",
+            "type": "array"
           },
           "updated_at": {
             "description": "UTC ISO 8601 timestamp",
@@ -8877,7 +9084,10 @@
           "resources",
           "permissions",
           "fetches",
-          "evidence"
+          "evidence",
+          "anchor",
+          "runs",
+          "suggestions"
         ],
         "title": "Session",
         "type": "object"
@@ -8947,6 +9157,18 @@
       "SessionSummary": {
         "additionalProperties": false,
         "properties": {
+          "anchor_item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Item Id"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
@@ -8974,7 +9196,8 @@
           "id",
           "question",
           "state",
-          "updated_at"
+          "updated_at",
+          "anchor_item_id"
         ],
         "title": "SessionSummary",
         "type": "object"
@@ -19781,6 +20004,25 @@
     "/api/v1/research": {
       "get": {
         "operationId": "listResearch",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "anchor_item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Anchor Item Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -21228,6 +21470,128 @@
         "summary": "Get Research Report"
       }
     },
+    "/api/v1/research/{session_id}/report/sarvam": {
+      "post": {
+        "description": "Start a background Sarvam step that writes a new report version from the evidence approved for sharing.",
+        "operationId": "writeResearchReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Write Research Report"
+      }
+    },
     "/api/v1/research/{session_id}/report/versions": {
       "post": {
         "operationId": "saveResearchReport",
@@ -21629,6 +21993,128 @@
           }
         },
         "summary": "Add Research Resource"
+      }
+    },
+    "/api/v1/research/{session_id}/suggestions": {
+      "post": {
+        "description": "Start a background step that proposes sources (saved links, repository files and, while sharing is\ngranted, Sarvam's web suggestions). Nothing is fetched or approved by it.",
+        "operationId": "suggestResearchSources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Suggest Research Sources"
       }
     },
     "/api/v1/search": {

@@ -1,11 +1,22 @@
-// Minimal, safe rendering of model answers: paragraphs, headings, lists, code, tables as text, **bold** and
-// `code`. React elements only (never innerHTML), so model output can never inject markup, links or scripts.
+// Minimal, safe rendering of model answers and research reports: paragraphs, headings, lists, block quotes,
+// dividers, code, tables as text, **bold** and `code`. React elements only (never innerHTML), so model output can
+// never inject markup, links or scripts. URLs stay plain text.
 import { Fragment, type ReactNode } from "react";
 
 const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
 const BULLET = /^\s*[-*•]\s+/;
 const NUMBERED = /^\s*\d+[.)]\s+/;
 const HEADING = /^\s*#{1,6}\s+/;
+const QUOTE = /^\s*>\s?/;
+const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const HEADING_CLASS = ["font-serif text-lg font-semibold text-ink", "text-base font-semibold text-ink", "text-base font-medium text-ink-2"];
+
+function Heading({ depth, base, children }: { depth: number; base: number; children: ReactNode }) {
+  // `# `/`## ` are the text's top level; the first level renders one below the surrounding section heading.
+  const level = Math.min(6, base + Math.max(0, depth - 2));
+  const Tag = `h${level}` as "h3";
+  return <Tag className={`${HEADING_CLASS[Math.min(2, Math.max(0, depth - 2))]} pt-1`}>{children}</Tag>;
+}
 
 function inline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
@@ -23,7 +34,8 @@ function inline(text: string): ReactNode[] {
   return parts;
 }
 
-export function MarkdownText({ text }: { text: string }) {
+/** `headingLevel` is the HTML level used for the text's top-level (`#`/`##`) headings (default h3). */
+export function MarkdownText({ text, headingLevel = 3 }: { text: string; headingLevel?: number }) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
@@ -46,7 +58,16 @@ export function MarkdownText({ text }: { text: string }) {
       blocks.push(<pre key={key} className="overflow-x-auto rounded-md bg-subtle p-3 font-mono text-sm whitespace-pre">{rows.join("\n")}</pre>);
     } else if (HEADING.test(line)) {
       i++;
-      blocks.push(<p key={key} className="font-semibold text-ink">{inline(line.replace(HEADING, ""))}</p>);
+      const depth = Math.max(2, line.trim().match(/^#+/)![0].length);
+      blocks.push(<Heading key={key} depth={depth} base={headingLevel}>{inline(line.replace(HEADING, ""))}</Heading>);
+    } else if (RULE.test(line)) {
+      i++;
+      blocks.push(<hr key={key} className="border-line" />);
+    } else if (QUOTE.test(line)) {
+      const quoted = take((l) => QUOTE.test(l)).map((l) => l.replace(QUOTE, ""));
+      blocks.push(<blockquote key={key} className="flex flex-col gap-1 border-l-4 border-accent-soft pl-3 font-serif text-ink-2">
+        {quoted.filter((l) => l.trim()).map((l, n) => <p key={n}>{inline(l)}</p>)}
+      </blockquote>);
     } else if (BULLET.test(line) || NUMBERED.test(line)) {
       const numbered = NUMBERED.test(line);
       const pattern = numbered ? NUMBERED : BULLET;
@@ -58,7 +79,7 @@ export function MarkdownText({ text }: { text: string }) {
       </List>);
     } else {
       const paragraph = take((l) => !!l.trim() && !HEADING.test(l) && !BULLET.test(l) && !NUMBERED.test(l)
-        && !l.trim().startsWith("```") && !l.trim().startsWith("|"));
+        && !QUOTE.test(l) && !RULE.test(l) && !l.trim().startsWith("```") && !l.trim().startsWith("|"));
       blocks.push(<p key={key}>{paragraph.map((l, n) => <Fragment key={n}>{n ? <br /> : null}{inline(l)}</Fragment>)}</p>);
     }
   }

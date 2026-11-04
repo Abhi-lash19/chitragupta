@@ -171,7 +171,8 @@ export class HttpApiClient implements ApiClient {
   deleteMemory: ApiClient["deleteMemory"] = (id) => this.request("DELETE", `/memory/${segment(id)}`);
   clearMemory: ApiClient["clearMemory"] = (confirmation) => this.request("POST", "/memory/clear", { json: { confirmation } });
 
-  listResearch: ApiClient["listResearch"] = () => this.request("GET", "/research");
+  listResearch: ApiClient["listResearch"] = (anchorItemId) =>
+    this.request("GET", anchorItemId ? `/research?anchor_item_id=${encodeURIComponent(anchorItemId)}` : "/research");
   createResearch: ApiClient["createResearch"] = (body) => this.request("POST", "/research", { json: body });
   getResearch: ApiClient["getResearch"] = (id) => this.request("GET", `/research/${segment(id)}`);
   updateResearchQuestion: ApiClient["updateResearchQuestion"] = (id, question, expectedVersion) =>
@@ -194,6 +195,8 @@ export class HttpApiClient implements ApiClient {
     this.request("POST", `/research/${segment(id)}/report/versions`, { json: { body, expected_number: expectedNumber } });
   reviewResearchReport: ApiClient["reviewResearchReport"] = (id, versionId, body) =>
     this.request("POST", `/research/${segment(id)}/report/versions/${segment(versionId)}/review`, { json: body });
+  suggestResearchSources: ApiClient["suggestResearchSources"] = (id) => this.request("POST", `/research/${segment(id)}/suggestions`);
+  writeResearchReport: ApiClient["writeResearchReport"] = (id) => this.request("POST", `/research/${segment(id)}/report/sarvam`);
 
   createBrainstorm: ApiClient["createBrainstorm"] = (body) => this.request("POST", "/brainstorms", { json: body });
   listBrainstorms: ApiClient["listBrainstorms"] = () => this.request("GET", "/brainstorms");

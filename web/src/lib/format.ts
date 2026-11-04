@@ -93,9 +93,9 @@ export const MEMORY_STATE_LABELS: Record<string, string> = { inferred: "Inferred
 
 /** Research permissions, worded as exactly what each one allows. */
 export const PERMISSION_LABELS: Record<string, string> = {
-  disclose_search_query: "Use the question as a search query",
+  disclose_search_query: "Share the question and its saved item with Sarvam",
   fetch_exact_url: "Fetch this exact URL",
-  disclose_evidence_to_model: "Send this page's saved text to the model",
+  disclose_evidence_to_model: "Send this page's saved text to Sarvam",
   save_evidence: "Save this page's text as evidence",
   save_report: "Save report versions",
 };

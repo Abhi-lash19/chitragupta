@@ -50,6 +50,16 @@ def _resource(repo, owner, session_id, resource_id):
     return rows[0]
 
 
+def _check_anchor(repo, owner, item_id):
+    """A session may start from a saved X post or a saved GitHub repository of this owner."""
+    rows = repo._batch([("SELECT namespace FROM items WHERE owner_id=? AND id=?", (owner, item_id))])[0]
+    if rows and rows[0][0] == "github":
+        if not repo._batch([("SELECT 1 FROM github_repos WHERE owner_id=? AND item_id=?", (owner, item_id))])[0]:
+            raise SafeError("not_found")
+        return
+    repo.get_item(owner, item_id)
+
+
 def create_session(repo, owner, *, question, client_operation_id, anchor_item_id=None, at=None) -> dict:
     at = at or utcnow()
     question = _text(question, 1000)
@@ -61,7 +71,7 @@ def create_session(repo, owner, *, question, client_operation_id, anchor_item_id
                 raise SafeError("idempotency_conflict")
             return get_session(repo, owner, prior[0]["id"], at=at)
         if anchor_item_id is not None:
-            repo.get_item(owner, identifier(anchor_item_id))          # not_found for another owner's item
+            _check_anchor(repo, owner, identifier(anchor_item_id))    # not_found for another owner's item
         session_id = uuid4().hex
         repo._batch([("INSERT INTO research_sessions VALUES (?,?,?,?,1,0,'open',?,?,?,?)",
                       (owner, session_id, question, anchor_item_id, iso(at + timedelta(hours=SESSION_HOURS)),
@@ -281,11 +291,14 @@ def get_session(repo, owner, session_id, *, at=None) -> dict:
                           "extractor": f"{e['extractor']}/{e['extractor_version']}"} for e in evidence]}
 
 
-def list_sessions(repo, owner, *, at=None) -> list[dict]:
+def list_sessions(repo, owner, *, at=None, anchor_item_id=None) -> list[dict]:
     at = at or utcnow()
-    rows = repo._batch([("SELECT id, question, state, expires_at, updated_at FROM research_sessions WHERE owner_id=? "
-                         "ORDER BY updated_at DESC, id LIMIT 50", (owner,))])[0]
-    return [{"id": r["id"], "question": r["question"], "updated_at": r["updated_at"],
+    where, args = "owner_id=?", [owner]
+    if anchor_item_id is not None:
+        where, args = where + " AND anchor_item_id=?", args + [identifier(anchor_item_id)]
+    rows = repo._batch([("SELECT id, question, state, expires_at, updated_at, anchor_item_id FROM research_sessions "
+                         f"WHERE {where} ORDER BY updated_at DESC, id LIMIT 50", tuple(args))])[0]
+    return [{"id": r["id"], "question": r["question"], "updated_at": r["updated_at"], "anchor_item_id": r["anchor_item_id"],
              "state": "open" if r["state"] == "open" and parse_iso(r["expires_at"]) > at else "closed"} for r in rows]
 
 
@@ -342,6 +355,7 @@ def delete_session(repo, owner, session_id):
                 ("DELETE FROM research_assessments WHERE owner_id=? AND session_id=?", (owner, sid)),
                 ("DELETE FROM assist_proposals WHERE owner_id=? AND kind='research_draft' AND parent_id=?", (owner, sid)),
                 *((f"DELETE FROM {table} WHERE owner_id=? AND session_id=?", (owner, sid)) for table in (
+                    "research_suggestions", "research_runs",
                     "research_evidence", "research_fetches", "research_permissions", "research_resources")),
                 ("DELETE FROM research_sessions WHERE owner_id=? AND id=?", (owner, sid))])
         finally:
@@ -351,8 +365,8 @@ def delete_session(repo, owner, session_id):
 def erase(repo, owner) -> tuple[str, ...]:
     """Owner erasure of every research row (caller arms the erasure capability)."""
     from .reports import ERASE_TABLES
-    tables = (*ERASE_TABLES, "research_evidence", "research_fetches", "research_permissions", "research_resources",
-              "research_sessions")
+    tables = (*ERASE_TABLES, "research_suggestions", "research_runs", "research_evidence", "research_fetches",
+              "research_permissions", "research_resources", "research_sessions")
     repo._batch([(f"DELETE FROM {table} WHERE owner_id=?", (owner,)) for table in tables])
     return tables
 

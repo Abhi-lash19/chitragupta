@@ -1429,6 +1429,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/{session_id}/report/sarvam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Research Report
+         * @description Start a background Sarvam step that writes a new report version from the evidence approved for sharing.
+         */
+        post: operations["writeResearchReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/{session_id}/report/versions": {
         parameters: {
             query?: never;
@@ -1474,6 +1494,27 @@ export interface paths {
         put?: never;
         /** Add Research Resource */
         post: operations["addResearchResource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/{session_id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Research Sources
+         * @description Start a background step that proposes sources (saved links, repository files and, while sharing is
+         *     granted, Sarvam's web suggestions). Nothing is fetched or approved by it.
+         */
+        post: operations["suggestResearchSources"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2427,7 +2468,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress" | "library_map_unavailable" | "embeddings_unavailable" | "embedding_model_missing" | "embedding_model_mismatch" | "github_unavailable" | "github_token_missing" | "github_token_file_invalid";
+            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "research_ai_unavailable" | "run_in_progress" | "too_many_runs" | "no_shareable_evidence" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress" | "library_map_unavailable" | "embeddings_unavailable" | "embedding_model_missing" | "embedding_model_mismatch" | "github_unavailable" | "github_token_missing" | "github_token_file_invalid";
         };
         /** Evidence */
         Evidence: {
@@ -4371,6 +4412,18 @@ export interface components {
              */
             expected_number: number;
         };
+        /** ResearchAnchor */
+        ResearchAnchor: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "x" | "github";
+        };
         /** ResearchCreate */
         ResearchCreate: {
             /** Anchor Item Id */
@@ -4400,6 +4453,63 @@ export interface components {
              * @constant
              */
             version: 1;
+        };
+        /** ResearchRun */
+        ResearchRun: {
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /** Error */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "suggest" | "report";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed" | "interrupted";
+            /**
+             * Summary
+             * @description Counts only (suggestions by kind, report number, findings)
+             */
+            summary: {
+                [key: string]: number | string;
+            };
+        };
+        /** ResearchSuggestion */
+        ResearchSuggestion: {
+            /**
+             * Added
+             * @description Already added as a resource of this session
+             */
+            added: boolean;
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "saved_link" | "github_file" | "web";
+            /** Reason */
+            reason: string | null;
+            /** Title */
+            title: string | null;
+            /** Url */
+            url: string;
         };
         /** Resource */
         Resource: {
@@ -4597,6 +4707,7 @@ export interface components {
         };
         /** Session */
         Session: {
+            anchor: components["schemas"]["ResearchAnchor"] | null;
             /** Anchor Item Id */
             anchor_item_id: string | null;
             /**
@@ -4632,10 +4743,20 @@ export interface components {
             /** Resources */
             resources: components["schemas"]["Resource"][];
             /**
+             * Runs
+             * @description Recent Sarvam steps, newest first
+             */
+            runs: components["schemas"]["ResearchRun"][];
+            /**
              * State
              * @enum {string}
              */
             state: "open" | "closed";
+            /**
+             * Suggestions
+             * @description Proposed sources (not evidence; each needs its own approval)
+             */
+            suggestions: components["schemas"]["ResearchSuggestion"][];
             /**
              * Updated At
              * @description UTC ISO 8601 timestamp
@@ -4670,6 +4791,8 @@ export interface components {
         };
         /** SessionSummary */
         SessionSummary: {
+            /** Anchor Item Id */
+            anchor_item_id: string | null;
             /** Id */
             id: string;
             /** Question */
@@ -12770,7 +12893,9 @@ export interface operations {
     };
     listResearch: {
         parameters: {
-            query?: never;
+            query?: {
+                anchor_item_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13918,6 +14043,102 @@ export interface operations {
             };
         };
     };
+    writeResearchReport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     saveResearchReport: {
         parameters: {
             query?: never;
@@ -14143,6 +14364,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Resource"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    suggestResearchSources: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
                 };
             };
             /** @description Fixed error code */
