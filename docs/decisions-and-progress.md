@@ -91,8 +91,50 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-74 | **Owner-approved: Docker Desktop, GitHub Actions CI/CD and private GHCR (2026-11-02)** | **Scope** ([requirements](chitragupta-docker-cicd-requirements.md)): production images for the real FastAPI backend and Next.js frontend; Docker Compose on this PC only (`127.0.0.1`); SQLite in a persistent named volume; runtime keys as read-only secrets to the backend only; PR checks; private GHCR publishing after merges to `main` with the job-scoped `GITHUB_TOKEN`. **Approvals (IDs 0–11):** branch; Docker checks, base-image pulls and local builds; a copy of the owner's stopped library (`%TEMP%\chitragupta-phase3-manual\library.sqlite3`, original untouched) in the persistent volume, with pending migrations on the copy only; one real GitHub sync plus one incremental (~65 requests); up to **3** real Sarvam calls in total under an enforced cap; action SHA lookup; local workflow files. **Not approved:** push, publish, deploy, automatic deletion of old GHCR versions, `down -v` on the real project. | Mobile/public access, VM deployment, Turso and Research stay out of scope. The workflows first run when the owner pushes. Design, steps and evidence: [docker.md](docker.md). |
 | D-75 | **Owner-requested: real AI Research in the Docker app (2026-11-03)** | **Scope:** start Research from a saved post or repository; Sarvam proposes sources (the post's links, commit-pinned repository files, and web pages only while *Share the question…* is granted) and writes evidence-backed report versions from the extracts the owner allowed it to read. The Phase 3C permissions, exact-URL fetcher, immutable evidence, assessments and append-only reports are reused unchanged. Citations are matched word for word against the saved extracts; unmatched findings are saved only as "insufficient". Calls share Learn's key, zero-retention confirmation and ₹100 allowance. Background steps (`0007_research_ai`: runs and suggestions) survive restarts; an interrupted step is reported as such and its hold settled. A seccomp-sandboxed Linux extraction worker makes page reading work in Docker; Compose enables fetching by default. The offline draft panel is removed from research sessions. | **Not in scope:** lessons, memory, brainstorming, X sync, deployment, UI redesign, own web search. Live Sarvam/fetch/GitHub checks on the owner's real stack need the owner's approval (listed in the handover). Design and testing steps: [research.md](research.md). |
 | D-76 | **Owner-requested: simpler agent development permissions (2026-11-03)** | Routine development needs no per-command approval: Docker builds/Compose/container tests, `.venv` Python and dependency installs, npm, Playwright, local servers, public-network requests, read-only Git and `git fetch origin`. **Still prohibited:** `git add/commit/push/merge/pull`, publishing (`gh pr create/merge`, `docker push`, `npm publish`), Git forms that discard work, credential exposure (key files are never displayed or copied; applications load them themselves). **Confirmed per command, never silent:** deleting Docker volumes or database/backup files, history-rewriting Git, branch switching on a dirty tree. The Claude Code guard became a short denylist; the `.claude/task-permissions.json` approval cache is retired. AGENTS.md rule 9 and the Git paragraph are aligned. | Paid APIs, live/private data, deployment and Phase 4 boundaries are unchanged. The guard is a backstop, not a sandbox (interpreted code can still do anything its runtime allows). |
+| D-77 | **Owner-approved: Revision 2 direction of the Learn/Research/Ask plan; S0 only authorized (2026-11-04)** | **Authorization:** [learn-research-ask-plan.md](learn-research-ask-plan.md) revision 2 is approved as the direction, and **S0 only** is authorized.<br>**O1/O6:** at most **₹5 additional** across all Sarvam calls combined (105B, Prism, checks and retries), enforced; no paid third-party search.<br>**O2:** relevant saved library information may be shared with Sarvam for Learn, Research and Ask My Library: saved posts, repositories, notes, evidence, reports and earlier answers when useful.<br>**O3:** one investigation-level approval replaces per-page approval; 6 searches, 12 pages and 2 rounds are configurable starting defaults.<br>**O5:** keep the existing runners; no GPT Researcher, LangGraph or investigator container for this build.<br>**O7:** the owner confirms the Sarvam training opt-out; the zero-retention configuration is to be verified.<br>**O4 (general web search) stays open.** | **S0 result: PASS** (self-review), ₹0.5872 spent. Results in [plan section 16](learn-research-ask-plan.md#16-s0-results-2026-11-04-claude-code-self-review).<br>**Not authorized:** S1 and later stages, paid search, commits.<br>**Note on O2:** it widens the D-71 Learn disclosure rule (notes were never sent). Implementing it in S4/S5 must follow this decision. |
 
 ### Current handover (2026-11-02)
+
+- **S0 of the Learn/Research/Ask plan (D-77, 2026-11-04, Claude Code; self-review): PASS.** Details are in
+  [plan section 16](learn-research-ask-plan.md#16-s0-results-2026-11-04-claude-code-self-review).
+  - **Spend:** ₹0.5872 of the ₹5 S0 cap (56 Sarvam calls; S0 ledger only, not the app ledger).
+  - **Decisions taken from the measurements:**
+    - readability-lxml with the stdlib fallback, plus pypdf, runs in both sandboxes;
+    - trafilatura and the reranker are not adopted;
+    - the Prism relevance gate passed (G1) and the claim check passed (G3); Prism source ranking failed (G2);
+    - V1 with `reasoning_effort: null` and `json_schema` works for the research loop's JSON steps.
+  - **Renderer stack:** 0 CSP violations; `/` first load 150.9 KiB; one 115.7 KiB lazy chunk.
+  - **Tests:** full offline suite 481 run / 477 pass / 3 skip / 1 error. The error is a pre-existing
+    date-dependent test (`test_learning_jobs`, policy expiry from a fixed 2026-10-28 clock), proven with a
+    pinned clock and not fixed.
+  - **Found, not fixed:**
+    - the stdlib extractor returns empty text when `</head>` is omitted (W3C/WHATWG spec pages);
+    - 2 of 6 arXiv PDFs exceed the 2 MiB fetch cap.
+  - **Repository state:**
+    - an unrelated `.gitignore` change (Spec Kit entries) is preserved;
+    - new tracked files are `tests/eval/`, `tests/test_eval_sets.py` and `scripts/s0/`;
+    - everything is unstaged on `main`.
+  - **Next gate:** owner review and an S1 approval. S1 prerequisites: the stale UI specs and the
+    date-dependent test.
+
+- **Learn / Research / Ask My Library plan, revision 2 (2026-11-04, Claude Code): proposal only, awaiting
+  owner review.** [learn-research-ask-plan.md](learn-research-ask-plan.md) was revised on owner feedback.
+  - **Tools compared on evidence:** research frameworks, durable workflow engines, reading, search,
+    retrieval, connection and rendering libraries.
+  - **Recommendation:**
+    - an app-owned research loop on Sarvam 105B with Prism (no GPT Researcher);
+    - the existing in-process runners kept and consolidated (no LangGraph migration; E3 history in plan
+      section 4.1);
+    - no new container;
+    - react-markdown + remark-gfm + rehype-sanitize + remend + lowlight + dagre for rendering;
+    - a FastEmbed MiniLM reranker;
+    - trafilatura or readability-lxml, plus pypdf, inside the existing sandbox;
+    - scholarly search APIs first.
+  - **Owner decisions:** O1–O7 in plan section 12.
+  - **Baseline:** `main` @ `2562202`, clean; D-75 is merged.
+  - **Not done:** no code, installs, API calls, DB access or app changes; suites were not rerun.
+  - **Next gate:** owner review (O5, and O1 for any live check) and an implementation approval (a new
+    D-77). The first step would be S0 offline spikes. The plan grants no authority.
 
 - **D-75 report verification (2026-11-03, ₹4 owner cap, Claude Code; self-review): real report PASS; final suites not rerun.** Details are in [research.md](research.md#report-generation-owner-approved-additional-spend-of-at-most-4).
   - **Live (real Docker app, local images, the owner's library):**

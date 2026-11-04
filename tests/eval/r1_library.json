@@ -1,0 +1,2221 @@
+{
+ "note": "S0 evaluation set (2026-11-04). Every item, author and link is INVENTED for retrieval evaluation; links use reserved example domains. See docs/learn-research-ask-plan.md section 16.",
+ "items": [
+  {
+   "id": "r1-001",
+   "kind": "post",
+   "author": "synth_tensorfox",
+   "text": "KV cache is basically memoizing the keys/values for every past token so each new token only computes attention for itself. memory grows linearly w/ context length x layers x heads. that's why long ctx is so expensive to serve",
+   "links": []
+  },
+  {
+   "id": "r1-002",
+   "kind": "post",
+   "author": "synth_gpuwhisper",
+   "text": "rough math for KV memory: 2 (K and V) x layers x kv_heads x head_dim x seq_len x bytes per value. for a mid-size model at 32k ctx that's several GB per request. batch size dies fast.\n\nGQA helps a lot bc fewer kv heads = proportionally smaller cache.",
+   "links": [
+    "https://example.org/notes/kv-memory-math"
+   ]
+  },
+  {
+   "id": "r1-003",
+   "kind": "post",
+   "author": "synth_mlplumber",
+   "text": "PSA our 'cache' bug last week was the browser holding on to an old index.html for days. set Cache-Control: no-cache on the html, long max-age on hashed assets. nothing to do with AI lol",
+   "links": []
+  },
+  {
+   "id": "r1-004",
+   "kind": "post",
+   "author": "synth_quantqueen",
+   "text": "4-bit weight-only quant gets you ~4x smaller weights and the model is still mostly fine for chat. but the KV cache is untouched by weight quant, so at long context you're still memory-bound. people forget this",
+   "links": []
+  },
+  {
+   "id": "r1-005",
+   "kind": "post",
+   "author": "synth_tokenmill",
+   "text": "fp8 KV cache has been free quality-wise in my tests, int4 KV cache started hallucinating names in long docs. ymmv",
+   "links": []
+  },
+  {
+   "id": "r1-006",
+   "kind": "post",
+   "author": "synth_servingnerd",
+   "text": "continuous batching = don't wait for the whole batch to finish. when one sequence hits EOS, slot a new request in at the next decode step. throughput jumped like 3x for us vs static batching",
+   "links": []
+  },
+  {
+   "id": "r1-007",
+   "kind": "post",
+   "author": "synth_latencylad",
+   "text": "iteration-level scheduling is the real unlock for LLM serving. requests join and leave the running set every single step instead of everyone getting padded out to the longest reply in the group.",
+   "links": []
+  },
+  {
+   "id": "r1-008",
+   "kind": "post",
+   "author": "synth_dataops_dan",
+   "text": "our nightly batch job for invoice exports kept timing out. moved it to a queue w/ smaller batches of 500 rows and retries. boring fix, works.",
+   "links": []
+  },
+  {
+   "id": "r1-009",
+   "kind": "post",
+   "author": "synth_servingnerd",
+   "text": "continuous batching tradeoff nobody mentions: a long prefill from a new arrival stalls decode for everyone already running.\n\nchunked prefill (split the incoming prompt into pieces and interleave them with the decode steps) smooths out p99 inter-token latency a lot.",
+   "links": []
+  },
+  {
+   "id": "r1-010",
+   "kind": "readme",
+   "author": "synth_attnsink",
+   "text": "# kvtrim\nkvtrim is a small Python library that puts a hard budget on the KV cache of decoder-only transformers during generation. Instead of keeping keys and values for every past token, it keeps a fixed number of positions per layer, so memory stays flat however long the conversation runs.\n\n## Install\npip install kvtrim\nRequires torch 2.1 or newer. It patches the attention modules of supported model classes at load time; no retraining is needed.\n\n## Usage\nfrom kvtrim import TrimPolicy\npolicy = TrimPolicy(sink_tokens=4, window=2048)\nmodel = policy.wrap(model)\nCall generate() as usual. policy.stats() reports how many positions were evicted per layer.\n\n## How it works\nThe default policy keeps the first few positions of the sequence (attention sinks, which absorb a large share of attention mass) plus a sliding window of the most recent tokens. An optional heavy-hitter mode also retains older tokens that have accumulated the highest attention scores so far.\n\n## Limitations\nEvicted tokens are gone for good. Tasks that need exact recall of a detail far back in the context, such as needle retrieval or long-document QA, degrade noticeably once the context exceeds the budget, while perplexity stays close to baseline and hides the damage. Measure on your own task before enabling it in production. kvtrim is not compatible with shared prefix caching, because trimmed caches differ per request.",
+   "links": [
+    "https://example.org/synth_attnsink/kvtrim"
+   ]
+  },
+  {
+   "id": "r1-011",
+   "kind": "post",
+   "author": "synth_attnsink",
+   "text": "if you evict the very first tokens from the KV cache the model falls apart, even though they look 'unimportant'. those early positions soak up a ton of attention mass. keep a few of them + a sliding window of recent tokens and generation stays coherent.",
+   "links": []
+  },
+  {
+   "id": "r1-012",
+   "kind": "post",
+   "author": "synth_skeptic_ml",
+   "text": "hot take: KV eviction tricks look great on perplexity and terrible on needle-in-a-haystack. if the fact you need got evicted, it's gone. no amount of sink tokens brings it back. buy more memory or use paging instead.",
+   "links": []
+  },
+  {
+   "id": "r1-013",
+   "kind": "post",
+   "author": "synth_hypetrain",
+   "text": "kv cache eviction with sink tokens + recent window is basically lossless. cut our memory 80% on 100k-token docs and evals didn't move. no reason not to ship it everywhere",
+   "links": []
+  },
+  {
+   "id": "r1-014",
+   "kind": "post",
+   "author": "synth_pagingpal",
+   "text": "paged attention in one sentence: store the KV cache in fixed-size blocks like OS virtual memory pages, with a block table per sequence. no more reserving max_len contiguous memory per request = way less fragmentation, bigger batches.",
+   "links": [
+    "https://example.org/blog/paged-attention-explained"
+   ]
+  },
+  {
+   "id": "r1-015",
+   "kind": "post",
+   "author": "synth_kernelkid",
+   "text": "the reason paging helps throughput isn't faster kernels (the attention kernel actually gets a bit slower bc of the indirection). it's that you waste way less memory so more requests fit concurrently.",
+   "links": []
+  },
+  {
+   "id": "r1-016",
+   "kind": "post",
+   "author": "synth_oslecturer",
+   "text": "reminder for my students: a page fault happens when a process touches a page that isn't in RAM and the OS has to load it from disk. thrashing = too many faults, nothing gets done. midterm is thursday",
+   "links": []
+  },
+  {
+   "id": "r1-017",
+   "kind": "post",
+   "author": "synth_pagingpal",
+   "text": "prefix sharing w/ paged KV is underrated: if 50 requests start with the same system prompt, their block tables can all point at the same physical blocks. copy-on-write the moment one of them diverges.",
+   "links": []
+  },
+  {
+   "id": "r1-018",
+   "kind": "post",
+   "author": "synth_gpuwhisper",
+   "text": "spec decoding explained for my mom: a tiny model guesses the next 4-5 tokens, the big model checks them all in one forward pass and keeps the longest correct prefix. output distribution is identical to running the big model alone",
+   "links": []
+  },
+  {
+   "id": "r1-019",
+   "kind": "post",
+   "author": "synth_tokenmill",
+   "text": "draft-and-verify only pays off when the little guesser agrees with the target most of the time. on code we saw ~70% acceptance and 2x speedup. on creative writing at temp 1.0 basically no gain.",
+   "links": []
+  },
+  {
+   "id": "r1-020",
+   "kind": "readme",
+   "author": "synth_pagingpal",
+   "text": "# pagedkv-lite\nA teaching implementation of a paged KV cache allocator for LLM serving: about 600 lines of Python plus a reference attention kernel in plain PyTorch. It is written to be read, not deployed.\n\n## Why paging\nNaive servers reserve one contiguous region per request sized for the maximum sequence length. Most requests stop early, so much of that memory is reserved but never used, and requests of different sizes leave unusable gaps between them. pagedkv-lite splits the cache into fixed blocks (default 16 tokens) that are allocated on demand. Each sequence has a block table mapping its logical token positions to physical blocks, so waste is bounded to less than one block per sequence and more sequences fit on the GPU at once.\n\n## Install\ngit clone https://example.org/synth_pagingpal/pagedkv-lite\ncd pagedkv-lite && pip install -e .\n\n## Usage\nalloc = BlockAllocator(num_blocks=4096, block_size=16)\nseq = alloc.new_sequence()\nseq.append_token(k, v)\nchild = alloc.fork(seq)\nfork() is used for beam search and parallel sampling: the child shares all of the parent's physical blocks, and a block is copied only when one of the sequences writes to it (copy-on-write). Reference counts free a block when no sequence points at it any more.\n\n## Limitations\nThe reference kernel gathers keys and values through the block table, which is slower than reading contiguous memory; the throughput gain comes from fitting more concurrent sequences, not from faster math. There is no swapping to CPU memory: when blocks run out, the newest sequence is preempted and recomputed later.",
+   "links": [
+    "https://example.org/synth_pagingpal/pagedkv-lite"
+   ]
+  },
+  {
+   "id": "r1-021",
+   "kind": "post",
+   "author": "synth_cpuhistorian",
+   "text": "Spectre was the big reminder that speculative execution in CPUs leaks through cache timing. the branch predictor guesses ahead and the side effects stick around in L1 even after the guess is thrown away. wild era.",
+   "links": []
+  },
+  {
+   "id": "r1-022",
+   "kind": "post",
+   "author": "synth_skeptic_ml",
+   "text": "speculative decoding is mostly a benchmark trick. under high concurrency your GPU is already saturated and the extra verify work just eats throughput. helps single-user latency, not a busy server.",
+   "links": []
+  },
+  {
+   "id": "r1-023",
+   "kind": "post",
+   "author": "synth_hypetrain",
+   "text": "turned on speculative decoding in prod, 2-3x faster even at peak traffic. free lunch, zero downside, everyone should enable it today",
+   "links": []
+  },
+  {
+   "id": "r1-024",
+   "kind": "post",
+   "author": "synth_draftsmith",
+   "text": "self-speculation variant: instead of hosting a separate draft model, bolt a few lightweight extra heads onto the main model that predict tokens t+2, t+3... same verify step. no second model to serve, acceptance a bit lower though",
+   "links": []
+  },
+  {
+   "id": "r1-025",
+   "kind": "post",
+   "author": "synth_quantqueen",
+   "text": "round-to-nearest at 4-bit with group size 128 is surprisingly ok. at 3-bit you really need calibration-aware methods. use a few hundred calibration samples that look like your real traffic, not random wiki text.",
+   "links": []
+  },
+  {
+   "id": "r1-026",
+   "kind": "post",
+   "author": "synth_imgproc",
+   "text": "color quantization for gifs: k-means on the pixels down to 256 colors, then dithering. made our product thumbnails 60% smaller with no visible banding.",
+   "links": []
+  },
+  {
+   "id": "r1-027",
+   "kind": "post",
+   "author": "synth_outlierhunter",
+   "text": "why int8 activations are hard: a handful of channels have huge outlier values, so a single scale per tensor crushes everything else to zero.\n\nfixes: per-channel scales, or migrate the difficulty from activations into the weights before quantizing.",
+   "links": []
+  },
+  {
+   "id": "r1-028",
+   "kind": "post",
+   "author": "synth_quantqueen",
+   "text": "quantized models eval fine on MMLU-ish multiple choice and then fall apart on long multi-step reasoning. always eval quantized checkpoints on YOUR task, not a leaderboard number.",
+   "links": []
+  },
+  {
+   "id": "r1-029",
+   "kind": "post",
+   "author": "synth_localllama_fan",
+   "text": "running a 4bit 8B model on my laptop, ~25 tok/s. memory bandwidth is the bottleneck when generating, not compute. smaller weights = fewer bytes to read per token = faster. kinda obvious once someone explains it",
+   "links": []
+  },
+  {
+   "id": "r1-030",
+   "kind": "readme",
+   "author": "synth_quantqueen",
+   "text": "# qlite\nqlite quantizes the weights of transformer checkpoints to int8 or int4 for local inference and writes a single file that the bundled runtime can load on CPU or GPU.\n\n## Install\npip install qlite\nPython 3.10+. The CUDA runtime is optional; CPU kernels are included.\n\n## Usage\nqlite quantize ./model --bits 4 --group-size 128 --calib calib.jsonl -o model-q4.bin\nEach group of 128 weights gets its own scale; smaller groups are more accurate but make the file slightly larger. The calibration file should contain a few hundred prompts that resemble your real traffic. At 3 bits and below, calibration-aware rounding is strongly recommended over plain round-to-nearest.\n\n## What is quantized\nOnly the weights of linear layers. The token embeddings and the output head stay in 16-bit by default (use --quantize-head to override). Activations and the KV cache remain 16-bit; configure KV cache precision in your serving stack separately.\n\n## Limitations\nWeight-only quantization shrinks memory and speeds up token-by-token decoding, which is limited by how fast weights can be read from memory, but it does little for prompt processing, which is compute-bound. Quality loss is task dependent: run qlite eval with your own prompts, because multiple-choice benchmarks often understate degradation on long reasoning.",
+   "links": [
+    "https://example.org/synth_quantqueen/qlite"
+   ]
+  },
+  {
+   "id": "r1-031",
+   "kind": "post",
+   "author": "synth_chunkchef",
+   "text": "chunking advice that actually moved our RAG numbers: split on document structure (headings, paragraphs) first, only fall back to fixed token windows for walls of text. 10-15% overlap. never split mid-table.",
+   "links": []
+  },
+  {
+   "id": "r1-032",
+   "kind": "post",
+   "author": "synth_ragrealist",
+   "text": "tiny pieces retrieve precisely but lose context, huge pieces dilute the vector. what worked for us: index small passages, but hand the LLM the whole surrounding section they came from.",
+   "links": []
+  },
+  {
+   "id": "r1-033",
+   "kind": "post",
+   "author": "synth_bookmarker",
+   "text": "",
+   "links": [
+    "https://example.org/talks/long-context-serving-slides"
+   ]
+  },
+  {
+   "id": "r1-034",
+   "kind": "post",
+   "author": "synth_httpgeek",
+   "text": "TIL HTTP chunked transfer encoding lets the server stream a response without knowing Content-Length upfront. that's how SSE and a lot of streaming APIs work under the hood.",
+   "links": []
+  },
+  {
+   "id": "r1-035",
+   "kind": "post",
+   "author": "synth_ragrealist",
+   "text": "the reranker was the single biggest win in our pipeline. retrieve top 50 with cheap vector search, rescore with a cross-encoder that reads query+passage together, keep top 5. precision went way up.",
+   "links": []
+  },
+  {
+   "id": "r1-036",
+   "kind": "post",
+   "author": "synth_vecvault",
+   "text": "bi-encoders embed query and doc separately so you can precompute everything; cross-encoders look at both at once so they're more accurate but you can't index them. bi for recall, cross for ordering.",
+   "links": []
+  },
+  {
+   "id": "r1-037",
+   "kind": "post",
+   "author": "synth_skeptic_ml",
+   "text": "rerankers are overrated if your first stage is bad. a reranker can only reorder what you retrieved. if the right doc isn't in the top 50, no amount of reranking saves you. fix recall first.",
+   "links": []
+  },
+  {
+   "id": "r1-038",
+   "kind": "post",
+   "author": "synth_seo_sally",
+   "text": "google ranking update tanked our blog traffic again. focus on helpful content, fix core web vitals, stop buying backlinks. same advice every year",
+   "links": []
+  },
+  {
+   "id": "r1-039",
+   "kind": "post",
+   "author": "synth_vecvault",
+   "text": "pure vector search kept missing exact stuff like error codes, SKUs and function names. added BM25 keyword search alongside and merged the lists. fixed like 80% of our 'why didn't it find X' complaints",
+   "links": []
+  },
+  {
+   "id": "r1-040",
+   "kind": "readme",
+   "author": "synth_draftsmith",
+   "text": "# draftly\ndraftly is a harness for experimenting with speculative decoding. A small draft model proposes k tokens, the target model scores all of them in a single forward pass, and a rejection-sampling step accepts the longest valid prefix, so the output distribution matches the target model exactly.\n\n## Install\npip install draftly\nDraft and target models must share the same tokenizer.\n\n## Usage\ndraftly run --target ./big --draft ./small --k 5 --prompts prompts.jsonl\nThe report shows acceptance rate, mean accepted tokens per verification step, and wall-clock speedup against plain decoding of the target model.\n\n## Tuning\nSpeedup is driven almost entirely by acceptance rate. A larger k only helps when acceptance is high; below roughly 50% acceptance, use k=2 or 3 or the extra verification work cancels the gain. Low temperature and predictable domains such as code or structured extraction get the best results; high-temperature creative writing often sees little or no speedup.\n\n## Limitations\nAll numbers are single-stream latency. Under heavy batched load the GPU is already saturated, and verification overhead can reduce total throughput; draftly does not model multi-tenant scheduling. The draft model also needs its own memory.",
+   "links": [
+    "https://example.org/synth_draftsmith/draftly"
+   ]
+  },
+  {
+   "id": "r1-041",
+   "kind": "post",
+   "author": "synth_fusionfan",
+   "text": "merging keyword + vector results: don't try to normalize their scores against each other, they're on totally different scales. reciprocal rank fusion just uses ranks: score = sum 1/(k + rank), k around 60. dead simple and robust.",
+   "links": []
+  },
+  {
+   "id": "r1-042",
+   "kind": "post",
+   "author": "synth_fusionfan",
+   "text": "RRF is great bc you never have to calibrate bm25 vs cosine scores. just add up 1/(60+rank) from each list. surprisingly hard to beat",
+   "links": []
+  },
+  {
+   "id": "r1-043",
+   "kind": "post",
+   "author": "synth_sqlitesam",
+   "text": "SQLite FTS5 is honestly enough lexical search for a personal app. bm25() is built in, porter tokenizer for stemming, snippet() for highlights. pair it with a small vector table and you've got hybrid in one file.",
+   "links": []
+  },
+  {
+   "id": "r1-044",
+   "kind": "post",
+   "author": "synth_webdev_wren",
+   "text": "how do you embed a youtube video responsively without layout shift? aspect-ratio: 16/9 on the iframe wrapper. finally no more padding-top hack",
+   "links": []
+  },
+  {
+   "id": "r1-045",
+   "kind": "post",
+   "author": "synth_vecvault",
+   "text": "embedding model choice matters less than people think compared to chunking + a reranker. we swapped 3 embedding models, recall@10 moved 2 points. fixing chunk boundaries moved it 9.",
+   "links": []
+  },
+  {
+   "id": "r1-046",
+   "kind": "post",
+   "author": "synth_embedder",
+   "text": "normalize your embeddings if you use dot product as similarity, otherwise longer docs with bigger norms win for no reason. cosine = dot on unit vectors.",
+   "links": []
+  },
+  {
+   "id": "r1-047",
+   "kind": "post",
+   "author": "synth_embedder",
+   "text": "asymmetric embedding models often want different prefixes for queries vs documents ('query: ' vs 'passage: '). forgetting the query prefix silently cost us a bunch of recall for weeks",
+   "links": []
+  },
+  {
+   "id": "r1-048",
+   "kind": "post",
+   "author": "synth_evalgoblin",
+   "text": "you can't improve retrieval you don't measure. build 50-100 real questions, label which docs answer each, then track recall@k and MRR on every change. took a day, saved weeks of vibes-based tuning.",
+   "links": []
+  },
+  {
+   "id": "r1-049",
+   "kind": "post",
+   "author": "synth_evalgoblin",
+   "text": "recall@k answers 'did the right thing show up at all', nDCG answers 'was it near the top, weighted by how relevant'. for RAG where the LLM only sees top 5, recall@5 is the number I watch.",
+   "links": []
+  },
+  {
+   "id": "r1-050",
+   "kind": "readme",
+   "author": "synth_chunkchef",
+   "text": "# chunkwise\nchunkwise splits documents into retrieval-ready chunks for RAG pipelines. It reads Markdown, HTML and plain text and emits JSONL with chunk text, source offsets and heading path.\n\n## Install\npip install chunkwise\nOptional: pip install chunkwise[semantic] for the embedding-based splitter.\n\n## Strategies\nstructure (default): split on headings, then paragraphs, then sentences, and only fall back to a token window when a single paragraph is longer than max_tokens.\nfixed: plain token windows with configurable overlap.\nsemantic: start a new chunk where embedding similarity between neighbouring sentences drops below a threshold.\n\n## Parent-child mode\nWith --parents, chunkwise emits small child chunks (for example 128 tokens) for indexing and records each child's parent section (for example 1024 tokens). Search over the children, then pass the parent sections to the model: small pieces match precisely, while the parent supplies the surrounding context the answer needs.\n\n## Limitations\nTables and code blocks are kept whole and can exceed max_tokens. Semantic mode needs an embedding model and is about 20x slower than structure mode. Overlap increases index size; 10-15% is a reasonable default.",
+   "links": [
+    "https://example.org/synth_chunkchef/chunkwise"
+   ]
+  },
+  {
+   "id": "r1-051",
+   "kind": "post",
+   "author": "synth_hr_helen",
+   "text": "performance evaluation season again. tip for managers: write down specific examples during the year, not just in the last week. recency bias is real and your reports notice.",
+   "links": []
+  },
+  {
+   "id": "r1-052",
+   "kind": "post",
+   "author": "synth_ragrealist",
+   "text": "LLM-judged relevance labels are fine to bootstrap a retrieval test set but spot check them. ours marked anything sharing keywords with the query as relevant. had to hand-fix ~20%.",
+   "links": []
+  },
+  {
+   "id": "r1-053",
+   "kind": "post",
+   "author": "synth_promptpilot",
+   "text": "context engineering > prompt engineering. the wording of the instruction matters way less than what you put in the window: which docs, in what order, how much. garbage context in, confident garbage out.",
+   "links": []
+  },
+  {
+   "id": "r1-054",
+   "kind": "post",
+   "author": "synth_promptpilot",
+   "text": "lost in the middle is real: models use the start and end of a long context best. put the most relevant retrieved passages first or last, not buried at position 12 of 20.",
+   "links": []
+  },
+  {
+   "id": "r1-055",
+   "kind": "readme",
+   "author": "synth_vecvault",
+   "text": "# rerank-kit\nrerank-kit serves cross-encoder rerankers behind a small HTTP API. Send a query with candidate passages and get them back sorted by relevance score.\n\n## Install\ndocker run -p 8088:8088 example/rerank-kit:0.4\nor: pip install rerank-kit && rerank-kit serve --model ./reranker\n\n## Usage\nPOST /rerank with JSON fields query, passages (a list of strings) and top_n. The response lists passage indices with scores, highest first.\n\n## Why rerank\nFirst-stage retrieval with BM25 or vectors is fast but coarse. A cross-encoder reads query and passage together, so it notices negation, exact constraints and paraphrases that separate embeddings blur. Typical setup: retrieve 50-100 candidates, rerank, keep the best 5-10.\n\n## Scores and thresholds\nRaw scores are logits and are not comparable across models. rerank-kit calibrate labels.jsonl fits a mapping to 0-1 probabilities on a small labeled set, after which you can set min_score to drop passages that are probably irrelevant instead of always returning top_n, including returning nothing when no candidate qualifies.\n\n## Limitations\nLatency grows linearly with the number of candidates; on CPU, 100 passages take about a second. A reranker cannot recover documents the first stage never retrieved. Passages longer than 512 tokens are truncated.",
+   "links": [
+    "https://example.org/synth_vecvault/rerank-kit"
+   ]
+  },
+  {
+   "id": "r1-056",
+   "kind": "post",
+   "author": "synth_cachecat",
+   "text": "prompt caching tip: put everything static (system prompt, tool defs, few-shot examples, the big doc) at the START and the per-request stuff at the end. cache hits need an identical prefix. one changed char early = full miss.",
+   "links": []
+  },
+  {
+   "id": "r1-057",
+   "kind": "post",
+   "author": "synth_cachecat",
+   "text": "we had 'Current time: 14:03:22' at the top of the system prompt. hit rate was ~0%. moved it into the user message, hit rate went to 85% and the bill dropped a lot. embarassing in hindsight",
+   "links": []
+  },
+  {
+   "id": "r1-058",
+   "kind": "post",
+   "author": "synth_shellsmith",
+   "text": "my zsh prompt was taking 400ms to render because of a git status call in a huge monorepo. async prompt plugin fixed it. fast prompt = happy dev",
+   "links": []
+  },
+  {
+   "id": "r1-059",
+   "kind": "post",
+   "author": "synth_reactrita",
+   "text": "React Context re-renders every consumer when the value changes. split your contexts or memoize the value object, otherwise the whole tree re-renders on every keystroke.",
+   "links": []
+  },
+  {
+   "id": "r1-060",
+   "kind": "readme",
+   "author": "synth_sqlitesam",
+   "text": "# hybridseek\nhybridseek is a single-file hybrid search layer for SQLite. It combines an FTS5 table for keyword search with a vector table for embeddings and merges the two result lists.\n\n## Install\npip install hybridseek\nNeeds SQLite 3.35+ compiled with FTS5 (the default in most Python builds).\n\n## Usage\nhs = HybridSeek('library.db', dim=384)\nhs.add(doc_id, text, embedding)\nhits = hs.search('connection refused 111', query_embedding, k=10)\n\n## How results are merged\nThe FTS5 bm25 query and the vector query run independently. Each document gets sum(1 / (60 + rank)) over the lists it appears in, so BM25 scores and cosine similarities are never compared directly. Per-list weights can be set, e.g. weights={'fts': 1.0, 'vec': 0.7}.\n\n## When it helps\nKeyword search reliably finds exact identifiers, product codes, error strings and names, which embeddings tend to blur together. Vector search finds paraphrases that share no words with the query. Fusion keeps both kinds of hits in one ranked list.\n\n## Limitations\nVector search is a brute-force scan, fine up to roughly 100k items. FTS5 uses the unicode61 tokenizer by default; enable porter for English stemming. There is no reranking step built in.",
+   "links": [
+    "https://example.org/synth_sqlitesam/hybridseek"
+   ]
+  },
+  {
+   "id": "r1-061",
+   "kind": "post",
+   "author": "synth_promptpilot",
+   "text": "few-shot examples are the most underrated part of a prompt. 3 well-chosen examples that cover edge cases beat a page of rules. but they anchor format hard, so vary them or the model copies their quirks.",
+   "links": []
+  },
+  {
+   "id": "r1-062",
+   "kind": "post",
+   "author": "synth_tokenmill",
+   "text": "reusing the KV state for a shared prefix across requests is the same trick whether the vendor calls it prompt caching or prefix caching. the server keeps the computed keys/values for the first N tokens and skips recomputing them.",
+   "links": []
+  },
+  {
+   "id": "r1-063",
+   "kind": "post",
+   "author": "synth_contextcrab",
+   "text": "stuffing the whole 200k window isn't free even if it fits: latency scales with input length, cost too, and accuracy on details drops. retrieving 5 good chunks > dumping 50 mediocre ones.",
+   "links": []
+  },
+  {
+   "id": "r1-064",
+   "kind": "post",
+   "author": "synth_contextcrab",
+   "text": "counterpoint to the 'just use long context' crowd: pasting everything in made our answers worse on multi-doc questions. the model got distracted by near-miss passages that looked relevant but weren't.",
+   "links": []
+  },
+  {
+   "id": "r1-065",
+   "kind": "readme",
+   "author": "synth_evalgoblin",
+   "text": "# qrelkit\nqrelkit measures retrieval quality against a labeled question set. Give it a qrels file (question id, document id, graded relevance) and a run file (your system's ranked results) and it reports recall@k, MRR and nDCG@k with per-question breakdowns.\n\n## Install\npip install qrelkit\n\n## Usage\nqrelkit score --qrels qrels.tsv --run run.tsv --k 5,10\nqrelkit compare run_a.tsv run_b.tsv --qrels qrels.tsv\n\n## Metrics\nrecall@k is the share of relevant documents found in the top k. MRR averages 1/rank of the first relevant document. nDCG@k rewards placing highly relevant (grade 2) documents above partially relevant (grade 1) ones. When a generator only ever sees a fixed top-k, recall@k is usually the headline number.\n\n## Building the label set\nStart from 50-100 real questions. Pool candidates from several retrievers, label them by hand or with an LLM followed by spot checks, and include questions whose answer is not in the corpus so false positives are measured too. Re-label periodically as the corpus changes.\n\n## Limitations\nRetrieved documents without a label are counted as irrelevant, which penalizes a new retriever that finds good documents nobody labeled. qrelkit compare prints paired bootstrap confidence intervals; on small question sets, differences of a few points are often within noise.",
+   "links": [
+    "https://example.org/synth_evalgoblin/qrelkit"
+   ]
+  },
+  {
+   "id": "r1-066",
+   "kind": "post",
+   "author": "synth_bookmarker",
+   "text": "",
+   "links": [
+    "https://docs.example.net/serving/scheduler-design"
+   ]
+  },
+  {
+   "id": "r1-067",
+   "kind": "post",
+   "author": "synth_hypetrain",
+   "text": "RAG is dead. 1M token windows mean you just paste the entire knowledge base into the prompt. chunking and vector DBs are legacy tech now",
+   "links": []
+  },
+  {
+   "id": "r1-068",
+   "kind": "post",
+   "author": "synth_benchbard",
+   "text": "benchmark contamination is everywhere. if the test questions were on the web before the training cutoff, a high score might just be memorization. look for evals with held-out or freshly written questions.",
+   "links": []
+  },
+  {
+   "id": "r1-069",
+   "kind": "post",
+   "author": "synth_benchbard",
+   "text": "quick contamination smell test: give the model the first half of a benchmark question and see if it completes the rest verbatim. if it does, that score means nothing.",
+   "links": []
+  },
+  {
+   "id": "r1-070",
+   "kind": "readme",
+   "author": "synth_cachecat",
+   "text": "# prefixkeeper\nprefixkeeper is a local proxy between your app and an LLM API (or a self-hosted server) that rewrites requests so more of them reuse a cached prompt prefix.\n\n## Install\npip install prefixkeeper\nprefixkeeper serve --upstream https://api.example.com --config keeper.yaml\n\n## How prefix caching works\nThe server can reuse previously computed state only for an exact, token-for-token matching prefix. Anything that changes near the start of the prompt, such as a timestamp, the user's name or a tool list in a different order, invalidates everything after it, even if the rest of the text is identical.\n\n## What it does\nSorts tool definitions deterministically, moves volatile fields you flag in the config (for example the current date) from the system prompt into the final user message, and reports cache hit rate per route.\n\n## Limitations\nIt cannot help when the variable content genuinely has to come first. Cached prefixes expire after a few minutes without traffic on most providers, so low-traffic routes see few hits. It does not cache responses: repeating the same question still produces a fresh generation.",
+   "links": [
+    "https://example.org/synth_cachecat/prefixkeeper"
+   ]
+  },
+  {
+   "id": "r1-071",
+   "kind": "post",
+   "author": "synth_judgejury",
+   "text": "LLM-as-judge gotchas: it prefers the longer answer, prefers whichever answer is shown first, and prefers its own model family's style.\n\nswap the order and average, and cap or normalize length, or you're just measuring verbosity.",
+   "links": []
+  },
+  {
+   "id": "r1-072",
+   "kind": "post",
+   "author": "synth_judgejury",
+   "text": "pairwise comparisons with a model grader: always run both orders (A vs B and B vs A). ~15% of our verdicts flipped just from the swap. those are basically ties.",
+   "links": []
+  },
+  {
+   "id": "r1-073",
+   "kind": "post",
+   "author": "synth_jsbench",
+   "text": "new JS framework benchmark results are out, our todo app renders 10k rows in 40ms. tbh benchmarks of synthetic todo apps tell you nothing about your real app",
+   "links": []
+  },
+  {
+   "id": "r1-074",
+   "kind": "post",
+   "author": "synth_evalgoblin",
+   "text": "public leaderboards are saturated and gamed. the only eval that matters for your product is a private set built from your real user queries, graded with a rubric you trust. keep it private so it never leaks into training data.",
+   "links": []
+  },
+  {
+   "id": "r1-075",
+   "kind": "readme",
+   "author": "synth_judgejury",
+   "text": "# judgebox\njudgebox is a minimal harness for evaluating LLM outputs on your own test cases with code assertions, reference answers or an LLM judge.\n\n## Install\npip install judgebox\n\n## Usage\njudgebox run suite.yaml --model local:./model --judge local:./judge\nResults go to a JSONL file and a summary table.\n\n## Judge mode\nThe judge answers yes/no rubric criteria for each output instead of giving a single 1-10 score. Pairwise comparisons are run in both orders and a disagreement between the two orders is recorded as a tie, which cancels position bias. Optional length normalization reduces the judge's preference for longer answers.\n\n## Contamination check\njudgebox contam prompts the model with the first half of each test item and flags items it continues near-verbatim, a sign the item was seen in training.\n\n## Limitations\nJudge models share biases with the models they grade; check judge agreement against about 50 human labels before trusting it. Suites with fewer than about 100 items produce wide confidence intervals, which judgebox prints next to every score.",
+   "links": [
+    "https://example.org/synth_judgejury/judgebox"
+   ]
+  },
+  {
+   "id": "r1-076",
+   "kind": "post",
+   "author": "synth_hypetrain",
+   "text": "leaderboard #1 = the model you should use. if it scores highest on the big public benchmarks it's the best at everything, simple as that",
+   "links": []
+  },
+  {
+   "id": "r1-077",
+   "kind": "post",
+   "author": "synth_servingnerd",
+   "text": "two latency numbers matter for chat UX: time to first token (mostly prefill of the prompt) and inter-token latency (decode). optimizing one often hurts the other. bigger batches = better throughput, worse ITL.",
+   "links": []
+  },
+  {
+   "id": "r1-078",
+   "kind": "post",
+   "author": "synth_gpuwhisper",
+   "text": "prefill is compute-bound (all prompt tokens in parallel, big matmuls). decode is memory-bandwidth bound (one token at a time, read all the weights + KV every step). that asymmetry explains like half of serving optimizations.",
+   "links": []
+  },
+  {
+   "id": "r1-079",
+   "kind": "post",
+   "author": "synth_dbadmin_dee",
+   "text": "postgres tip: if the plan cache keeps picking a bad generic plan for skewed data, set plan_cache_mode = force_custom_plan for that session. fixed our p99.",
+   "links": []
+  },
+  {
+   "id": "r1-080",
+   "kind": "readme",
+   "author": "synth_servingnerd",
+   "text": "# batchd\nbatchd is a toy LLM inference server, about 800 lines, built to demonstrate continuous (iteration-level) batching on a single GPU.\n\n## Install\npip install -e .\nbatchd serve --model ./model --port 8000\n\n## Scheduling loop\nAt every decode step the scheduler removes finished sequences and admits waiting requests if KV memory allows. A new request's prompt is prefilled in pieces of at most prefill_chunk tokens, interleaved with the decode steps of sequences already running, so one very long prompt does not freeze token generation for everyone else.\n\n## Configuration\nmax_num_seqs caps concurrent sequences, prefill_chunk sets the prefill piece size and kv_blocks sizes the paged cache. Admission is based on free KV blocks; when memory runs out, the most recently admitted sequence is preempted and recomputed later.\n\n## Limitations\nSingle GPU only, no speculative decoding, no prefix caching, and first-come-first-served ordering, so a burst of long requests can raise latency for short ones.",
+   "links": [
+    "https://example.org/synth_servingnerd/batchd"
+   ]
+  },
+  {
+   "id": "r1-081",
+   "kind": "post",
+   "author": "synth_mlplumber",
+   "text": "thread on our RAG eval mistakes. 1) we only measured final answer quality, so we couldn't tell whether retrieval or generation was failing.\n\n2) fix: log retrieved ids per question and score retrieval (recall@k) separately from the answer (faithfulness to the sources). now we know which half to fix.",
+   "links": []
+  },
+  {
+   "id": "r1-082",
+   "kind": "post",
+   "author": "synth_ragrealist",
+   "text": "query rewriting helped more than expected: users type 'that thing about caching from last week', an LLM rewrites it into a standalone search query before retrieval. also generate 2-3 variants and fuse the results.",
+   "links": []
+  },
+  {
+   "id": "r1-083",
+   "kind": "post",
+   "author": "synth_contextcrab",
+   "text": "add a relevance gate after retrieval: ask a small model 'does this passage actually help answer the question? yes/no'. dropping the no's cut hallucinated citations a lot. one cheap call per passage.",
+   "links": []
+  },
+  {
+   "id": "r1-084",
+   "kind": "post",
+   "author": "synth_skeptic_ml",
+   "text": "relevance gates with a small LLM are flaky, they say yes to anything topically similar. a calibrated cross-encoder score threshold was more reliable for us and 10x cheaper.",
+   "links": []
+  },
+  {
+   "id": "r1-085",
+   "kind": "readme",
+   "author": "synth_httpgeek",
+   "text": "# edgecache\nedgecache generates HTTP Cache-Control headers and CDN cache rules for static sites from one config file. It outputs a generic CDN rules format and plain nginx snippets.\n\n## Install\nnpm install -g edgecache\n\n## Usage\nedgecache init writes edgecache.yml. Typical rules: fingerprinted assets (app.3f9a.js) get max-age=31536000, immutable; HTML gets no-cache so browsers revalidate with an ETag on every load; images get a week plus stale-while-revalidate.\n\n## Invalidation\nedgecache purge --tag release-42 clears CDN copies by tag or path after a deploy. Because hashed assets change name on every build, usually only HTML needs purging.\n\n## Limitations\nHTTP caching only. It does not cache authenticated API responses, it is not an application-level or in-memory cache, and it knows nothing about what your pages contain.",
+   "links": [
+    "https://example.org/synth_httpgeek/edgecache"
+   ]
+  },
+  {
+   "id": "r1-086",
+   "kind": "post",
+   "author": "synth_promptpilot",
+   "text": "structured output tip: give the schema, one example, and say what to do when info is missing ('use null, don't guess'). most of our hallucinated fields came from the model feeling forced to fill every key.",
+   "links": []
+  },
+  {
+   "id": "r1-087",
+   "kind": "post",
+   "author": "synth_tokenmill",
+   "text": "note to self: kv cahce quant + paged blocks + cont batching all stack, theyre orthogonal. memory saved by one = bigger batch for the others",
+   "links": []
+  },
+  {
+   "id": "r1-088",
+   "kind": "post",
+   "author": "synth_quantqueen",
+   "text": "awq / gptq / rtn whatever. boring advice: start at 8-bit, measure on your eval, go to 4-bit only if you need the memory, and keep the embedding + output layers in higher precision.",
+   "links": []
+  },
+  {
+   "id": "r1-089",
+   "kind": "post",
+   "author": "synth_vecvault",
+   "text": "HNSW params cheat sheet: M controls graph degree (memory vs recall), ef_search controls how hard it searches at query time. bump ef_search before rebuilding with a bigger M.",
+   "links": []
+  },
+  {
+   "id": "r1-090",
+   "kind": "post",
+   "author": "synth_learnloop",
+   "text": "app idea: show me my saved posts again after 1, 3, 7, 21 days like flashcards. honestly my bookmarks are a graveyard",
+   "links": []
+  },
+  {
+   "id": "r1-091",
+   "kind": "post",
+   "author": "synth_evalgoblin",
+   "text": "golden sets rot. docs change, the right answer moves. re-label ~10% of your retrieval test set every month or your recall numbers slowly lie to you.",
+   "links": []
+  },
+  {
+   "id": "r1-092",
+   "kind": "post",
+   "author": "synth_bookmarker",
+   "text": "",
+   "links": [
+    "https://example.com/papers/reranker-distillation.pdf"
+   ]
+  },
+  {
+   "id": "r1-093",
+   "kind": "post",
+   "author": "synth_judgejury",
+   "text": "rubric grading > 'rate this 1-10'. give the judge 3-5 concrete yes/no criteria per answer. scores got way more stable across reruns.",
+   "links": []
+  },
+  {
+   "id": "r1-094",
+   "kind": "post",
+   "author": "synth_cachecat",
+   "text": "semantic caching of LLM responses (return a stored answer when a new question embeds close to an old one) is risky: 'how do I enable X' and 'how do I disable X' are nearly identical vectors.",
+   "links": []
+  },
+  {
+   "id": "r1-095",
+   "kind": "post",
+   "author": "synth_dataops_dan",
+   "text": "batch inference for our offline classification: dumped 2M rows to a file and ran them through the provider's discounted async batch endpoint overnight. half price, results by morning. useless for anything interactive.",
+   "links": []
+  },
+  {
+   "id": "r1-096",
+   "kind": "post",
+   "author": "synth_servingnerd",
+   "text": "admission control matters with continuous batching: keep admitting requests until KV memory runs out and you'll be preempting and recomputing constantly. cap concurrency by free KV blocks, not request count.",
+   "links": []
+  },
+  {
+   "id": "r1-097",
+   "kind": "post",
+   "author": "synth_mlplumber",
+   "text": "hidden cost of a long system prompt isn't just tokens: every request re-prefills it unless your stack caches the prefix. measure TTFT with and without your 3k-token system prompt, you'll be surprised.",
+   "links": []
+  },
+  {
+   "id": "r1-098",
+   "kind": "post",
+   "author": "synth_contextcrab",
+   "text": "context window budgeting: reserve tokens for the answer first, then system prompt, then retrieved docs, then chat history (summarize old turns). we overflowed silently and the oldest part got truncated.",
+   "links": []
+  },
+  {
+   "id": "r1-099",
+   "kind": "post",
+   "author": "synth_tensorfox",
+   "text": "MQA/GQA = several query heads share one set of key/value heads. smaller KV cache, faster decode, tiny quality cost. most new open models ship GQA by default.",
+   "links": []
+  },
+  {
+   "id": "r1-100",
+   "kind": "post",
+   "author": "synth_benchbard",
+   "text": "eval sets need variance estimates. with 200 questions a 2-point gap between two systems is often noise. bootstrap a confidence interval before you announce a winner.",
+   "links": []
+  },
+  {
+   "id": "r1-101",
+   "kind": "post",
+   "author": "synth_loopsmith",
+   "text": "Biggest single win for my coding agent loop: make it run the test suite after EVERY edit, not once at the end. Errors show up while the change is still fresh in context and it self-corrects way more often.",
+   "links": [
+    "https://example.com/blog/agent-loop-notes"
+   ]
+  },
+  {
+   "id": "r1-102",
+   "kind": "post",
+   "author": "synth_quillon",
+   "text": "hot take: coding agents shld run tests after each edit, not batch em at the end. fixes stay small + local, way fewer spirals",
+   "links": []
+  },
+  {
+   "id": "r1-103",
+   "kind": "post",
+   "author": "synth_monorepo",
+   "text": "Running the whole test suite after every agent edit is a waste. On our monorepo that's 9 min per run. Let the agent batch a step's changes and run only the affected tests at the end of the step.",
+   "links": []
+  },
+  {
+   "id": "r1-104",
+   "kind": "readme",
+   "author": "synth_loopsmith",
+   "text": "loopkit is a minimal harness for running a coding agent in a plan, edit, test loop against a local repository. It drives any model adapter you plug in, records every step to a JSONL transcript, and keeps the loop bounded so a run never silently burns hours.\n\nInstall: `pip install loopkit` inside your project's virtualenv. Python 3.11 or newer is required. No network access is needed beyond whatever your model adapter uses.\n\nUsage: create `loopkit.toml` with `test_cmd = \"pytest -q\"`, `max_iterations = 12` and the paths the agent may edit, then run `loopkit run --task task.md`. Each iteration the agent proposes a patch, loopkit applies it, runs `test_cmd` and feeds the trimmed output back as the next observation. Tool commands can be executed inside sandbox-run containers by setting `executor = \"sandbox-run\"`.\n\nStop conditions: the loop ends when the tests pass, when `max_iterations` or the token budget is exhausted, or when the same failure signature (normalized error type plus file and line) repeats three iterations in a row. On a repeated failure loopkit stops, writes a summary of what was tried and hands control back to a human instead of retrying.\n\nLimitations: loopkit does not judge whether a passing test suite means the task is actually done, it has no notion of flaky tests, and the failure-signature heuristic can miss loops where the error message changes slightly each time. It is a harness, not a sandbox: use an executor with isolation if the agent runs shell commands.",
+   "links": [
+    "https://example.com/loopkit"
+   ]
+  },
+  {
+   "id": "r1-105",
+   "kind": "post",
+   "author": "synth_wanderer",
+   "text": "Our travel agent rebooked the entire Lisbon trip in 20 minutes after the airline strike. Worth every cent of the fee honestly.",
+   "links": []
+  },
+  {
+   "id": "r1-106",
+   "kind": "post",
+   "author": "synth_reviewops",
+   "text": "We ran an LLM code review bot on every PR for a month.\n\n~70% of its comments were naming nitpicks. Once we limited it to correctness + security findings, people started reading it again.",
+   "links": [
+    "https://example.org/posts/review-bot-month-one"
+   ]
+  },
+  {
+   "id": "r1-107",
+   "kind": "post",
+   "author": "synth_tidyprs",
+   "text": "trick for review bots: make it post ONE summary comment w/ max 3 findings ranked by severity instead of 40 inline comments. devs actually read it now",
+   "links": []
+  },
+  {
+   "id": "r1-108",
+   "kind": "post",
+   "author": "synth_specfirst",
+   "text": "LLM-generated unit tests love asserting whatever the code currently does. That's a snapshot of today's bugs, not a spec. Write the expected behavior into the prompt first, then ask for tests.",
+   "links": []
+  },
+  {
+   "id": "r1-109",
+   "kind": "post",
+   "author": "synth_mutant",
+   "text": "If you generate tests with an AI, judge them with mutation testing, not coverage. 95% line coverage + 30% mutation score = tests that execute code but check nothing.",
+   "links": []
+  },
+  {
+   "id": "r1-110",
+   "kind": "readme",
+   "author": "synth_mutant",
+   "text": "mutagen-lite is a small mutation testing tool for Python projects. It makes tiny deliberate changes to your source code (flip a comparison, replace a constant, delete a return value), reruns your tests for each change, and reports which of these mutants survived.\n\nInstall with `pip install mutagen-lite` into the project virtualenv. It works with both pytest and unittest runners and needs no configuration file for small projects.\n\nUsage: `mutagen-lite run --source src/ --tests \"pytest -x -q\"`. Use `--changed-since main` to mutate only files touched on the current branch, which keeps CI runs short enough to run on every pull request.\n\nInterpreting the score: the mutation score is killed mutants divided by total mutants. A surviving mutant means some behavior change went unnoticed by every test, which usually points at missing or weak assertions. A suite can execute 95% of lines and still kill only a third of mutants; that gap is exactly the tests that run code without checking its results, a common pattern in auto-generated tests.\n\nLimitations: runs are slow on large codebases because each mutant needs a test run; equivalent mutants (changes that do not alter behavior) are reported as survivors and must be reviewed by hand; code in C extensions is not mutated.",
+   "links": [
+    "https://example.org/mutagen-lite"
+   ]
+  },
+  {
+   "id": "r1-111",
+   "kind": "post",
+   "author": "synth_pipelines",
+   "text": "CI went from 14 min to 4 min: cache the dependency dir keyed on the lockfile hash, not the branch name. Branch-keyed caches were basically always cold.",
+   "links": []
+  },
+  {
+   "id": "r1-112",
+   "kind": "post",
+   "author": "synth_greenbuild",
+   "text": "Flaky test policy that actually worked for us: auto-quarantine any test that fails then passes on retry in the same run, open a ticket, and fail the build if the quarantine list grows past 20.",
+   "links": []
+  },
+  {
+   "id": "r1-113",
+   "kind": "post",
+   "author": "synth_netops",
+   "text": "PSA: some CDNs reject requests with an empty User-Agent header. Spent an hour debugging our uptime check before realizing it just needed a UA string :/",
+   "links": []
+  },
+  {
+   "id": "r1-114",
+   "kind": "post",
+   "author": "synth_boxedin",
+   "text": "Never let a coding agent run shell commands on your laptop with your real home dir visible.\n\nThrowaway container, no network, only the repo mounted. 10 min of setup and it's the difference between a bad diff and leaked SSH keys.",
+   "links": []
+  },
+  {
+   "id": "r1-115",
+   "kind": "post",
+   "author": "synth_allowlist",
+   "text": "Our agent harness uses a command allowlist: git status/diff, the test runner, the linter. Anything else needs a human click. Boring, and it already stopped two `rm -rf` incidents.",
+   "links": []
+  },
+  {
+   "id": "r1-116",
+   "kind": "readme",
+   "author": "synth_boxedin",
+   "text": "sandbox-run executes commands requested by an AI agent inside a disposable container instead of on the host. Each call gets a fresh container with only the repository mounted, so a confused or manipulated agent cannot read your home directory or SSH keys.\n\nInstall: a local container runtime is required. Run `pip install sandbox-run`, then `sandbox-run init` to build the default base image.\n\nUsage: `sandbox-run exec --repo . -- pytest -q`. Defaults: `--network none`, the repository mounted read-write, everything else read-only, CPU and memory limits, and a 10 minute timeout. Pass `--network allow-registry` to permit package downloads from one configured mirror.\n\nConfiguration lives in `sandbox.toml`: extra read-only mounts, environment variables to pass through (none by default), and an optional command allowlist if you want to block anything other than test and lint commands.\n\nLimitations: a container is not a perfect security boundary; kernel exploits and a mounted container runtime socket defeat it, so never mount the socket. Files the agent writes into the repository are still yours to review before committing.",
+   "links": [
+    "https://example.com/sandbox-run"
+   ]
+  },
+  {
+   "id": "r1-117",
+   "kind": "post",
+   "author": "synth_ctxwise",
+   "text": "agent tip: don't dump whole files into context. give it a repo map (file tree + function signatures) and let it request the files it needs. cheaper, and it hallucinates fewer APIs",
+   "links": []
+  },
+  {
+   "id": "r1-118",
+   "kind": "post",
+   "author": "synth_litefan",
+   "text": "SQLite in WAL mode: readers don't block the writer and the writer doesn't block readers. Still only ONE writer at a time though. People forget that part.",
+   "links": []
+  },
+  {
+   "id": "r1-119",
+   "kind": "post",
+   "author": "synth_litefan",
+   "text": "Seeing 'database is locked' in sqlite under load? Set a busy timeout and keep write transactions short. Fixed ~99% of our errors. `PRAGMA busy_timeout = 5000;`",
+   "links": []
+  },
+  {
+   "id": "r1-120",
+   "kind": "post",
+   "author": "synth_shipitnow",
+   "text": "unpopular opinion: sqlite handles tons of concurrent writers fine in prod, just turn on WAL and it's basically multi-writer. ppl overthink this",
+   "links": []
+  },
+  {
+   "id": "r1-121",
+   "kind": "post",
+   "author": "synth_searchnerd",
+   "text": "SQLite FTS5 is criminally underrated. `CREATE VIRTUAL TABLE notes USING fts5(title, body);` and you get bm25 ranking + prefix queries for free. No search server needed.",
+   "links": []
+  },
+  {
+   "id": "r1-122",
+   "kind": "post",
+   "author": "synth_searchnerd",
+   "text": "fts5 gotcha: the default unicode61 tokenizer won't match 'running' when you search 'run'. Wrap it with porter stemming: `tokenize='porter unicode61'`.",
+   "links": []
+  },
+  {
+   "id": "r1-123",
+   "kind": "post",
+   "author": "synth_pgdaily",
+   "text": "Postgres tsvector + a GIN index got our search good enough that we cancelled the plan to run a separate search cluster. websearch_to_tsquery handles quotes and minus signs the way users expect.",
+   "links": [
+    "https://example.org/notes/pg-text-search"
+   ]
+  },
+  {
+   "id": "r1-124",
+   "kind": "post",
+   "author": "synth_moneybits",
+   "text": "Reminder that a boring total-market index fund beats most stock pickers over 20 years. Fees are the silent killer.",
+   "links": []
+  },
+  {
+   "id": "r1-125",
+   "kind": "post",
+   "author": "synth_pgdaily",
+   "text": "Added a partial index `WHERE deleted_at IS NULL` on our orders table and the hot query went from 800ms to 6ms. Partial indexes are so underused.",
+   "links": []
+  },
+  {
+   "id": "r1-126",
+   "kind": "post",
+   "author": "synth_embedder",
+   "text": "pgvector HNSW: slow, memory-hungry build but fast queries. ivfflat builds quick but you have to pick lists carefully and recall drops if your data distribution shifts.",
+   "links": []
+  },
+  {
+   "id": "r1-127",
+   "kind": "post",
+   "author": "synth_embedder",
+   "text": "Pure vector search kept missing exact matches like error codes and function names. Hybrid (bm25 + embeddings, merged with reciprocal rank fusion) fixed it.",
+   "links": []
+  },
+  {
+   "id": "r1-128",
+   "kind": "post",
+   "author": "synth_minimalist",
+   "text": "you don't need vector search for a personal notes app. bm25 over a few thousand docs + decent tokenization beat embeddings in my tests and costs nothing",
+   "links": []
+  },
+  {
+   "id": "r1-129",
+   "kind": "readme",
+   "author": "synth_embedder",
+   "text": "tinyvec-sqlite is a loadable SQLite extension that adds vector similarity search. Store embeddings next to your rows and query nearest neighbours with plain SQL, without running a separate vector database.\n\nInstall: download the prebuilt library for your platform from https://example.com/tinyvec/releases or build from source with `make`. Load it with `.load ./tinyvec` in the shell or with your driver's load_extension call.\n\nUsage: `CREATE VIRTUAL TABLE vec_notes USING tinyvec(embedding float[384]);` then insert float32 blobs using the same rowid as your notes table, and query with `SELECT rowid, distance FROM vec_notes WHERE embedding MATCH ? ORDER BY distance LIMIT 10;`.\n\nPerformance: search is an exact brute-force scan with SIMD distance functions. It is comfortably fast up to roughly 100k vectors of 384 dimensions on a laptop; beyond that, consider an approximate index.\n\nLimitations: there is no approximate nearest neighbour index and no filter pushdown (filter after the nearest-neighbour step, or over-fetch), and cosine distance requires you to normalize vectors yourself before inserting them.",
+   "links": [
+    "https://example.com/tinyvec"
+   ]
+  },
+  {
+   "id": "r1-130",
+   "kind": "post",
+   "author": "synth_zerodowntime",
+   "text": "Migration rule we adopted after an outage:\n\nevery schema change must also work with the previous app version. add column -> deploy -> backfill -> switch reads -> drop the old column a release later. Never rename in one step.",
+   "links": []
+  },
+  {
+   "id": "r1-131",
+   "kind": "post",
+   "author": "synth_litefan",
+   "text": "SQLite ALTER TABLE is limited, so for many changes you do the rebuild dance: create new table, copy rows, drop old, rename. Wrap it in a transaction and run `PRAGMA foreign_key_check` after.",
+   "links": []
+  },
+  {
+   "id": "r1-132",
+   "kind": "post",
+   "author": "synth_birder",
+   "text": "Saw the first flock of cranes on their autumn migration south this morning. Thousands of them. Unreal sound.",
+   "links": []
+  },
+  {
+   "id": "r1-133",
+   "kind": "post",
+   "author": "synth_readinglist",
+   "text": "Interesting long read on rural-to-urban migration and how remittances changed village economies over a decade.",
+   "links": [
+    "https://example.org/longreads/remittances"
+   ]
+  },
+  {
+   "id": "r1-134",
+   "kind": "readme",
+   "author": "synth_zerodowntime",
+   "text": "schemashift is a forward-only schema migration runner for SQLite and Postgres. Migrations are numbered plain SQL files; schemashift records which ones have run together with a checksum of each file.\n\nInstall: `pip install schemashift`. Point it at a database with the `SCHEMASHIFT_URL` environment variable or the `--db` option.\n\nUsage: put files such as `0001_create_users.sql` in `migrations/`, run `schemashift status` to see pending files and `schemashift apply` to run them in order. `schemashift apply --dry-run` prints the SQL without executing it.\n\nFailure handling: each migration runs in its own transaction where the database allows it. If one fails, it is rolled back, later files are not attempted and the command exits non-zero. If an already applied file is edited, its checksum no longer matches and schemashift refuses to continue until you resolve it. Files marked `-- schemashift:no-transaction` (needed for statements like CREATE INDEX CONCURRENTLY) run outside a transaction.\n\nLimitations: there are no down migrations, by design. Reverting a migration that dropped or rewrote data cannot bring that data back, so the supported recovery path is a backup taken before applying plus a new forward migration. SQLite table rebuilds must be written by hand.",
+   "links": [
+    "https://example.org/schemashift"
+   ]
+  },
+  {
+   "id": "r1-135",
+   "kind": "post",
+   "author": "synth_forwardonly",
+   "text": "Down migrations are a lie. Once a migration has dropped data you can't go back. Write forward-only fixes and take a backup before every deploy.",
+   "links": []
+  },
+  {
+   "id": "r1-136",
+   "kind": "post",
+   "author": "synth_rollbackfan",
+   "text": "Always write down migrations. They saved us twice last quarter when a deploy went bad and we rolled the schema back in minutes.",
+   "links": []
+  },
+  {
+   "id": "r1-137",
+   "kind": "post",
+   "author": "synth_pgdaily",
+   "text": "Postgres tip: `CREATE INDEX CONCURRENTLY` so a migration doesn't lock writes on a big table. It can't run inside a transaction block though, so your migration tool has to allow that.",
+   "links": []
+  },
+  {
+   "id": "r1-138",
+   "kind": "post",
+   "author": "synth_oncallnotes",
+   "text": "Before any ALTER TABLE on prod postgres: `SET lock_timeout = '3s';` If it can't grab the lock quickly it fails, instead of queueing behind a long query and blocking every write behind it.",
+   "links": []
+  },
+  {
+   "id": "r1-139",
+   "kind": "post",
+   "author": "synth_pgdaily",
+   "text": "",
+   "links": [
+    "https://example.com/talks/postgres-vacuum-deep-dive"
+   ]
+  },
+  {
+   "id": "r1-140",
+   "kind": "post",
+   "author": "synth_crabwalk",
+   "text": "Rust ownership finally clicked when I stopped thinking 'who frees this' and started thinking 'who is allowed to change this right now'. One mutable borrow OR many shared ones.",
+   "links": []
+  },
+  {
+   "id": "r1-141",
+   "kind": "post",
+   "author": "synth_crabwalk",
+   "text": "Lifetimes aren't about how long a value lives, they're constraints the compiler checks: this reference must not outlive that data. `fn first<'a, T>(xs: &'a [T]) -> &'a T`",
+   "links": []
+  },
+  {
+   "id": "r1-142",
+   "kind": "post",
+   "author": "synth_pragmatist",
+   "text": "Beginner rust advice: it's fine to .clone() to get unstuck. Optimise borrows later when the profiler says so. Fighting the borrow checker for an afternoon over a 40-byte string isn't worth it",
+   "links": []
+  },
+  {
+   "id": "r1-143",
+   "kind": "post",
+   "author": "synth_strictcrab",
+   "text": "Stop telling Rust beginners to just clone everything. They never learn ownership and end up with Arc<Mutex<...>> soup all over the codebase.",
+   "links": []
+  },
+  {
+   "id": "r1-144",
+   "kind": "post",
+   "author": "synth_asyncnotes",
+   "text": "Rust async gotcha: holding a std::sync::Mutex guard across an .await. It makes the future !Send so tokio::spawn rejects it, or it deadlocks when another task wants the lock. Drop the guard before awaiting, or use tokio's async Mutex.",
+   "links": []
+  },
+  {
+   "id": "r1-145",
+   "kind": "post",
+   "author": "synth_asyncnotes",
+   "text": "If a tokio task does heavy CPU work or blocking file IO it starves the runtime. Wrap it in spawn_blocking. Our p99 latency halved.",
+   "links": []
+  },
+  {
+   "id": "r1-146",
+   "kind": "post",
+   "author": "synth_cyclist",
+   "text": "Left the bike out in the rain all week and now the chain is pure rust. Any tips for getting it off without buying a new chain?",
+   "links": []
+  },
+  {
+   "id": "r1-147",
+   "kind": "readme",
+   "author": "synth_asyncnotes",
+   "text": "asyncwatch is a tiny Rust crate that detects tokio tasks which run too long without yielding. A task that blocks its worker thread delays every other task scheduled there, and the symptom is usually mysterious latency spikes.\n\nInstall: add `asyncwatch = \"0.4\"` to Cargo.toml. It requires tokio 1.x with the rt-multi-thread feature enabled.\n\nUsage: call `asyncwatch::install(Duration::from_millis(50))` at startup. When a single poll takes longer than the threshold, asyncwatch logs the task name and a backtrace captured on the stalled worker thread.\n\nTypical fixes for reported stalls: move CPU-heavy work or blocking file and network IO into spawn_blocking, avoid holding locks across long computations, and split large loops with periodic yield points.\n\nLimitations: backtraces need debug symbols, sampling adds a few percent of overhead, and asyncwatch cannot attribute stalls inside foreign code that never returns control to the runtime.",
+   "links": [
+    "https://example.org/asyncwatch"
+   ]
+  },
+  {
+   "id": "r1-148",
+   "kind": "post",
+   "author": "synth_typedpy",
+   "text": "Python typing tip: use `Protocol` instead of an ABC when you just need 'anything with a .read() method'. Structural typing, no inheritance needed, and mypy still checks it.",
+   "links": []
+  },
+  {
+   "id": "r1-149",
+   "kind": "post",
+   "author": "synth_typedpy",
+   "text": "TypedDict for JSON payloads, dataclasses for your own domain objects. Mixing the two up is where most of our type errors came from.",
+   "links": []
+  },
+  {
+   "id": "r1-150",
+   "kind": "post",
+   "author": "synth_pinnedeps",
+   "text": "Python packaging in 2026: pyproject.toml, a lockfile with hashes, install with `--require-hashes`. If your CI installs unpinned deps you're one bad release away from a broken (or compromised) build.",
+   "links": []
+  },
+  {
+   "id": "r1-151",
+   "kind": "post",
+   "author": "synth_localnews",
+   "text": "A ball python escaped from the reptile shop down the street and was found two days later inside a printer. 10/10 local news.",
+   "links": []
+  },
+  {
+   "id": "r1-152",
+   "kind": "post",
+   "author": "synth_typedpy",
+   "text": "Don't flip on mypy --strict for a 200k line codebase in one go. Enable it per module, start with the leaf modules, and ratchet. We got there in 3 months.",
+   "links": []
+  },
+  {
+   "id": "r1-153",
+   "kind": "post",
+   "author": "synth_tsguru",
+   "text": "TypeScript generics: if a type param only appears once in the signature, you probably don't need it. `function log<T>(x: T): void` is just `function log(x: unknown): void`.",
+   "links": []
+  },
+  {
+   "id": "r1-154",
+   "kind": "post",
+   "author": "synth_tsguru",
+   "text": "TS trick: `function pick<T, K extends keyof T>(obj: T, keys: K[]): Pick<T, K>` - the constraint turns a typo in a key into a compile error instead of a runtime undefined.",
+   "links": []
+  },
+  {
+   "id": "r1-155",
+   "kind": "post",
+   "author": "synth_frontendfox",
+   "text": "`satisfies` in TypeScript is the best of both: checks the object against a type but keeps the narrow literal types for inference. replaced half our `as const` + annotation combos",
+   "links": []
+  },
+  {
+   "id": "r1-156",
+   "kind": "readme",
+   "author": "synth_frontendfox",
+   "text": "typed-env validates environment variables when your TypeScript service starts and gives you a fully typed config object. A missing or malformed variable fails fast at boot instead of at 3am in some rarely used code path.\n\nInstall: `npm install typed-env`. It works in Node 20+ and with any bundler.\n\nUsage: `const env = loadEnv({ PORT: num({ default: 8080 }), DB_URL: url(), LOG_LEVEL: oneOf(['debug', 'info', 'warn']) });` after which `env.PORT` is a number and `env.LOG_LEVEL` has the union type `'debug' | 'info' | 'warn'`.\n\nHow the types work: `loadEnv` is generic over the schema object, and each validator carries its own output type, so the returned type is computed from the schema with a mapped type. The generic parameter exists to relate the input schema to the output config; you never write the config interface by hand, and adding a key to the schema is the only change needed.\n\nLimitations: values are read once at startup, so later changes to the environment are not seen. typed-env is not a secrets manager; it never logs values, but it cannot stop other code from printing process.env.",
+   "links": [
+    "https://example.com/typed-env"
+   ]
+  },
+  {
+   "id": "r1-157",
+   "kind": "post",
+   "author": "synth_tsguru",
+   "text": "TypeScript can't infer a generic that only appears in the return type. `parse<T>(s: string): T` just trusts whatever T the caller writes - it's an unchecked cast in disguise. Return unknown and validate instead.",
+   "links": []
+  },
+  {
+   "id": "r1-158",
+   "kind": "post",
+   "author": "synth_headerhawk",
+   "text": "Content-Security-Policy with 'unsafe-inline' in script-src is basically decoration. Use nonces: generate a random nonce per response and put it on the script tags you actually trust.",
+   "links": []
+  },
+  {
+   "id": "r1-159",
+   "kind": "post",
+   "author": "synth_legacyweb",
+   "text": "Rolling out CSP on a legacy app: start with Content-Security-Policy-Report-Only, collect violation reports for two weeks, fix, then enforce. Going straight to enforce broke our checkout page.",
+   "links": []
+  },
+  {
+   "id": "r1-160",
+   "kind": "post",
+   "author": "synth_appsec",
+   "text": "Most XSS I find in code review: innerHTML with user data. Use textContent or your framework's escaped templating. If you really need HTML, run it through an allowlist sanitizer.",
+   "links": []
+  },
+  {
+   "id": "r1-161",
+   "kind": "post",
+   "author": "synth_appsec",
+   "text": "Rendering user markdown? Many renderers allow raw HTML by default. Disable raw HTML or sanitize the output, and watch out for `javascript:` links.",
+   "links": []
+  },
+  {
+   "id": "r1-162",
+   "kind": "post",
+   "author": "synth_dailylife",
+   "text": "Got my flu injection today, arm is sore but fine. Pharmacy had me in and out in 10 min.",
+   "links": []
+  },
+  {
+   "id": "r1-163",
+   "kind": "post",
+   "author": "synth_appsec",
+   "text": "Parameterized queries, always. String-formatting SQL 'just for this internal tool' is how the internal tool becomes the breach.",
+   "links": []
+  },
+  {
+   "id": "r1-164",
+   "kind": "post",
+   "author": "synth_cloudsec",
+   "text": "SSRF checklist for any 'fetch this URL' feature: resolve DNS yourself, block private/loopback/link-local ranges, re-check after every redirect, and pin the resolved IP for the actual connection (DNS rebinding).",
+   "links": [
+    "https://example.org/checklists/ssrf"
+   ]
+  },
+  {
+   "id": "r1-165",
+   "kind": "post",
+   "author": "synth_cloudsec",
+   "text": "The classic SSRF payoff is the cloud metadata endpoint at 169.254.169.254. If your server fetches user-supplied URLs and doesn't block link-local, assume your instance credentials are gone.",
+   "links": []
+  },
+  {
+   "id": "r1-166",
+   "kind": "readme",
+   "author": "synth_cloudsec",
+   "text": "ssrf-guard is a Python helper for features that fetch a URL supplied by a user: link previews, webhook targets, image imports. It wraps an HTTP client so that those requests cannot reach internal services.\n\nInstall: `pip install ssrf-guard`. There are no native dependencies.\n\nUsage: `from ssrf_guard import safe_get` and then `resp = safe_get(user_url, max_bytes=5_000_000, timeout=10)`. Only the http and https schemes are accepted; anything else raises an error before any network activity.\n\nWhat it blocks: the hostname is resolved once, and the request is refused if any resolved address is loopback, private, link-local (including the 169.254.169.254 metadata address), multicast or reserved. The connection is pinned to the validated IP so a second DNS answer cannot switch targets (DNS rebinding). Every redirect is validated the same way before it is followed, with a limit of 3 redirects.\n\nLimitations: it only protects requests made through safe_get; other HTTP clients in your code are unaffected. Some IPv6 transition address forms are only partially recognized, and it does not limit what an allowed public server returns beyond the size cap.",
+   "links": [
+    "https://example.org/ssrf-guard"
+   ]
+  },
+  {
+   "id": "r1-167",
+   "kind": "post",
+   "author": "synth_supplywatch",
+   "text": "Typosquatting on package registries is still the #1 thing I see: `reqeusts`, `python-dateutils`... Pin deps with hashes and review every NEW dependency name in PRs.",
+   "links": []
+  },
+  {
+   "id": "r1-168",
+   "kind": "post",
+   "author": "synth_supplywatch",
+   "text": "npm postinstall scripts run arbitrary code on your machine during install. Use `npm ci --ignore-scripts` in CI and allowlist the few packages that truly need a build step.",
+   "links": []
+  },
+  {
+   "id": "r1-169",
+   "kind": "post",
+   "author": "synth_registryops",
+   "text": "Dependency confusion: an attacker publishes your internal package name on the public registry with a higher version number and your resolver happily picks it. Scope internal packages and pin the registry per scope.",
+   "links": []
+  },
+  {
+   "id": "r1-170",
+   "kind": "readme",
+   "author": "synth_supplywatch",
+   "text": "lockcheck runs in CI on every pull request and compares the dependency lockfile with the one on the base branch. Instead of scanning for known CVEs, it flags changes that deserve a human look before new code from a registry reaches your build.\n\nInstall: `pip install lockcheck` or use the published container image. It supports npm lockfiles, hash-pinned Python requirements files and Cargo.lock.\n\nUsage: `lockcheck diff --base origin/main` prints a report and exits non-zero when a blocking rule matches. Rules and their severities are configured in `lockcheck.toml`.\n\nChecks: a brand-new direct or transitive dependency; a package name within a small edit distance of a popular package (possible typosquat); a name that also exists in your private registry scope (possible dependency confusion); a package that declares install-time scripts; a version published less than 72 hours ago; and a change of publishing maintainer.\n\nLimitations: these are heuristics. lockcheck does not read package code, so a malicious update to an existing, long-trusted dependency with the same maintainer passes silently. Pair it with hash-pinned installs and human review of dependency changes.",
+   "links": [
+    "https://example.com/lockcheck"
+   ]
+  },
+  {
+   "id": "r1-171",
+   "kind": "post",
+   "author": "synth_homebaker",
+   "text": "Baked the brown butter cookies from that recipe thread. Chill the dough overnight, it actually matters.",
+   "links": []
+  },
+  {
+   "id": "r1-172",
+   "kind": "post",
+   "author": "synth_appsec",
+   "text": "Session cookies: HttpOnly, Secure, SameSite=Lax at minimum. HttpOnly doesn't stop XSS, but it stops XSS from walking away with the session token.",
+   "links": []
+  },
+  {
+   "id": "r1-173",
+   "kind": "post",
+   "author": "synth_househunt",
+   "text": "Our real estate agent says the market around here is cooling and listings are sitting 40+ days now. Might wait till spring.",
+   "links": []
+  },
+  {
+   "id": "r1-174",
+   "kind": "post",
+   "author": "synth_loopsmith",
+   "text": "",
+   "links": [
+    "https://example.org/papers/agentic-code-repair-survey.pdf"
+   ]
+  },
+  {
+   "id": "r1-175",
+   "kind": "post",
+   "author": "synth_reviewops",
+   "text": "AI review bot flagged 'SQL injection' in code that was already using bound parameters. False positives like that train devs to ignore the bot entirely. For review bots, precision > recall.",
+   "links": []
+  },
+  {
+   "id": "r1-176",
+   "kind": "readme",
+   "author": "synth_reviewops",
+   "text": "prsage is an AI code review bot that comments on pull requests. It reads the diff plus surrounding context and posts findings about correctness, security and error handling.\n\nInstall: add the prsage workflow to your CI and provide a model key as a repository secret. By default it runs only on pull requests from branches in the same repository.\n\nConfiguration: `min_severity` (default `medium`) drops style and naming remarks; `max_comments` (default 5) caps the number of inline comments; `summary_only: true` posts a single ranked summary comment instead of inline comments; `ignore_paths` skips generated files and lockfiles.\n\nHow it works: the diff is split into hunks, and each hunk is sent with its enclosing function and up to three related files. prsage only comments on changed lines and attaches a confidence score to each finding; findings below the configured threshold are dropped.\n\nLimitations: reasoning across more than a few files is weak, it can miss logic bugs that need product knowledge, and false positives still happen. Each review costs model tokens roughly proportional to the diff size.",
+   "links": [
+    "https://example.com/prsage"
+   ]
+  },
+  {
+   "id": "r1-177",
+   "kind": "post",
+   "author": "synth_specfirst",
+   "text": "Instead of asking the agent for 20 example-based tests, ask it for property-based tests (hypothesis / fast-check style). It's way better at stating invariants than at enumerating cases, and the framework finds the edge cases.",
+   "links": []
+  },
+  {
+   "id": "r1-178",
+   "kind": "post",
+   "author": "synth_loopsmith",
+   "text": "Agent loops need a hard stop: max iterations AND 'same error 3 times in a row -> stop and ask a human'. Without the second rule ours burned 2 hours retrying the same failing import.",
+   "links": []
+  },
+  {
+   "id": "r1-179",
+   "kind": "post",
+   "author": "synth_pipelines",
+   "text": "CI runs for pull requests from forks must never see your deploy secrets. Split workflows: untrusted build/test without secrets, trusted deploy only on main.",
+   "links": []
+  },
+  {
+   "id": "r1-180",
+   "kind": "post",
+   "author": "synth_dailylife",
+   "text": "Cleaned the dryer lint trap AND the vent duct for the first time in, uh, years. Clothes dry in half the time now. Fire hazard averted lol",
+   "links": []
+  },
+  {
+   "id": "r1-181",
+   "kind": "post",
+   "author": "synth_pgdaily",
+   "text": "Postgres + serverless functions = connection exhaustion. Put a pooler in transaction mode in front, and remember prepared statements behave differently through it.",
+   "links": []
+  },
+  {
+   "id": "r1-182",
+   "kind": "post",
+   "author": "synth_litefan",
+   "text": "Don't `cp` a live SQLite file. Use the online backup API or `VACUUM INTO 'backup.db'` so you get a consistent snapshot even with WAL on.",
+   "links": []
+  },
+  {
+   "id": "r1-183",
+   "kind": "post",
+   "author": "synth_indiehacker",
+   "text": "sqlite has built in full text search (fts5) w/ bm25 ranking. no elasticsearch needed for small apps. highly recommend",
+   "links": []
+  },
+  {
+   "id": "r1-184",
+   "kind": "post",
+   "author": "synth_pinnedeps",
+   "text": "Stop pip installing into the global interpreter. One virtualenv per project, created from the lockfile. Our 'works on my machine' bugs dropped to ~zero.",
+   "links": []
+  },
+  {
+   "id": "r1-185",
+   "kind": "post",
+   "author": "synth_typedpy",
+   "text": "Reminder: Python type hints are not enforced at runtime. If data crosses a trust boundary (HTTP, files) validate it explicitly - a TypedDict annotation won't stop a malformed payload.",
+   "links": []
+  },
+  {
+   "id": "r1-186",
+   "kind": "post",
+   "author": "synth_crabwalk",
+   "text": "`Send` = safe to move to another thread. `Sync` = safe to share &T across threads. Rc is neither, Arc<T> is both if T is Send + Sync. That's why tokio::spawn rejects your Rc.",
+   "links": []
+  },
+  {
+   "id": "r1-187",
+   "kind": "post",
+   "author": "synth_tsguru",
+   "text": "Thread on TS generics I wish I'd read earlier:\n\n1/ generics are for relating types: input to output, or two params to each other. 2/ if you can't name the relationship, use a concrete type or unknown. 3/ five type params = time to refactor.",
+   "links": []
+  },
+  {
+   "id": "r1-188",
+   "kind": "post",
+   "author": "synth_headerhawk",
+   "text": "CSP tip: 'strict-dynamic' + nonces lets scripts you trust load other scripts, so you can drop giant host allowlists that attackers bypass through some JSONP endpoint on an allowlisted CDN.",
+   "links": []
+  },
+  {
+   "id": "r1-189",
+   "kind": "readme",
+   "author": "synth_headerhawk",
+   "text": "cspforge is a middleware for Python web apps that builds a Content-Security-Policy header for every request. It generates a fresh random nonce for each response and exposes it to your templates.\n\nInstall: `pip install cspforge` and add the middleware to your application's middleware stack.\n\nUsage: in templates write `<script nonce=\"{{ csp_nonce }}\">`. The default policy is `script-src 'nonce-...' 'strict-dynamic'; object-src 'none'; base-uri 'none'`, so only scripts carrying the nonce, and scripts they load, will execute.\n\nRolling out: set `report_only = true` to send Content-Security-Policy-Report-Only instead of enforcing. Violations are posted to the built-in `/csp-report` endpoint and grouped by directive and source, so you can fix inline scripts page by page before switching to enforcement.\n\nLimitations: inline event handlers such as onclick and `javascript:` URLs must be rewritten, because nonces do not apply to them. CSP reduces the damage of XSS but does not remove the injection itself, so output escaping still matters.",
+   "links": [
+    "https://example.org/cspforge"
+   ]
+  },
+  {
+   "id": "r1-190",
+   "kind": "post",
+   "author": "synth_healthnotes",
+   "text": "Mosquitoes are the vector for dengue and the rainy season this year is brutal. Use repellent, folks.",
+   "links": []
+  },
+  {
+   "id": "r1-191",
+   "kind": "post",
+   "author": "synth_ragnotes",
+   "text": "For vector search over long docs, chunk by heading/paragraph, not fixed 512-token windows. Fixed windows split the answer across chunks and recall tanks.",
+   "links": []
+  },
+  {
+   "id": "r1-192",
+   "kind": "post",
+   "author": "synth_ragnotes",
+   "text": "Retrieval pipeline that finally worked for us: bm25 + vectors to get the top 50, then a cross-encoder rerank down to the top 5. The reranker did more for quality than switching embedding models.",
+   "links": [
+    "https://docs.example.net/retrieval/rerank-notes"
+   ]
+  },
+  {
+   "id": "r1-193",
+   "kind": "post",
+   "author": "synth_nostalgia",
+   "text": "Found my grandpa's old subway tokens in a drawer. Apparently they stopped taking them back in the 90s.",
+   "links": []
+  },
+  {
+   "id": "r1-194",
+   "kind": "post",
+   "author": "synth_asyncnotes",
+   "text": "",
+   "links": [
+    "https://docs.example.net/guides/rust-async-book-ch4"
+   ]
+  },
+  {
+   "id": "r1-195",
+   "kind": "post",
+   "author": "synth_quillon",
+   "text": "Pattern I like: a second agent pass that only reviews the first agent's diff against the original task. Catches scope creep - it loves 'refactoring' unrelated files.",
+   "links": []
+  },
+  {
+   "id": "r1-196",
+   "kind": "readme",
+   "author": "synth_greenbuild",
+   "text": "flakehunter finds flaky tests in CI: tests that fail and then pass without any code change. It reruns failures, classifies them and keeps a quarantine list in the repository.\n\nInstall: `pip install flakehunter`. Plugins exist for pytest and for JUnit XML reports produced by other test runners.\n\nUsage: `flakehunter run -- pytest -q` reruns each failed test up to 3 times. A test that fails and then passes is marked flaky, recorded in `.flaky.json` and reported as a warning instead of failing the build.\n\nQuarantine policy: quarantined tests still run and their results are tracked over time; `max_quarantine` (default 20) fails the build when the list grows beyond the limit, so flakiness cannot pile up silently.\n\nLimitations: rerunning can hide real intermittent bugs such as race conditions if nobody follows up, and reruns add CI time. Order-dependent tests are detected only with the optional `--shuffle` mode.",
+   "links": [
+    "https://example.com/flakehunter"
+   ]
+  },
+  {
+   "id": "r1-197",
+   "kind": "post",
+   "author": "synth_parentlife",
+   "text": "The new sandbox at the park is a hit, kid spent 2 hours building a 'castle' that was mostly a hole.",
+   "links": []
+  },
+  {
+   "id": "r1-198",
+   "kind": "post",
+   "author": "synth_pgdaily",
+   "text": "JSONB in Postgres is great until you're filtering on one field in every request. Then promote it to a real column with its own index. A GIN index on the whole doc is not a free lunch.",
+   "links": []
+  },
+  {
+   "id": "r1-199",
+   "kind": "post",
+   "author": "synth_strictcrab",
+   "text": "Rust error handling: in a library define your own error enum; in an app use a boxed error type and add context at each layer. Don't make library users match on strings.",
+   "links": []
+  },
+  {
+   "id": "r1-200",
+   "kind": "post",
+   "author": "synth_devsecnotes",
+   "text": "typosquatted packages are everywhere on registries rn. double check the spelling of every new dep before you install it, and pin w/ hashes",
+   "links": []
+  },
+  {
+   "id": "r1-201",
+   "kind": "post",
+   "author": "synth_voltage",
+   "text": "rule of thumb i keep coming back to: 4-bit weights take roughly half a byte per parameter, so a 13B model is ~6.5GB before anything else. leave 1.5-2GB headroom for context and runtime overhead. a 12GB card is comfy, 8GB is tight.",
+   "links": []
+  },
+  {
+   "id": "r1-202",
+   "kind": "post",
+   "author": "synth_undervolt",
+   "text": "Undervolted my GPU last weekend. Local inference speed within ~3% of stock, board power dropped from ~320W to ~230W and the fans finally shut up.\n\nNot magic: the top of the factory voltage curve is just wildly inefficient.",
+   "links": []
+  },
+  {
+   "id": "r1-203",
+   "kind": "post",
+   "author": "synth_kvcache",
+   "text": "People size VRAM for the weights and then wonder why it OOMs at 16k context. The KV cache grows linearly with context length and with the number of parallel requests. At long contexts it can rival the quantized weights themselves. Budget for it.",
+   "links": []
+  },
+  {
+   "id": "r1-204",
+   "kind": "post",
+   "author": "synth_rigbuild",
+   "text": "napkin math for local models: params x bits / 8 = GB of weights. 13B at 4bit ≈ 6.5GB. add a couple GB for context and overhead and youre there. dont buy an 8gb card for this in 2026 lol",
+   "links": []
+  },
+  {
+   "id": "r1-205",
+   "kind": "readme",
+   "author": "synth_benchbox",
+   "text": "vramcalc: a tiny command-line estimator that tells you whether a local language model will fit on your graphics card before you spend an evening downloading 20 GB of weights. It prints a breakdown instead of a single yes/no, so you can see which part of the budget is the problem.\n\nHow the estimate works. Weight memory is parameter count × bits per weight ÷ 8, so a 13B model quantized to 4 bits needs about 6.5 GB just for weights. On top of that comes the key/value cache, which grows linearly with context length and the number of parallel sequences: roughly 2 × layers × context × hidden size × bytes per element. Finally we add a fixed runtime overhead of 0.5–1 GB for buffers and the framework itself.\n\nUsage. `vramcalc --params 13b --bits 4 --context 8192 --layers 40 --hidden 5120` prints weights, KV cache, overhead and the total, then compares it with the free memory reported for each detected card. Pass `--batch 4` to see how parallel requests multiply the cache.\n\nLimitations. The numbers are estimates. Allocator fragmentation, a desktop session using part of the card, grouped-query attention and different cache precisions all shift the real figure. Splitting a model across several GPUs is not modelled yet.\n\nLicense: MIT. Issues and pull requests are welcome at https://example.com/vramcalc.",
+   "links": [
+    "https://example.com/vramcalc"
+   ]
+  },
+  {
+   "id": "r1-206",
+   "kind": "post",
+   "author": "synth_watts",
+   "text": "PSU sizing for a dual-GPU box: add both cards' board power, add the CPU, then +30% for transient spikes. Modern cards spike hard for milliseconds and cheap PSUs trip. Learned this the loud way.",
+   "links": []
+  },
+  {
+   "id": "r1-207",
+   "kind": "post",
+   "author": "synth_secondhand",
+   "text": "Used datacenter cards look cheap on auction sites but check: passive cooling (needs serious case airflow), no display output, odd power connectors. For a quiet home setup a used consumer card with 24GB is often the saner buy.",
+   "links": []
+  },
+  {
+   "id": "r1-208",
+   "kind": "post",
+   "author": "synth_powercap",
+   "text": "set my card's power limit to 70% in the driver tool. generation speed dropped maybe 5-8%, power draw dropped ~30% and temps are way down. memory bandwidth is the bottleneck for token generation anyway, not core clocks.",
+   "links": []
+  },
+  {
+   "id": "r1-209",
+   "kind": "post",
+   "author": "synth_bandwidth",
+   "text": "Why does a card with fewer cores sometimes generate text faster? Single-stream decoding is memory-bandwidth bound: every new token reads all the weights. GB/s matters more than TFLOPS for a chatbot at batch size 1.",
+   "links": []
+  },
+  {
+   "id": "r1-210",
+   "kind": "post",
+   "author": "synth_unified",
+   "text": "unified-memory laptops are underrated for local models. 64GB of shared memory loads models no single consumer card can hold. slower per token, but it runs. tradeoffs tradeoffs.",
+   "links": []
+  },
+  {
+   "id": "r1-211",
+   "kind": "post",
+   "author": "synth_stablerig",
+   "text": "hot take: undervolting guides oversell it. my card went unstable under sustained load after a week and crashed a 9 hour eval run. a plain power limit is safer than hand-editing the voltage curve.",
+   "links": []
+  },
+  {
+   "id": "r1-212",
+   "kind": "readme",
+   "author": "synth_benchbox",
+   "text": "powerwatch is a small daemon for home inference boxes. It samples GPU power draw, temperature and fan speed once per second and appends them to a CSV file, so you can see what your always-on local model server actually costs.\n\nWhy. A card pulling 300 W for eight hours a day uses about 2.4 kWh daily. Most of that heat ends up in a small room, and the last 20–30 percent of power buys very little extra generation speed, because token generation is usually limited by memory bandwidth rather than core clocks.\n\nCapping power. `powerwatch cap --percent 70` applies a board power limit through the vendor's documented management interface and restores the previous limit when the daemon exits. It needs administrator rights. In our own tests a 70 percent cap cost a single-digit percentage of throughput while noticeably lowering temperatures and fan noise; measure on your own card.\n\nReports. `powerwatch report --since 7d --price-per-kwh 8` prints average watts, total energy and an estimated cost for the period.\n\nSafety. powerwatch never edits voltage curves, memory clocks or fan curves; it only uses the supported power-limit setting. License: Apache-2.0.",
+   "links": [
+    "https://example.com/powerwatch"
+   ]
+  },
+  {
+   "id": "r1-213",
+   "kind": "post",
+   "author": "synth_thermal",
+   "text": "Repasted a 4 year old GPU, hotspot went from 98C to 81C. If your card throttles during long local runs, check the thermal paste and pads before blaming teh drivers.",
+   "links": []
+  },
+  {
+   "id": "r1-214",
+   "kind": "post",
+   "author": "synth_pcie",
+   "text": "PCIe lanes matter less than you think for single-GPU inference once the model is loaded. x4 vs x16 mostly changes load time. Splitting one model across several GPUs is where it starts to matter.",
+   "links": []
+  },
+  {
+   "id": "r1-215",
+   "kind": "post",
+   "author": "synth_osslaw",
+   "text": "MIT in one breath: do what you want, keep the copyright notice and license text with copies, no warranty. That's genuinely it. People overthink it.",
+   "links": []
+  },
+  {
+   "id": "r1-216",
+   "kind": "post",
+   "author": "synth_licensenerd",
+   "text": "Underrated part of Apache-2.0: the explicit patent grant. Contributors license any of their patents that their contribution reads on, and if you sue claiming the project infringes a patent, your patent license ends. MIT says nothing explicit about patents.",
+   "links": []
+  },
+  {
+   "id": "r1-217",
+   "kind": "post",
+   "author": "synth_notice",
+   "text": "Shipping an Apache-2.0 dependency in your product? If it has a NOTICE file you have to carry those attributions along, and files you modified should say they were changed. Almost every team forgets the NOTICE part.",
+   "links": []
+  },
+  {
+   "id": "r1-218",
+   "kind": "readme",
+   "author": "synth_complyfox",
+   "text": "licensecheck-lite reads your lockfiles, looks up the declared license of every dependency and tells you which ones need a human to look at them. It runs offline against a cached metadata snapshot and is meant for CI.\n\nPolicy. A `policy.toml` file lists allowed, review and denied SPDX identifiers. The default allows MIT, BSD-2-Clause, BSD-3-Clause, ISC and Apache-2.0, sends GPL, LGPL and AGPL to review, and fails the build on unknown or missing licenses.\n\nAttribution output. Permissive licenses still come with obligations. For MIT and BSD packages the tool collects the copyright lines and license text; for Apache-2.0 packages it additionally copies any NOTICE file contents into a generated THIRD_PARTY_NOTICES file, so you can ship the attributions with your distribution.\n\nUsage. `licensecheck-lite scan --lock poetry.lock --policy policy.toml --out reports/` writes a JSON report and the notices file. Exit code 2 means at least one package needs review.\n\nNot legal advice. The tool trusts declared metadata, which is sometimes wrong, and it does not read license headers inside source files. License: MIT.",
+   "links": [
+    "https://example.com/licensecheck-lite"
+   ]
+  },
+  {
+   "id": "r1-219",
+   "kind": "post",
+   "author": "synth_copyleft",
+   "text": "GPL in short: distribute a binary that contains GPL code and you must offer the corresponding source under the GPL. Only running it on your own servers? Plain GPL asks nothing, which is the so-called SaaS loophole the AGPL was written to close.",
+   "links": []
+  },
+  {
+   "id": "r1-220",
+   "kind": "post",
+   "author": "synth_agplwatch",
+   "text": "AGPL section 13 in plain words: if you modify AGPL software and let users interact with it over a network, you must offer those users the source of your modified version. Serving it as a web app counts. That's the whole point of the license.",
+   "links": []
+  },
+  {
+   "id": "r1-221",
+   "kind": "post",
+   "author": "synth_counsel",
+   "text": "Our lawyer's take was more nuanced than the timeline: running an unmodified AGPL database behind your app doesn't obviously force you to open your own app's code. Modifying the AGPL component and exposing it to users is the clear trigger.\n\nGet actual advice for your case tho.",
+   "links": []
+  },
+  {
+   "id": "r1-222",
+   "kind": "post",
+   "author": "synth_mitfan",
+   "text": "Hot take: in practice AGPL means 'please dont use this' to most companies. Half the legal departments I've worked with ban it outright, no matter how it would be used.",
+   "links": []
+  },
+  {
+   "id": "r1-223",
+   "kind": "readme",
+   "author": "synth_quillhost",
+   "text": "notegraph-server is a self-hosted sync server for plain-markdown notes. Run it on a small home server or VPS and point your desktop and phone clients at it; notes stay as files on disk.\n\nFeatures: end-to-end encrypted sync, conflict copies instead of silent overwrites, per-device access keys and a read-only web view for sharing a single note by link.\n\nRunning it. Copy `config.example.toml` to `config.toml`, set the storage path, then start it with `docker compose up -d`. Backups are just the storage directory.\n\nLicense. notegraph-server is licensed under AGPL-3.0-or-later. If you modify the server and let other people use your modified version over a network, you must offer those users the complete source of your version, for example through a link in the web UI footer. If you run an unmodified copy, pointing users to this repository is enough. Client apps that talk to the server only through its documented HTTP API are separate programs and may use any license.\n\nContributing. Contributions are accepted under the Developer Certificate of Origin; add a Signed-off-by line to each commit.",
+   "links": [
+    "https://example.com/notegraph-server"
+   ]
+  },
+  {
+   "id": "r1-224",
+   "kind": "post",
+   "author": "synth_maintainer",
+   "text": "Before accepting outside PRs, decide whether you want a CLA or a DCO sign-off. Changing a project's license later needs agreement from every copyright holder, and that gets impossible fast.",
+   "links": []
+  },
+  {
+   "id": "r1-225",
+   "kind": "post",
+   "author": "synth_spdx",
+   "text": "Pro tip: put an SPDX-License-Identifier line at the top of every source file. Scanners pick it up, and nobody has to guess which license a vendored file came under.",
+   "links": []
+  },
+  {
+   "id": "r1-226",
+   "kind": "post",
+   "author": "synth_libauthor",
+   "text": "MIT or Apache for a new library? I pick Apache-2.0 when companies with patent portfolios might contribute, MIT when I want the shortest text and the lightest attribution burden. Both are permissive and both are fine for commercial use.",
+   "links": []
+  },
+  {
+   "id": "r1-227",
+   "kind": "post",
+   "author": "synth_bhasha",
+   "text": "Tokenizer fertility for Odia on most general-purpose vocabularies is brutal. Plenty of words split into 6-8 pieces vs ~1.3 per word for English. Same sentence, several times the tokens, and your context window fills up way faster.",
+   "links": []
+  },
+  {
+   "id": "r1-228",
+   "kind": "post",
+   "author": "synth_lipi",
+   "text": "small thing that broke our Hindi data cleanup for a week: the same visible word can be stored as different Unicode sequences (nukta forms, zero-width joiners). Normalize to NFC and handle ZWJ/ZWNJ consistently before tokenizing, or dedup and search silently miss matches.",
+   "links": []
+  },
+  {
+   "id": "r1-229",
+   "kind": "readme",
+   "author": "synth_lipi",
+   "text": "bhashaseg is a sentence splitter and pre-tokenization normalizer for Hindi, Marathi, Bengali and Odia text. It is a small hobby project for cleaning web text before training or prompting multilingual models.\n\nNormalization. Text is converted to Unicode NFC, nukta characters are composed consistently, and zero-width joiner and non-joiner characters are kept only where they change the rendered form. Without this step the same visible word can appear under several code-point sequences and look like different words to search, deduplication and tokenizers.\n\nSentence splitting. The danda (।) and double danda (॥) are treated as sentence boundaries alongside the full stop, with an exception list for common abbreviations. Code-mixed lines that switch between Devanagari and Latin script are split on the same rules.\n\nToken budget report. `bhashaseg stats corpus.txt --vocab vocab.json` reports how many subword pieces an existing tokenizer vocabulary produces per word, broken down by script. Use it to see how badly a general-purpose vocabulary fragments your text, and therefore how much context and cost it consumes, before you commit to a model or decide to extend the vocabulary.\n\nStatus. Experimental; the Odia and Bengali rules have far fewer tests than Hindi. License: MIT.",
+   "links": [
+    "https://example.org/bhashaseg"
+   ]
+  },
+  {
+   "id": "r1-230",
+   "kind": "post",
+   "author": "synth_codemix",
+   "text": "Code-mixed Hinglish in Latin script is its own beast. 'kal meeting hai na?' and half the words aren't in any dictionary, and every spelling variant becomes a new vocabulary entry.\n\nRan everything through translit-kit to map the variants to one Devanagari form first, vocab shrank by a third.",
+   "links": []
+  },
+  {
+   "id": "r1-231",
+   "kind": "post",
+   "author": "synth_lowres",
+   "text": "Fine-tuned a small transformer classifier on Odia news headlines with only 3k labeled examples. Multilingual pretraining did most of the heavy lifting; adding 500 more labels helped more than any hyperparameter tweak.",
+   "links": []
+  },
+  {
+   "id": "r1-232",
+   "kind": "post",
+   "author": "synth_bhasha",
+   "text": "measured it properly: our Odia corpus averages 4.9 tokens per word with a stock tokenizer, the English one 1.3. Extending the vocabulary with script-specific merges brought Odia down to 2.1. Cheaper prompts, longer effective context.",
+   "links": []
+  },
+  {
+   "id": "r1-233",
+   "kind": "readme",
+   "author": "synth_akshara",
+   "text": "translit-kit converts text between Devanagari, Odia script and Latin letters using readable rule tables instead of a trained model. It also maps common informal romanized spellings (for example 'paani' and 'pani') to a single Devanagari form.\n\nWhy. Names, places and search queries often show up in more than one script. Mapping everything to one canonical form before indexing or training lets 'ओडिशा' and 'odisha' match each other.\n\nUsage. `translit-kit --from latin --to deva input.txt` writes the converted text to stdout; `--keep-unknown` leaves words it cannot map untouched instead of guessing.\n\nCaveats. Hindi drops many inherent vowels in speech (schwa deletion), so Devanagari to Latin output is a reasonable guess rather than a pronunciation guide. The reverse direction is ambiguous for informal spellings and uses a frequency list to choose the most likely form.\n\nLicense: Apache-2.0. Rule tables live in `rules/` and are easy to extend for more scripts.",
+   "links": [
+    "https://example.org/translit-kit"
+   ]
+  },
+  {
+   "id": "r1-234",
+   "kind": "post",
+   "author": "synth_evalset",
+   "text": "Benchmarks for Indian languages still lean on test sets translated from English. Translationese is not how people actually write. We hand-wrote 400 Marathi questions from scratch and the model ranking shuffled noticeably.",
+   "links": []
+  },
+  {
+   "id": "r1-235",
+   "kind": "post",
+   "author": "synth_fonts",
+   "text": "PSA: half the 'garbled Odia output' bug reports we got were font rendering on the reader's device, not the model. Check with a proper Unicode-aware font before you blame the tokenizer.",
+   "links": []
+  },
+  {
+   "id": "r1-236",
+   "kind": "post",
+   "author": "synth_bytes",
+   "text": "Byte-level tokenizers never produce unknown tokens, but every Devanagari letter is 3 bytes in UTF-8, so falling back to bytes makes Hindi sequences very long. 'No UNK' is not the same thing as 'efficient'.",
+   "links": []
+  },
+  {
+   "id": "r1-237",
+   "kind": "post",
+   "author": "synth_recall",
+   "text": "Spaced repetition changed how much I keep from papers. ~5 cards per paper, reviewed on the app's schedule, 10 minutes a day. A year later I can still explain stuff I'd normally have lost within a week.",
+   "links": []
+  },
+  {
+   "id": "r1-238",
+   "kind": "post",
+   "author": "synth_zettel",
+   "text": "Atomic notes: one idea per note, each with a permanent ID, linked to related notes by hand. The structure grows bottom-up from the links instead of from a folder tree you designed on day one.",
+   "links": []
+  },
+  {
+   "id": "r1-239",
+   "kind": "post",
+   "author": "synth_feynman",
+   "text": "best trick i know for making reading stick: close the book and write a 5 sentence explanation as if to a friend. wherever you get stuck is exactly the part you didnt understand. then reread only that.",
+   "links": []
+  },
+  {
+   "id": "r1-240",
+   "kind": "readme",
+   "author": "synth_recall",
+   "text": "recallbox is a plain-text spaced repetition tool for the terminal. Cards live in markdown files next to your notes, so nothing is locked in a database.\n\nWhy it works. Memories fade on a predictable curve, and recalling something just before you would have forgotten it makes it last much longer than rereading. recallbox turns that into a habit: make a few small cards from whatever you read, then spend five to ten minutes a day answering the cards that are due.\n\nScheduling. A correct answer multiplies the card's interval (1 day, 3 days, about a week, about three weeks, and so on); a miss sends it back to one day. You grade yourself honestly; the schedule does the rest.\n\nWriting cards. One fact per card, phrase it as a question you must answer from memory, and add a line of context so the card still makes sense in six months. Cloze deletions are written as {{c1::text}}.\n\nUsage. `recallbox review ~/notes` shows due cards; `recallbox stats` prints retention over the last 30 days. Sync is whatever you already use for files. License: MIT.",
+   "links": [
+    "https://example.com/recallbox"
+   ]
+  },
+  {
+   "id": "r1-241",
+   "kind": "post",
+   "author": "synth_contrarian",
+   "text": "Unpopular opinion: flashcard apps are overrated for conceptual material. I had 4000 cards and couldn't connect any of them.\n\nWriting short summaries and explaining the ideas to a colleague did more for me than a year of daily reviews.",
+   "links": []
+  },
+  {
+   "id": "r1-242",
+   "kind": "post",
+   "author": "synth_para",
+   "text": "I stopped maintaining an elaborate linked-note graph. Four folders now: Projects, Areas, Resources, Archive. Notes live where they're actionable. Less beautiful, way more used.",
+   "links": []
+  },
+  {
+   "id": "r1-243",
+   "kind": "post",
+   "author": "synth_onefile",
+   "text": "my entire note system is one giant text file with dates as headers and ctrl+F. 6 years in. apps come and go, the file stays. no links, no tags, no regrets. fight me",
+   "links": []
+  },
+  {
+   "id": "r1-244",
+   "kind": "post",
+   "author": "synth_pomodoro",
+   "text": "25/5 pomodoros never worked for deep work for me, I'd hit flow at minute 22 and the timer would ring. Switched to 50/10 blocks and a hard stop at lunch. Find your own interval.",
+   "links": []
+  },
+  {
+   "id": "r1-245",
+   "kind": "readme",
+   "author": "synth_zettel",
+   "text": "zettel-lite is a minimal linked-notes command-line tool over a folder of markdown files. No app, no database, no sync service.\n\nPhilosophy. Each note holds one idea written in your own words and gets a timestamp ID. You link notes explicitly with [[id]] while writing, and structure emerges from those links rather than from a folder hierarchy planned in advance.\n\nCommands. `zettel-lite new 'title'` creates a note with a fresh ID, `zettel-lite link A B` adds a link in both directions, and `zettel-lite backlinks ID` lists the notes pointing at a note.\n\nGardening. `zettel-lite orphans` lists notes with no links at all. Running it once a week and connecting or deleting those notes keeps the collection from turning into a pile.\n\nLicense: MIT. Notes are ordinary files, so grep, git and your favourite editor all keep working.",
+   "links": [
+    "https://example.com/zettel-lite"
+   ]
+  },
+  {
+   "id": "r1-246",
+   "kind": "post",
+   "author": "synth_readinglog",
+   "text": "After every book I write one sentence: what I'll do differently because of it. Re-reading those sentences once a month is my cheapest form of review, and the books I logged are the ones I still remember.",
+   "links": []
+  },
+  {
+   "id": "r1-247",
+   "kind": "post",
+   "author": "synth_inbox",
+   "text": "Batching email into two slots, 11am and 4pm, got me back about an hour a day. Notifications off. The world did not end.",
+   "links": []
+  },
+  {
+   "id": "r1-248",
+   "kind": "post",
+   "author": "synth_highlight",
+   "text": "Highlighting feels like learning and mostly isn't. If a highlight never gets revisited or rewritten in your own words, it's just colored text you'll forget by Friday.",
+   "links": []
+  },
+  {
+   "id": "r1-249",
+   "kind": "post",
+   "author": "synth_fellows",
+   "text": "Applications are open for the Open Commons Research Fellowship: 6 months, remote, monthly stipend plus a travel grant for one conference. For students and early-career people working on public-interest tech. Deadline end of month. https://example.org/fellowship",
+   "links": [
+    "https://example.org/fellowship"
+   ]
+  },
+  {
+   "id": "r1-250",
+   "kind": "post",
+   "author": "synth_quiet",
+   "text": "",
+   "links": []
+  },
+  {
+   "id": "r1-251",
+   "kind": "post",
+   "author": "synth_hiring",
+   "text": "We're hiring a data visualization engineer, remote, Indian time zones fine. You'd own our internal dashboards end to end. Bonus points for strong opinions about axis labels. https://example.com/jobs/dataviz",
+   "links": [
+    "https://example.com/jobs/dataviz"
+   ]
+  },
+  {
+   "id": "r1-252",
+   "kind": "post",
+   "author": "synth_hackclub",
+   "text": "48-hour online hackathon next month: build something useful for an Indian language with a small online presence. Teams of up to 4, mentors on call, prizes for the top three. Beginners very welcome. https://example.org/hack",
+   "links": [
+    "https://example.org/hack"
+   ]
+  },
+  {
+   "id": "r1-253",
+   "kind": "post",
+   "author": "synth_mentor",
+   "text": "Reminder that paid open-source mentorship programs exist: ~12 weeks, a mentor from the project, a stipend, and you don't need to be a CS student. I got my first real code review through one. https://example.org/mentorship",
+   "links": [
+    "https://example.org/mentorship"
+   ]
+  },
+  {
+   "id": "r1-254",
+   "kind": "post",
+   "author": "synth_grants",
+   "text": "Small grants (USD 2-5k) for independent researchers building datasets in low-resource languages. Rolling applications, a two-page proposal, no university affiliation required. https://example.org/grants",
+   "links": [
+    "https://example.org/grants"
+   ]
+  },
+  {
+   "id": "r1-255",
+   "kind": "post",
+   "author": "synth_careeradvice",
+   "text": "Advice I wish I'd heard at 20: ship 2-3 small public projects with a README that explains why they exist. Nobody reads your GPA, everyone clicks a working demo.",
+   "links": []
+  },
+  {
+   "id": "r1-256",
+   "kind": "post",
+   "author": "synth_hiring2",
+   "text": "job post: junior ML infra engineer, Bengaluru hybrid, comfortable with Linux and an on-call rotation. Freshers with good side projects encouraged to apply. https://example.com/jobs/infra",
+   "links": [
+    "https://example.com/jobs/infra"
+   ]
+  },
+  {
+   "id": "r1-257",
+   "kind": "post",
+   "author": "synth_chartcrit",
+   "text": "Pie charts are fine for 2-3 parts of a whole when one slice clearly dominates. Past that, people can't compare angles accurately. Use a sorted bar chart instead.",
+   "links": []
+  },
+  {
+   "id": "r1-258",
+   "kind": "post",
+   "author": "synth_neverpie",
+   "text": "Never use pie charts. Not even for two slices. A single stacked bar, or honestly just the number in big type, does the job better every time.",
+   "links": []
+  },
+  {
+   "id": "r1-259",
+   "kind": "readme",
+   "author": "synth_panelwright",
+   "text": "tinydash turns a YAML file and a folder of CSV files into a static HTML dashboard. There is no server and no database: rebuild the page when the data changes and host it anywhere.\n\nTiles. A dashboard is a grid of tiles: number tiles with a comparison to the previous period, line charts for trends, bar charts for comparisons and small tables for detail.\n\nOpinionated defaults. Bar charts are sorted from largest to smallest and always start at zero. There is no pie chart tile; a donut tile exists behind the `experimental` flag and refuses more than four categories, because comparing many slices by angle is hard. Each series keeps the same color across every tile.\n\nUsage. `tinydash build dashboard.yaml --out site/` writes the page; `tinydash watch` rebuilds on file changes while you edit.\n\nRefreshing. Schedule the build in your CI or a cron job. tinydash does not fetch live data itself. License: MIT.",
+   "links": [
+    "https://example.com/tinydash"
+   ]
+  },
+  {
+   "id": "r1-260",
+   "kind": "post",
+   "author": "synth_axis",
+   "text": "Bar charts must start at zero because bar length encodes the value. Line charts don't have to: there you're showing change, and forcing a zero baseline can flatten a real signal.",
+   "links": []
+  },
+  {
+   "id": "r1-261",
+   "kind": "post",
+   "author": "synth_dashfatigue",
+   "text": "Most dashboards fail because nobody decided which decision they support. Start with 'what will someone do differently after looking at this?', pick 3-5 numbers, push everything else into drill-downs.",
+   "links": []
+  },
+  {
+   "id": "r1-262",
+   "kind": "post",
+   "author": "synth_lurker",
+   "text": "",
+   "links": []
+  },
+  {
+   "id": "r1-263",
+   "kind": "readme",
+   "author": "synth_chartcrit",
+   "text": "chartlint checks chart specifications written as JSON against a set of perception rules and reports problems before a chart reaches a slide or a dashboard.\n\nRules. `truncated-bar-axis` flags bar charts whose value axis does not start at zero. `pie-slices` warns when a pie or donut has more than three slices, since people judge angles poorly and a sorted bar chart is easier to read. `rainbow-colormap` flags rainbow scales for ordered data, `dual-axis` flags two unrelated y-axes on one chart, and `missing-units` flags unlabeled axes.\n\nExample. `chartlint check charts/*.json` prints one line per finding with the file, the rule and a suggested fix, and exits non-zero if any error-level rule fires.\n\nConfiguration. Rules can be disabled or downgraded to warnings in `.chartlint.toml`, for example when a pie with two slices is genuinely the clearest choice.\n\nLicense: Apache-2.0.",
+   "links": [
+    "https://example.com/chartlint"
+   ]
+  },
+  {
+   "id": "r1-264",
+   "kind": "post",
+   "author": "synth_colorblind",
+   "text": "Roughly 1 in 12 men has some form of color vision deficiency. If your dashboard's only signal is red vs green, a chunk of your viewers sees nothing. Add icons, labels or patterns.",
+   "links": []
+  },
+  {
+   "id": "r1-265",
+   "kind": "post",
+   "author": "synth_spreadsheet",
+   "text": "Hot take: for a 5 person team, a shared spreadsheet plus 3 static charts updated weekly beats a fancy BI dashboard that nobody maintains.",
+   "links": []
+  },
+  {
+   "id": "r1-266",
+   "kind": "post",
+   "author": "synth_smallmult",
+   "text": "Small multiples > one chart with 9 overlapping lines. Same axes, one small panel per series, and suddenly the pattern is obvious.",
+   "links": []
+  },
+  {
+   "id": "r1-267",
+   "kind": "post",
+   "author": "synth_founder",
+   "text": "Talk to 10 users before writing a line of code. Not surveys: calls where you ask about the last time they hit the problem and what they did about it.",
+   "links": []
+  },
+  {
+   "id": "r1-268",
+   "kind": "post",
+   "author": "synth_pm",
+   "text": "Feature requests are symptoms, not specs. When someone asks for 'export to CSV', ask what they do with the CSV afterwards. Half the time the real need is a weekly summary email.",
+   "links": []
+  },
+  {
+   "id": "r1-269",
+   "kind": "post",
+   "author": "synth_ship",
+   "text": "Counterpoint to 'just listen to your users': our loudest users asked for 40 features. We built the 3 that matched where usage was actually growing and politely parked the rest.\n\nFeedback is input, not a roadmap.",
+   "links": []
+  },
+  {
+   "id": "r1-270",
+   "kind": "readme",
+   "author": "synth_founder",
+   "text": "feedback-board is a self-hosted page where your users post ideas and vote on them. It is built for small product teams that want something between a shared spreadsheet and a full support suite.\n\nTriage. Every request is tagged with the underlying problem it describes, not the feature it proposes, and duplicates are merged into that problem. Votes are weighted by active accounts, so one very loud customer cannot dominate the list. The team then prioritizes problems by how many active users they affect and how they fit the product's direction, rather than shipping the most-voted feature literally.\n\nRoadmap view. Problems can be marked planned, in progress or shipped; voters are notified when the status changes.\n\nInstall. `docker compose up -d` starts the app and a SQLite database in a volume. Configure single sign-on in `settings.toml`.\n\nLicense: MIT.",
+   "links": [
+    "https://example.com/feedback-board"
+   ]
+  },
+  {
+   "id": "r1-271",
+   "kind": "post",
+   "author": "synth_pricing",
+   "text": "Raised our price 2x and churn barely moved. We had been underpricing out of fear for a whole year. Charge more, earlier than feels comfortable.",
+   "links": []
+  },
+  {
+   "id": "r1-272",
+   "kind": "post",
+   "author": "synth_mvp",
+   "text": "your MVP is not a smaller version of the final product. it's the cheapest experiment that tells you whether to keep going.",
+   "links": []
+  },
+  {
+   "id": "r1-273",
+   "kind": "post",
+   "author": "synth_metrics",
+   "text": "Early on, track one number: weekly active users who completed the core action. Signups and pageviews will happily lie to you.",
+   "links": []
+  },
+  {
+   "id": "r1-274",
+   "kind": "post",
+   "author": "synth_runway",
+   "text": "18 months of runway sounds like a lot until you remember hiring takes 3 and a fundraise takes 6. Plan backwards from the date you need to start raising.",
+   "links": []
+  },
+  {
+   "id": "r1-275",
+   "kind": "post",
+   "author": "synth_ghost",
+   "text": "",
+   "links": []
+  },
+  {
+   "id": "r1-276",
+   "kind": "post",
+   "author": "synth_pm2",
+   "text": "Kill one feature per quarter. Every feature carries a maintenance cost, and most are used by 2% of users who would never notice it's gone.",
+   "links": []
+  },
+  {
+   "id": "r1-277",
+   "kind": "post",
+   "author": "synth_lowlevel",
+   "text": "Made a matrix loop 6x faster just by swapping the loop order. Row-major traversal keeps CPU cache lines hot; walking down columns thrashes L1. Hardware is physical, folks.",
+   "links": []
+  },
+  {
+   "id": "r1-278",
+   "kind": "post",
+   "author": "synth_webdev",
+   "text": "If your site still shows the old logo after a deploy, it's the browser cache. Hard refresh to check, then version your static file names so every release busts the cache automatically.",
+   "links": []
+  },
+  {
+   "id": "r1-279",
+   "kind": "post",
+   "author": "synth_garden",
+   "text": "Found a squirrel's winter cache of acorns inside an old garden boot. Impressive logistics honestly. Moved the whole stash to the hedge so it can still find it.",
+   "links": []
+  },
+  {
+   "id": "r1-280",
+   "kind": "post",
+   "author": "synth_kitchen",
+   "text": "Batch cooking on Sundays: one big pot of dal, rice for three days, chopped veg in boxes. Weeknight dinners now take 10 minutes and I recieve far fewer delivery notifications.",
+   "links": []
+  },
+  {
+   "id": "r1-281",
+   "kind": "post",
+   "author": "synth_finops",
+   "text": "Our bank batches outgoing transfers and releases them at fixed times, so a payment sent at 5:01pm doesn't leave until the next morning's batch. Plan vendor payments around the cutoff.",
+   "links": []
+  },
+  {
+   "id": "r1-282",
+   "kind": "post",
+   "author": "synth_blogger",
+   "text": "To embed a post in your blog, grab the platform's embed snippet and it renders the card with a link back. Heads up: it loads third-party scripts, so update your site's privacy note.",
+   "links": []
+  },
+  {
+   "id": "r1-283",
+   "kind": "post",
+   "author": "synth_reader",
+   "text": "Long read on embedded journalists in conflict zones: what you gain in access and lose in independence when you travel with one side. https://example.org/longread-embedded",
+   "links": [
+    "https://example.org/longread-embedded"
+   ]
+  },
+  {
+   "id": "r1-284",
+   "kind": "post",
+   "author": "synth_adulting",
+   "text": "My insurance agent finally explained deductible vs co-pay with a napkin drawing. Best 15 minutes of adulting this year.",
+   "links": []
+  },
+  {
+   "id": "r1-285",
+   "kind": "post",
+   "author": "synth_analytics",
+   "text": "Our traffic numbers were inflated ~30% by bots. Filtering on the User-Agent header caught the lazy ones; the rest spoof an ordinary browser string, so we moved to behaviour-based filtering.",
+   "links": []
+  },
+  {
+   "id": "r1-286",
+   "kind": "post",
+   "author": "synth_skeptic",
+   "text": "Another week, another memecoin launch. If a token's only utility is 'number go up', the token is the product and you are the exit liquidity.",
+   "links": []
+  },
+  {
+   "id": "r1-287",
+   "kind": "post",
+   "author": "synth_secops",
+   "text": "Rotated every API auth token after a contractor left. Short-lived tokens with refresh would have made that a non-event. Lesson learned, ticket filed.",
+   "links": []
+  },
+  {
+   "id": "r1-288",
+   "kind": "post",
+   "author": "synth_investor",
+   "text": "Low-cost index funds beat most active managers over 15+ years once fees are counted. Boring is a feature. Automate the monthly buy and stop checking the price.",
+   "links": []
+  },
+  {
+   "id": "r1-289",
+   "kind": "post",
+   "author": "synth_birder",
+   "text": "Bar-headed geese migrate over the Himalaya at altitudes where people need bottled oxygen. Watched a flock come down to the lake at dawn today. Absolute chills.",
+   "links": []
+  },
+  {
+   "id": "r1-290",
+   "kind": "post",
+   "author": "synth_newsdesk",
+   "text": "The crude oil pipeline proposal is back in the news. The hearing is mostly about river crossings and who pays for cleanup if it leaks. https://example.org/pipeline-hearing",
+   "links": [
+    "https://example.org/pipeline-hearing"
+   ]
+  },
+  {
+   "id": "r1-291",
+   "kind": "readme",
+   "author": "synth_birder",
+   "text": "flyway-log is an offline-first field notebook for birdwatchers who track seasonal migration. Log species, count, place and time in a few taps, even with no signal.\n\nMigration view. Sightings are grouped by week so you can see when each species arrives at and leaves your patch, and compare first-arrival dates year over year along the same flyway. Wetland sites show the arrival of ducks and waders separately.\n\nData. Everything is stored on the device and can be exported as CSV for sharing with a local bird club or a citizen-science survey. Coordinates can be rounded to protect sensitive nesting sites.\n\nContributing. Species names are kept in translation files; help with Odia, Hindi and Marathi common names is especially welcome.\n\nLicense: MIT.",
+   "links": [
+    "https://example.org/flyway-log"
+   ]
+  },
+  {
+   "id": "r1-292",
+   "kind": "post",
+   "author": "synth_offline",
+   "text": "My attention span after a day of short videos is genuinely shot. Twenty minutes with a paper book and the phone in another room, and it slowly comes back.",
+   "links": []
+  },
+  {
+   "id": "r1-293",
+   "kind": "post",
+   "author": "synth_powergrid",
+   "text": "The distribution transformer outside our building hummed loudly all summer, then failed in the monsoon. The utility said moisture had got into the insulating oil. Three days without power.",
+   "links": []
+  },
+  {
+   "id": "r1-294",
+   "kind": "post",
+   "author": "synth_sales",
+   "text": "Sales pipeline review tip: any deal without a next step on the calendar isn't in the pipeline, it's a wish.",
+   "links": []
+  },
+  {
+   "id": "r1-295",
+   "kind": "post",
+   "author": "synth_cook",
+   "text": "A good book index is an underrated art. The cookbook I use most is indexed by ingredient, so I look up 'leftover rice' and get five options.",
+   "links": []
+  },
+  {
+   "id": "r1-296",
+   "kind": "post",
+   "author": "synth_movers",
+   "text": "Moved cities for work. The migration of the whole household took three weeks, two trucks and one very confused cat.",
+   "links": []
+  },
+  {
+   "id": "r1-297",
+   "kind": "post",
+   "author": "synth_voltage",
+   "text": "Second-hand GPU checklist: run a memory stress test for an hour, watch for VRAM errors, listen to the fan bearings, check the hotspot temp. Ex-mining cards aren't automatically bad, but test before you pay.",
+   "links": []
+  },
+  {
+   "id": "r1-298",
+   "kind": "post",
+   "author": "synth_dashops",
+   "text": "We replaced a 40-tile dashboard with a weekly email: 5 numbers, one sentence of context each. People actually read it, and the meetings got shorter.",
+   "links": []
+  },
+  {
+   "id": "r1-299",
+   "kind": "post",
+   "author": "synth_akshara",
+   "text": "Romanized Hindi search tip: index both the native script and a transliterated form, so a query for 'paani' still finds 'पानी'.",
+   "links": []
+  },
+  {
+   "id": "r1-300",
+   "kind": "post",
+   "author": "synth_growth",
+   "text": "Cold emails that worked for us: three sentences, one specific observation about their workflow, one small ask. Never attach the deck on the first email.",
+   "links": []
+  }
+ ]
+}
