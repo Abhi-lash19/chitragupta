@@ -141,7 +141,8 @@ class Phase3DevRehearsalTests(LoopbackCase):
         self.assertEqual(server.requests[-1]["sql"], ["COMMIT"])       # nothing after the uncertain commit
         self.assertEqual(report["requests"], len(server.requests))
         server = self.seeded("budget.db")
-        report, _, _ = self.run_against(server, "receipt-budget.json", requests=40)
+        # 30 < the small rehearsal's ~38 requests (the retired plan_draft step used to push it past 40).
+        report, _, _ = self.run_against(server, "receipt-budget.json", requests=30)
         self.assertEqual(report["status"], "BLOCKED")
-        self.assertLessEqual(report["requests"], 40)
+        self.assertLessEqual(report["requests"], 30)
         self.assertEqual(report["requests"], len(server.requests))

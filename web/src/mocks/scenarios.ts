@@ -10,8 +10,8 @@ export const SCENARIOS = [
   // Phase 3 M3/M4: lesson and tutor runs paused by a spending cap; a tutor turn whose first response is lost
   // after the server saved it (a retry with the same turn key must not duplicate it); memory never enabled.
   "lesson-budget", "lesson-flaky", "memory-off",
-  // Phase 3 M5-M7: a server started without research fetching; a draft whose parent changes before adoption.
-  "research-fetch-off", "draft-stale",
+  // Phase 3 M5/M6: a server started without research fetching.
+  "research-fetch-off",
   // Learn, Ask, connections and Research this (S4-S6). By default the mock never invents a model answer: Sarvam
   // reads as turned off. "ai-ready" answers with visibly invented text; "ai-failing" is set up but the provider
   // and limits refuse (and the first spending edit meets a change made elsewhere); "ai-training" lacks the

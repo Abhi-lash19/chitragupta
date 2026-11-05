@@ -106,10 +106,6 @@ export const ASSESSMENT_LABELS: Record<string, string> = {
 export const FETCH_OUTCOME_LABELS: Record<string, string> = {
   dispatching: "In progress", completed: "Fetched", redirect: "Redirected", refused: "Refused", failed: "Failed", uncertain: "Outcome unknown",
 };
-export const PLAN_STATE_LABELS: Record<string, string> = { active: "Active", paused: "Paused", abandoned: "Abandoned" };
-export const STEP_STATUS_LABELS: Record<string, string> = { todo: "To do", doing: "Doing", done: "Done", skipped: "Skipped" };
-export const PROPOSAL_STATE_LABELS: Record<string, string> = { proposed: "Proposed", adopted: "Adopted", dismissed: "Dismissed" };
-export const DRAFT_KIND_NAMES: Record<string, string> = { research_draft: "report", brainstorm: "brainstorm", plan: "plan" };
 
 /** Draft run states: a queued draft is made only by the owner's explicit CLI worker run, never by the page. */
 export const DRAFT_STATE_TEXT: Record<string, string> = {

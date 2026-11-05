@@ -1,7 +1,8 @@
-"""Request and response models for model-assisted drafts (Phase 3C/3D M6/M7).
+"""Request and response models for model-assisted research drafts (Phase 3C M6).
 
-A draft is a queued run plus, once processed, a *proposal* labelled with its author (model) and fake
-flag. Proposals are never applied automatically; adoption names the version the user saw.
+Brainstorm and plan drafts were retired with those features (2026-11-05 legacy cleanup). A draft is a
+queued run plus, once processed, a *proposal* labelled with its author (model) and fake flag. Proposals
+are never applied automatically; adoption names the version the user saw.
 """
 from typing import Literal
 
@@ -10,13 +11,13 @@ from pydantic import Field
 from .learning_schemas import ClientOperationId
 from .schemas import ItemId, Request, Response, Timestamp
 
-DraftKind = Literal["research_draft", "brainstorm", "plan"]
+DraftKind = Literal["research_draft"]
 Label = Literal["supported", "qualified", "contradicted", "insufficient"]
 
 
 class DraftCreate(Request):
     kind: DraftKind
-    parent_id: ItemId = Field(description="Research session, brainstorm or plan ID")
+    parent_id: ItemId = Field(description="Research session ID")
     client_operation_id: ClientOperationId
 
 
@@ -42,35 +43,11 @@ class ResearchDraftBody(Response):
     follow_ups: list[str]
 
 
-class BrainstormDraftBody(Response):
-    version: Literal[1]
-    uses: list[str]
-    alternatives: list[str]
-    assumptions: list[str]
-    missing_evidence: list[str]
-    risks: list[str]
-
-
-class DraftStep(Response):
-    title: str
-    detail: str
-
-
-class PlanDraftBody(Response):
-    version: Literal[1]
-    goal: str
-    assumptions: list[str]
-    prerequisites: list[str]
-    risks: list[str]
-    success_criteria: list[str]
-    steps: list[DraftStep]
-
-
 class Proposal(Response):
     state: Literal["proposed", "adopted", "dismissed"]
     author: Literal["model"]
     fake: bool
-    body: ResearchDraftBody | BrainstormDraftBody | PlanDraftBody
+    body: ResearchDraftBody
 
 
 class DraftRun(Response):

@@ -121,23 +121,12 @@ export const CELLS: Cell[] = [
   // No topic-teach-me cell: D-72 retired the "Teach me" entry point on topics and items (lesson routes and data are kept).
   { name: "memory-ready", path: "/memory", state: "ready" },
   { name: "memory-off", path: "/memory?scenario=memory-off", state: "empty" },
-  // Phase 3 M5-M7: research, plans, brainstorms and connections (asserted at every viewport, no V12 baselines).
+  // Phase 3 M5/M6: research (asserted at every viewport, no V12 baselines). Plans, Brainstorms and the
+  // library-wide /connections page were retired in the 2026-11-05 cleanup (retired-routes.spec.ts).
   { name: "research-ready", path: "/research", state: "ready" },
   { name: "research-empty", path: "/research?scenario=empty", state: "empty" },
   { name: "research-session", path: `/research/${hexId("research", "seed-1")}`, state: "ready" },
   { name: "research-not-found", path: `/research/${"0".repeat(32)}`, state: "not-found" },
-  { name: "plans-ready", path: "/plans", state: "ready" },
-  { name: "plans-unavailable", path: "/plans?scenario=unavailable", state: "error" },
-  { name: "plan-ready", path: `/plans/${hexId("plan", "seed-1")}`, state: "ready" },
-  {
-    name: "plan-edit-dialog", path: `/plans/${hexId("plan", "seed-1")}`, state: "ready", dialog: true, prepare: async (page) => {
-      await ready(page, "ready");
-      await page.getByRole("button", { name: "Edit plan…" }).click();
-      await expect(page.getByRole("dialog", { name: "Edit plan" })).toBeVisible();
-    },
-  },
-  { name: "brainstorm-ready", path: `/brainstorms/${hexId("brainstorm", "seed-1")}`, state: "ready" },
-  { name: "connections-ready", path: "/connections", state: "ready" },
   // S2-S6: Ask My Library, Research this and AI spending (asserted at every viewport, no V12 baselines).
   { name: "ask-ready", path: "/ask?scenario=ai-ready", state: "ready" },
   { name: "ask-setup", path: "/ask", state: "ready" },

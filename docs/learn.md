@@ -173,4 +173,4 @@ The following are future work and are not authorized by D-71:
 - A single-process static-hosted launcher
 - Cleanup of obsolete Phase 3 tables
 
-The older lesson, tutor and draft workflows are unchanged.
+The older lesson and tutor workflows are unchanged; the research-draft workflow remains API-only, and brainstorm/plan drafts were retired (D-78).

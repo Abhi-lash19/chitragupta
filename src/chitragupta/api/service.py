@@ -29,10 +29,6 @@ RESEARCH_WRITES = {"create_research", "update_research_question", "close_researc
                    "assess_research_claim", "save_research_report", "review_research_report", "delete_research",
                    "suggest_research_sources", "write_research_report", "start_investigation",
                    "stop_investigation", "review_investigation"}
-PLANNING_READS = {"list_connections", "list_brainstorms", "get_brainstorm", "list_plans", "get_plan",
-                  "get_plan_version"}
-PLANNING_WRITES = {"dismiss_connection", "create_brainstorm", "add_brainstorm_version", "delete_brainstorm",
-                   "create_plan", "update_plan", "set_plan_step", "control_plan", "delete_plan"}
 # Model-assisted drafts: queueing records work only; adoption is an explicit, versioned user action.
 DRAFT_READS = {"list_drafts"}
 DRAFT_WRITES = {"queue_draft", "adopt_draft", "dismiss_draft", "cancel_draft"}
@@ -268,52 +264,6 @@ def lesson_read(repository, owner, operation, **arguments):
         if operation == "list_tutor_messages":
             return {"messages": lessons.messages(repository, owner, arguments["lesson_id"])}
         return lessons.get_lesson(repository, owner, arguments["lesson_id"], version_id=arguments.get("version_id"))
-
-
-def planning_read(repository, owner, operation, **arguments):
-    from .. import action_plans as plans, connections
-    if operation == "list_connections":
-        return {"connections": connections.connections(repository, owner)}
-    with repository.snapshot():
-        if operation == "list_brainstorms":
-            return {"brainstorms": plans.list_brainstorms(repository, owner)}
-        if operation == "get_brainstorm":
-            return plans.get_brainstorm(repository, owner, arguments["brainstorm_id"])
-        if operation == "list_plans":
-            return {"plans": plans.list_plans(repository, owner)}
-        if operation == "get_plan_version":
-            return plans.plan_version(repository, owner, arguments["plan_id"], arguments["version_id"])
-        return plans.get_plan(repository, owner, arguments["plan_id"])
-
-
-def planning_write(repository, owner, operation, **arguments):
-    from .. import action_plans as plans, connections
-    if operation == "dismiss_connection":
-        connections.dismiss(repository, owner, arguments["item_a"], arguments["item_b"])
-        return None
-    if operation == "create_brainstorm":
-        return plans.create_brainstorm(repository, owner, question=arguments["question"],
-                                       item_ids=arguments["item_ids"], client_operation_id=arguments["client_operation_id"])
-    if operation == "add_brainstorm_version":
-        return plans.add_brainstorm_version(repository, owner, arguments["brainstorm_id"], body=arguments["body"],
-                                            expected_number=arguments["expected_number"])
-    if operation == "delete_brainstorm":
-        plans.delete_brainstorm(repository, owner, arguments["brainstorm_id"])
-        return None
-    if operation == "create_plan":
-        return plans.create_plan(repository, owner, body=arguments["body"], brainstorm_id=arguments["brainstorm_id"],
-                                 client_operation_id=arguments["client_operation_id"])
-    if operation == "update_plan":
-        return plans.update_plan(repository, owner, arguments["plan_id"], body=arguments["body"],
-                                 expected_version=arguments["expected_version"])
-    if operation == "set_plan_step":
-        return plans.set_step(repository, owner, arguments["plan_id"], arguments["step_id"],
-                              status=arguments["status"], expected_version=arguments["expected_version"])
-    if operation == "control_plan":
-        return plans.control(repository, owner, arguments["plan_id"], action=arguments["action"],
-                             expected_version=arguments["expected_version"])
-    plans.delete_plan(repository, owner, arguments["plan_id"])
-    return None
 
 
 def draft_call(repository, owner, operation, **arguments):
@@ -895,13 +845,11 @@ class LocalService:
                 arguments["context"] = self.learn.saved_context(owner, arguments["item_id"], arguments["text"])
             if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS \
                     or operation in LESSON_READS or operation in MEMORY_READS or operation in RESEARCH_READS \
-                    or operation in PLANNING_READS or operation in DRAFT_READS:
+                    or operation in DRAFT_READS:
                 with open_library(self.settings, readonly=True) as repository:
                     repository.verify()
                     if operation in DRAFT_READS:
                         return draft_call(repository, owner, operation, **arguments)
-                    if operation in PLANNING_READS:
-                        return planning_read(repository, owner, operation, **arguments)
                     if operation in RESEARCH_READS:
                         return research_read(repository, owner, operation,
                                              active_runs=self.research_ai.active_runs(),
@@ -967,8 +915,6 @@ class LocalService:
                         return memory_write(repository, owner, operation, **arguments)
                     if operation in RESEARCH_WRITES:
                         return research_write(self, repository, owner, operation, **arguments)
-                    if operation in PLANNING_WRITES:
-                        return planning_write(repository, owner, operation, **arguments)
                     if operation in DRAFT_WRITES:
                         return draft_call(repository, owner, operation, **arguments)
                     if operation in ("commit_import", "set_removed"):

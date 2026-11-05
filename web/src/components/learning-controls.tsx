@@ -89,8 +89,6 @@ export function LearningDashboard() {
           <Link href="/lessons" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">Lessons</Link>
           <Link href="/memory" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">My memory</Link>
           <Link href="/research" prefetch={false} className="inline-flex min-h-11 min-w-11 items-center font-medium text-accent-strong underline underline-offset-2">Research</Link>
-          <Link href="/plans" prefetch={false} className="inline-flex min-h-11 min-w-11 items-center font-medium text-accent-strong underline underline-offset-2">Plans</Link>
-          <Link href="/connections" prefetch={false} className="inline-flex min-h-11 min-w-11 items-center font-medium text-accent-strong underline underline-offset-2">Connections</Link>
         </nav>
       </PageHeader>
       {error ? (

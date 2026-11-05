@@ -49,7 +49,7 @@ export class MockApiClient implements ApiClient {
     this.knowledge = new MockKnowledge(this.entries, scenario);
     this.lessons = new MockLessons(this.entries, scenario, () => this.knowledge.canQueue());
     this.ai = new MockAi(this.entries, scenario, this.summary);
-    this.research = new MockResearch(this.entries, scenario, () => this.knowledge.canQueue(), this.ai);
+    this.research = new MockResearch(this.entries, scenario, this.ai);
   }
 
   private async respond<T>(value: () => T | Promise<T>): Promise<T> {
@@ -343,7 +343,7 @@ export class MockApiClient implements ApiClient {
   deleteMemory: ApiClient["deleteMemory"] = (id) => this.respond(() => this.lessons.deleteMemory(id));
   clearMemory: ApiClient["clearMemory"] = (confirmation) => this.respond(() => this.lessons.clearMemory(confirmation));
 
-  // ---- Phase 3 M5-M7 research, brainstorms, plans, connections and drafts (state lives in MockResearch) ----
+  // ---- Phase 3 M5/M6 research and S6 investigations (state lives in MockResearch) ----
 
   listResearch: ApiClient["listResearch"] = (anchorItemId) => this.respond(() => this.research.listResearch(anchorItemId));
   suggestResearchSources: ApiClient["suggestResearchSources"] = (id) => this.respond(() => this.research.suggest(id));
@@ -366,28 +366,6 @@ export class MockApiClient implements ApiClient {
   getResearchReport: ApiClient["getResearchReport"] = (id) => this.respond(() => this.research.report(id));
   saveResearchReport: ApiClient["saveResearchReport"] = (id, body, expected) => this.respond(() => this.research.saveReport(id, body, expected));
   reviewResearchReport: ApiClient["reviewResearchReport"] = (id, versionId, body) => this.respond(() => this.research.review(id, versionId, body));
-
-  createBrainstorm: ApiClient["createBrainstorm"] = (body) => this.respond(() => this.research.createBrainstorm(body));
-  listBrainstorms: ApiClient["listBrainstorms"] = () => this.respond(() => this.research.listBrainstorms());
-  getBrainstorm: ApiClient["getBrainstorm"] = (id) => this.respond(() => this.research.getBrainstorm(id));
-  addBrainstormVersion: ApiClient["addBrainstormVersion"] = (id, body, expected) => this.respond(() => this.research.addBrainstormVersion(id, body, expected));
-  deleteBrainstorm: ApiClient["deleteBrainstorm"] = (id) => this.respond(() => this.research.deleteBrainstorm(id));
-  listPlans = () => this.respond(() => this.research.listPlans());
-  createPlan: ApiClient["createPlan"] = (body) => this.respond(() => this.research.createPlan(body));
-  getPlan: ApiClient["getPlan"] = (id) => this.respond(() => this.research.getPlan(id));
-  updatePlan: ApiClient["updatePlan"] = (id, body, expected) => this.respond(() => this.research.updatePlan(id, body, expected));
-  deletePlan: ApiClient["deletePlan"] = (id) => this.respond(() => this.research.deletePlan(id));
-  setPlanStep: ApiClient["setPlanStep"] = (id, stepId, status, expected) => this.respond(() => this.research.setStep(id, stepId, status, expected));
-  controlPlan: ApiClient["controlPlan"] = (id, action, expected) => this.respond(() => this.research.control(id, action, expected));
-  getPlanVersion: ApiClient["getPlanVersion"] = (id, versionId) => this.respond(() => this.research.planVersion(id, versionId));
-  listConnections = () => this.respond(() => this.research.listConnections());
-  dismissConnection: ApiClient["dismissConnection"] = (itemA, itemB) => this.respond(() => this.research.dismissConnection(itemA, itemB));
-
-  queueDraft: ApiClient["queueDraft"] = (body) => this.respond(() => this.research.queueDraft(body));
-  listDrafts: ApiClient["listDrafts"] = (kind, parentId) => this.respond(() => this.research.listDrafts(kind, parentId));
-  adoptDraft: ApiClient["adoptDraft"] = (runId, expected) => this.respond(() => this.research.adopt(runId, expected));
-  dismissDraft: ApiClient["dismissDraft"] = (runId) => this.respond(() => this.research.dismissDraft(runId));
-  cancelDraft: ApiClient["cancelDraft"] = (runId) => this.respond(() => this.research.cancelDraft(runId));
 
   private filtered(query: ListQuery): ItemSummary[] {
     const origin = query.label_origin ?? undefined;

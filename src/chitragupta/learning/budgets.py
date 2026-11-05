@@ -38,7 +38,7 @@ def _ensure(repo, account, kind, key, currency, cap, cap_requests):
                          (account, kind, key))])[0][0]
 
 
-# routine cards / lesson-tutor-memory work / research-brainstorm-plan drafting
+# routine cards / lesson-tutor-memory work / research drafting
 LINK_TABLES = ("budget_reservations", "workflow_budget_links", "assist_budget_links")
 
 

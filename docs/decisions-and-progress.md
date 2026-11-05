@@ -92,8 +92,42 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-75 | **Owner-requested: real AI Research in the Docker app (2026-11-03)** | **Scope:** start Research from a saved post or repository; Sarvam proposes sources (the post's links, commit-pinned repository files, and web pages only while *Share the question…* is granted) and writes evidence-backed report versions from the extracts the owner allowed it to read. The Phase 3C permissions, exact-URL fetcher, immutable evidence, assessments and append-only reports are reused unchanged. Citations are matched word for word against the saved extracts; unmatched findings are saved only as "insufficient". Calls share Learn's key, zero-retention confirmation and ₹100 allowance. Background steps (`0007_research_ai`: runs and suggestions) survive restarts; an interrupted step is reported as such and its hold settled. A seccomp-sandboxed Linux extraction worker makes page reading work in Docker; Compose enables fetching by default. The offline draft panel is removed from research sessions. | **Not in scope:** lessons, memory, brainstorming, X sync, deployment, UI redesign, own web search. Live Sarvam/fetch/GitHub checks on the owner's real stack need the owner's approval (listed in the handover). Design and testing steps: [research.md](research.md). |
 | D-76 | **Owner-requested: simpler agent development permissions (2026-11-03)** | Routine development needs no per-command approval: Docker builds/Compose/container tests, `.venv` Python and dependency installs, npm, Playwright, local servers, public-network requests, read-only Git and `git fetch origin`. **Still prohibited:** `git add/commit/push/merge/pull`, publishing (`gh pr create/merge`, `docker push`, `npm publish`), Git forms that discard work, credential exposure (key files are never displayed or copied; applications load them themselves). **Confirmed per command, never silent:** deleting Docker volumes or database/backup files, history-rewriting Git, branch switching on a dirty tree. The Claude Code guard became a short denylist; the `.claude/task-permissions.json` approval cache is retired. AGENTS.md rule 9 and the Git paragraph are aligned. | Paid APIs, live/private data, deployment and Phase 4 boundaries are unchanged. The guard is a backstop, not a sandbox (interpreted code can still do anything its runtime allows). |
 | D-77 | **Owner-approved: Revision 2 direction of the Learn/Research/Ask plan; S0 only authorized (2026-11-04)** | **Authorization:** [learn-research-ask-plan.md](learn-research-ask-plan.md) revision 2 is approved as the direction, and **S0 only** is authorized.<br>**O1/O6:** at most **₹5 additional** across all Sarvam calls combined (105B, Prism, checks and retries), enforced; no paid third-party search.<br>**O2:** relevant saved library information may be shared with Sarvam for Learn, Research and Ask My Library: saved posts, repositories, notes, evidence, reports and earlier answers when useful.<br>**O3:** one investigation-level approval replaces per-page approval; 6 searches, 12 pages and 2 rounds are configurable starting defaults.<br>**O5:** keep the existing runners; no GPT Researcher, LangGraph or investigator container for this build.<br>**O7:** the owner confirms the Sarvam training opt-out; the zero-retention configuration is to be verified.<br>**O4 (general web search) stays open.** | **S0 result: PASS** (self-review), ₹0.5872 spent. Results in [plan section 16](learn-research-ask-plan.md#16-s0-results-2026-11-04-claude-code-self-review).<br>**Not authorized:** S1 and later stages, paid search, commits.<br>**Note on O2:** it widens the D-71 Learn disclosure rule (notes were never sent). Implementing it in S4/S5 must follow this decision. |
+| D-78 | **Owner-authorized legacy cleanup; agreed roadmap order (2026-11-05)** | **Retired:** Plans and Brainstorms (pages, nav links, `/api/v1/plans*` and `/api/v1/brainstorms*`, `action_plans.py`, their schemas, brainstorm/plan draft kinds and fake outputs, the drafts panel) and the library-wide lexical `/connections` page with `/api/v1/connections*` and `connections.py`. Item-level Connections (S5, `knowledge/links.py`, `/api/v1/items/{id}/connections*`) replace it on item and repository pages. **Kept:** migrations `0003d_plans`/`0003da_assist_runs` and every historical row (no data-removal decision); owner erasure still deletes those rows (`RETIRED_TABLES` in `library.py`); historical brainstorm/plan draft runs are never claimed, sent, listed, adopted, dismissed or cancelled. Research drafts (`/api/v1/drafts`, `research_draft` only) stay as an API with no UI. **Roadmap, in order (only step 1 is authorized):** 1. legacy cleanup (this decision); 2. Research improvements: general web search (evaluate Tavily's free API first; provider not final), report depth and readability, source quality and recall; 3. evolving knowledge graph: evaluate Cytoscape.js before adopting it, reuse SQLite and the existing embeddings, concepts and evidence-backed relationships with Confirm/Reject/Correct feedback, automatic updates of affected knowledge when sources change; 4. better Ask and Learn: graph relationships for retrieval and context, fix weak connection classification, assess citation quality; 5. proactive knowledge discovery: genuinely useful new connections with bounded processing and cost; 6. personalized learning and application: recommend concepts, experiments and practical applications from explicit learning feedback. | Steps 2–6 are roadmap only and each needs its own owner approval (paid APIs and provider choice included). Dropping the retired tables needs a separate, explicit data-removal decision. Evidence: Current handover below. |
 
 ### Current handover (2026-11-02)
+
+- **Legacy cleanup (D-78) done, self-review PASS (2026-11-05, Claude Code).** Branch `chore/legacy-cleanup`
+  from clean `main` @ `d3abb60`; everything unstaged (owner commits). Roadmap step 1 of 6; steps 2–6 (D-78)
+  are not authorized.
+  - **Removed:** `action_plans.py`, `connections.py`, `api/planning_{routes,schemas}.py`; brainstorm/plan
+    draft kinds, prompts, models and fake outputs; `/plans`, `/brainstorms/[id]`, `/connections` pages; plan,
+    brainstorm, connections-view and drafts-panel components; their client methods, types, mocks and label maps
+    (`format.ts`, `workflow-status.tsx` helpers); the
+    Learning-page Plans/Connections links and the Research-page "Plans and brainstorms" link; tests that
+    covered only retired code (`test_action_plans`, `test_planning_api`, `ui/plans.spec.ts`, the plans part of
+    the integrated research spec). The historical Dev verifier's `plan_draft` step is gone (its run is history).
+  - **Kept:** migrations and all historical rows; erasure of the retired tables (`library.py`
+    `RETIRED_TABLES`); research drafts (`/api/v1/drafts`, `research_draft` only, no UI); item-level
+    Connections and `retrieval.related` (still used by it and by related items); all 31 A4 screenshot
+    baselines (library/item/import/data/unlock, all active). No `.gitignore` change was needed (reports, test
+    results, `.next`, `.cache` are already ignored); `tmp/`, `backups/`, `private/` were not touched.
+  - **New regressions:** historical brainstorm/plan runs are never claimed, sent, listed, adopted, dismissed or
+    cancelled, and erasure removes them (fails with the guards removed); upgrade + backup/restore + erasure
+    covers legacy plan rows (fails if `_erase_retired` is a no-op); retired API routes are absent from the
+    contract and return 404, and `DraftCreate.kind` is `research_draft` only; retired pages return the
+    not-found page and no active page links to them (mock and integrated).
+  - **Evidence:** full offline Python suite **521 run / 518 pass / 3 skip / 0 fail / 0 error** (`.venv` Python
+    3.12.0, 246 s; was 524 before the retired-only tests were deleted and the new regressions added); integrated `npm run test:integrated` **115 passed /
+    0 failed (6.8 min)**; focused mock Playwright (research, learning, investigation, item connections, matrix
+    research/learning cells) **91 passed / 15 failed / 54 skipped**: all 15 failures were the new retired-route
+    matrix cells, tripped by the matrix's strict console check on the expected 404. Those cells were moved to
+    `ui/retired-routes.spec.ts` (**2 passed / 0 failed**); `tsc` and `eslint` clean; OpenAPI snapshot and `schema.gen.ts`
+    regenerated (only the retired paths/schemas and the narrowed draft schemas changed).
+  - **Gaps:** the full mock Playwright suite was not rerun (only affected specs). The research-draft API has no
+    UI and stays only as API. The Dev verifier's live plan no longer exercises a draft workflow. Dropping the
+    retired tables needs a separate data-removal decision.
+  - **Next gate:** the owner reviews and commits; then roadmap step 2 (Research improvements) needs its own
+    approval, including the web-search provider choice.
 
 - **S1–S7 in progress (2026-11-05, Claude Code; owner-authorized continuous S1–S7 of
   [learn-research-ask-plan.md](learn-research-ask-plan.md), ₹5 total S0–S7).** Branch
@@ -659,6 +693,7 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 - **M5–M9 offline work complete; offline self-review PASS. Dev task BLOCKED; live provider not activated (2026-10-29, Claude Code with a UI developer subagent).** Git: `main` @ `84f8eee`; everything below is unstaged and uncommitted. The earlier workflow CLI fix was preserved, not rebuilt.
 
   **Model-assisted drafts (M6/M7):**
+  *(Retired 2026-11-05, D-78: the brainstorm and plan parts below, `/connections` and the drafts panel were removed; this entry is history.)*
   - Migration `0003da_assist_runs.sql` adds `assist_runs`, `assist_attempts`, `assist_budget_links` and `assist_proposals`, with the same guards as the workflow tables.
   - `learning/workflows.py` now serves both table sets (`Tables`: `WORKFLOW`/`ASSIST`).
   - New `learning/assist.py` produces research-answer, brainstorm and plan drafts. A user action queues a run under the active policy. Only `learning-run --work drafts`, on the fake provider, processes it. There is no automatic run.
@@ -668,6 +703,7 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
   - API `/api/v1/drafts` provides queue, list, adopt, dismiss and cancel. `GET /api/v1/brainstorms` was added because the UI found brainstorms unreachable without it. The research error codes were added to the contract enum.
 
   **Web UI (M5–M7):**
+  *(Retired 2026-11-05, D-78: the brainstorm and plan parts below, `/connections` and the drafts panel were removed; this entry is history.)*
   - Research list and session pages: permission ledger with exact-set review, fetch with honest refusal codes, evidence, exact-quote assessments, report versions and review.
   - Plans: list with brainstorms, editable plan with stable step IDs, pause/resume/abandon, versions. There is **no step-execution control**.
   - Brainstorm page (labelled speculative), `/connections` page, and a shared drafts panel ("Model draft" / "Fake/offline"; 412 shown as "changed since you looked"). The panel says drafts run only via the owner's CLI.
@@ -751,7 +787,7 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
   **New since the last bullet:**
   - **M5:** `research/{fetch,extract,extract_worker,sessions}.py`, migration `0003c_research.sql`, research API (sessions, exact-URL resources, permission ledger bound to question/resource versions, two-phase fetch with revocation recheck at commit, evidence read and delete, session delete) and `serve --research-fetch` (default disabled, local only).
   - **M6:** `research/reports.py` (assessments with exact span citations, independent-extract counting, weakened flag after evidence deletion; append-only reports with manifest, staleness and a single human review) and its API.
-  - **M7:** migration `0003d_plans.sql`, `connections.py` (reasoned pairs; dismissal holds until the reasons change), `action_plans.py` (explicit brainstorms; bounded, versioned plans with If-Match, step status, pause/resume/abandon, delete; no execution path) and its API. Erasure covers 3C and 3D.
+  - **M7 (retired 2026-11-05, D-78; migration and rows kept):** migration `0003d_plans.sql`, `connections.py` (reasoned pairs; dismissal holds until the reasons change), `action_plans.py` (explicit brainstorms; bounded, versioned plans with If-Match, step status, pause/resume/abandon, delete; no execution path) and its API. Erasure covers 3C and 3D.
 
   **Defects reproduced red, then fixed:** session deletion referenced a non-existent column (a late fetch could still record; now denied); a plan's creation version violated its CHECK; the fetch test connector lost its socket timeout (production now sets its read timeout explicitly).
 
