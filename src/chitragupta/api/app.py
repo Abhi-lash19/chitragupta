@@ -15,7 +15,6 @@ from .library_map_routes import router as library_map_router
 from .lesson_routes import router as lesson_router
 from .memory_routes import router as memory_router
 from .research_routes import router as research_router
-from .planning_routes import router as planning_router
 from .organization_routes import router as organization_router
 from .routes import router
 
@@ -59,7 +58,6 @@ def create_app(service: Any = None, *, settings=None, start_background=False) ->
     app.include_router(lesson_router)
     app.include_router(memory_router)
     app.include_router(research_router)
-    app.include_router(planning_router)
     app.include_router(draft_router)
     app.include_router(github_router)
     from .security import SecurityMiddleware

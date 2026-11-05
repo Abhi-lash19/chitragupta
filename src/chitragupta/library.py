@@ -22,6 +22,9 @@ INTENTS = {"learn", "research", "try", "opportunity", "reference"}
 CATEGORIES = {"technology", "science", "business_economics", "politics_policy", "career_learning", "other"}
 WORKFLOWS = {"inbox", "in_progress", "archived"}
 PHRASE = "erase my library"
+# Tables of retired features (Plans, Brainstorms, lexical connection dismissals; 2026-11-05 cleanup).
+# Children before parents. Kept with their history; only owner erasure deletes their rows.
+RETIRED_TABLES = ("plan_versions", "action_plans", "brainstorm_versions", "brainstorms", "connection_dismissals")
 ID = re.compile(r"[0-9a-f]{32}\Z")
 
 
@@ -473,6 +476,14 @@ class LibraryRepository(Repository):
                                     ("import_runs", "import_runs"), ("annotations", "item_annotations"))}
             return counts | {"confirmation_phrase": PHRASE}
 
+    def _erase_retired(self, owner) -> tuple[str, ...]:
+        """Owner rows of retired features (Plans, Brainstorms, lexical connection dismissals; 2026-11-05).
+
+        Their tables and history stay (no data-removal decision); erasure must still clear them.
+        """
+        self._batch([("DELETE FROM " + table + " WHERE owner_id=?", (owner,)) for table in RETIRED_TABLES])
+        return RETIRED_TABLES
+
     def erase_library(self, owner, confirmation):
         self.verify()
         context_value(owner)
@@ -489,7 +500,6 @@ class LibraryRepository(Repository):
             try:
                 from .learning.lessons import erase as erase_lessons
                 from .research.sessions import erase as erase_research
-                from .action_plans import erase as erase_plans
                 from .learning.assist import erase as erase_assist
                 from .learn.conversations import erase as erase_learn
                 from .organize.store import erase as erase_library_map
@@ -502,7 +512,7 @@ class LibraryRepository(Repository):
                 learning_tables += erase_ask(self, owner)             # Ask conversations and connection judgements
                 learning_tables += erase_github(self, owner)          # after Learn (answer sources name its files)
                 learning_tables += erase_assist(self, owner)          # drafts reference policies and budgets
-                learning_tables += erase_plans(self, owner)           # 3D rows reference items by ID
+                learning_tables += self._erase_retired(owner)         # retired 3D rows reference items by ID
                 learning_tables += erase_research(self, owner)        # 3C rows reference items/revisions
                 learning_tables += erase_lessons(self, owner)         # 3B rows reference policies: first
                 learning_tables += erase_learning_steps(self, owner)

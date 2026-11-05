@@ -38,6 +38,20 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(all(op.get("operationId") for op in operations))
         self.assertEqual(len({op["operationId"] for op in operations}), len(operations))
 
+    def test_retired_plan_brainstorm_and_library_connection_routes_are_gone(self):
+        # 2026-11-05 legacy cleanup: only item-level connections and research drafts remain.
+        from chitragupta.api.openapi_export import render
+        document = json.loads(render())
+        retired = ("/api/v1/plans", "/api/v1/brainstorms", "/api/v1/connections")
+        self.assertEqual([p for p in document["paths"] if p.startswith(retired)], [])
+        self.assertIn("/api/v1/items/{item_id}/connections", document["paths"])
+        self.assertEqual(document["components"]["schemas"]["DraftCreate"]["properties"]["kind"]["const"],
+                         "research_draft")
+        for path in retired:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual((response.status_code, response.json()), (404, {"error": {"code": "not_found"}}))
+
     def test_app_serves_no_docs_or_schema(self):
         for path in ("/docs", "/redoc", "/openapi.json"):
             with self.subTest(path=path):

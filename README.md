@@ -175,13 +175,22 @@ in progress, 2026-11-05).**
 Details: [docs/learn.md](docs/learn.md), [docs/research.md](docs/research.md), [docs/ask.md](docs/ask.md). Status and
 evidence: the current handover in [docs/decisions-and-progress.md](docs/decisions-and-progress.md).
 
+**Roadmap (D-78, in order; each later step needs its own owner approval):** 1. legacy cleanup: Plans, Brainstorms,
+the old `/connections` page and unneeded repository artifacts removed (done 2026-11-05); 2. Research: general web
+search (Tavily's free API evaluated first, provider not final), deeper and more readable reports, source quality and
+recall; 3. an evolving knowledge graph (Cytoscape.js evaluated first; SQLite and the existing embeddings; concepts,
+evidence-backed relationships, Confirm/Reject/Correct feedback, updates when sources change); 4. Ask and Learn using
+graph relationships, better connection classification and citation quality; 5. proactive discovery of useful new
+connections within bounded processing and cost; 6. personalized learning and practical application from explicit
+learning feedback.
+
 **Phase 3 implementation under the approved plan (D-68), offline only; the workflows below use no real provider.**
 
 | Milestone | Status |
 | --- | --- |
 | 3A (M0–M2) | Self-review PASS: cards, categories, topics, dashboard. |
 | M3/M4 | Lessons, tutor and automatic memory: backend, API and UI implemented. Their queued runs are processed only by an explicit, bounded command: `learning-run --work workflows --provider fake` (`--work cards`, the default, keeps routine cards unchanged). |
-| M5–M7 | Research permissions and bound exact-URL fetch (off unless `serve --research-fetch enabled`; on by default in Docker), evidence assessments and reports, and connections, brainstorms and editable plans: backend, API and UI implemented. Model-assisted brainstorm and plan drafts are proposals only, adopted explicitly, processed only by `learning-run --work drafts --provider fake`. Research now uses real Sarvam instead (D-75). |
+| M5–M7 | Research permissions and bound exact-URL fetch (off unless `serve --research-fetch enabled`; on by default in Docker), evidence assessments and reports: backend, API and UI implemented. Research now uses real Sarvam instead (D-75). Connections, brainstorms and editable plans were **retired on 2026-11-05 (D-78)**; item-level Connections replace the old `/connections` page, and the historical rows are kept. |
 | M8 | Offline PASS: lexical retrieval baseline measured. Embeddings not adopted (candidates not installed, so unmeasured). |
 | M9 | Offline regression and local upgrade/backup/restore/erasure evidence PASS. The bounded Dev task is blocked until the owner provides backup/restore evidence. |
 

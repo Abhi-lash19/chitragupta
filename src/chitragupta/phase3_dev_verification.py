@@ -163,34 +163,12 @@ def research(run):
     run.ctx["session"] = session["id"]
 
 
-def plan_draft(run):
-    from . import action_plans
-    from .learning import assist, worker
-    from .learning.providers import fake_provider
-    repo, owner = run.repo, run.ctx["owner"]
-    plan = action_plans.create_plan(repo, owner, body={"goal": "Try idempotent retries"},
-                                    client_operation_id="dev-plan-op-1")
-    queued = assist.queue(repo, owner, "plan", plan["id"], client_operation_id="dev-draft-op-1")
-    provider = fake_provider()
-    try:
-        drafts = worker.run_workflows(repo, owner, provider, max_jobs=1, max_seconds=60, drafts=True)
-    finally:
-        provider.close()
-    adopted = assist.adopt(repo, owner, queued["run_id"], expected_version=1)
-    if drafts["states"] != {"completed": 1} or adopted["versions"][-1]["author"] != "model":
-        raise SafeError("dev_verification_failed")
-    run.ctx["plan"] = plan["id"]
-
-
 def denial(run):
-    from . import action_plans
     from .research import sessions
     repo, negative, ctx = run.repo, run.ctx["negative"], run.ctx
     reads = []
     if "item" in ctx:
         reads.append(lambda: repo.get_item(negative, ctx["item"]))
-    if "plan" in ctx:
-        reads.append(lambda: action_plans.get_plan(repo, negative, ctx["plan"]))
     if "session" in ctx:
         reads.append(lambda: sessions.get_session(repo, negative, ctx["session"]))
     for read in reads:
@@ -219,9 +197,10 @@ def aggregate(run):
 
 
 STEPS = {"schema": schema, "policy": policy, "synthetic_import": synthetic_import, "fake_card": fake_card,
-         "research": research, "plan_draft": plan_draft, "denial": denial, "aggregate": aggregate}
+         "research": research, "denial": denial, "aggregate": aggregate}
 # The live plan: the subset that fits 180 requests in the rehearsal (see docs/phase3-dev-verification.md).
-PLAN = ("schema", "policy", "plan_draft", "denial", "aggregate")
+# The recorded live run also included a "plan_draft" step; it was retired with Plans (2026-11-05 cleanup).
+PLAN = ("schema", "policy", "denial", "aggregate")
 
 
 def verify(run: Run, plan=PLAN) -> None:

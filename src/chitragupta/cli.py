@@ -67,7 +67,7 @@ def parser():
                      help="'fake' (offline) or 'openrouter' (pinned zero-price route only; refused until pinned).")
     run.add_argument("--work", choices=["cards", "workflows", "drafts"], default="cards",
                      help="'cards' (routine cards/categories), 'workflows' (queued lesson, tutor and memory runs) or "
-                          "'drafts' (queued research/brainstorm/plan drafts); the last two use the fake provider only.")
+                          "'drafts' (queued research drafts); the last two use the fake provider only.")
     run.add_argument("--diagnostic-log", metavar="PATH",
                      help="Opt-in JSON-lines provider diagnostics under the ignored tmp/ directory (fixed fields only; "
                           "never prompts, content, responses or keys).")

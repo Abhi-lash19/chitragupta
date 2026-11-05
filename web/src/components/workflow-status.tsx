@@ -1,5 +1,5 @@
 "use client";
-// Shared action feedback for research, brainstorms, plans and drafts (Phase 3 M5-M7). A failure always names
+// Shared action feedback for research, connections and AI spending. A failure always names
 // the API's fixed error code; a stale version (412) is reported as a change made elsewhere, never overwritten.
 import type { ReactNode } from "react";
 import type { ApiError } from "@/lib/api/client";
@@ -18,7 +18,6 @@ const CODE_TEXT: Record<string, string> = {
   url_port_refused: "That address uses a port that is not allowed.",
   resource_not_in_item: "That address is not one of the item's links.",
   citation_mismatch: "A quote does not match the evidence text exactly.",
-  policy_required: "Nothing was queued: model drafts need an active learning policy.",
   budget_exhausted: "Nothing was queued: a spending cap was reached.",
   context_too_large: "The material is too long to send. Nothing is ever cut short.",
   invalid_state: "Not possible in the current state.",
@@ -41,7 +40,7 @@ const CODE_TEXT: Record<string, string> = {
   nothing_relevant: "Nothing saved in your library covers this.",
   ai_provider_failed: "Sarvam failed while doing this. Anything it charged is recorded in the allowance. Try again later.",};
 
-export const STALE_TEXT = "This changed since you looked — review and retry. Nothing was overwritten.";
+const STALE_TEXT = "This changed since you looked — review and retry. Nothing was overwritten.";
 
 /** The message for a failed action; `what` says what did not happen, e.g. "Nothing was saved." */
 export function failure(error: ApiError, what: string): Message {
@@ -60,24 +59,4 @@ export function Status({ message, onReload, reloadLabel = "Reload", children }: 
       {children}
     </div>
   );
-}
-
-/** One labelled list of short lines (brainstorm and plan sections); nothing when empty unless `empty` is given. */
-export function LineList({ title, items, empty }: { title: string; items: string[]; empty?: string }) {
-  if (!items.length && !empty) return null;
-  return (
-    <div className="flex flex-col gap-1">
-      <h4 className="text-base font-semibold text-ink">{title}</h4>
-      {items.length ? (
-        <ul className="flex list-disc flex-col gap-1 pl-6">
-          {items.map((line, n) => <li key={n} dir="auto" className="bidi-isolate text-base text-ink-2 wrap-anywhere">{line}</li>)}
-        </ul>
-      ) : <p className="text-base text-ink-3">{empty}</p>}
-    </div>
-  );
-}
-
-/** Splits a one-item-per-line text area into trimmed, non-empty lines. */
-export function toLines(value: string): string[] {
-  return value.split("\n").map((line) => line.trim()).filter(Boolean);
 }

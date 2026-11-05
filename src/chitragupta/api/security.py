@@ -248,10 +248,7 @@ class SecurityMiddleware:
                                                   or path.startswith("/api/v1/lessons/")
                                                   and path.endswith(("/versions", "/messages"))
                                                   or path == "/api/v1/memory/clear"
-                                                  or path in ("/api/v1/connections/dismiss", "/api/v1/brainstorms",
-                                                              "/api/v1/plans", "/api/v1/drafts")
-                                                  or path.startswith(("/api/v1/brainstorms/", "/api/v1/plans/"))
-                                                  and path.endswith(("/versions", "/control"))
+                                                  or path == "/api/v1/drafts"
                                                   or path == "/api/v1/research"
                                                   or path.startswith("/api/v1/research/")
                                                   and path.endswith(("/resources", "/fetches", "/assessments",

@@ -1,8 +1,8 @@
-"""Model-assisted drafts under `/api/v1/drafts` (Phase 3C/3D M6/M7).
+"""Model-assisted research drafts under `/api/v1/drafts` (Phase 3C M6).
 
 Queueing records work only: no request runs a worker or contacts a provider (`learning-run --work
 drafts` is the explicit bounded processor). Adoption needs If-Match with the parent's current version
-(report number, brainstorm number or plan version), so a late draft never replaces a manual edit.
+(the report number), so a late draft never replaces a manual edit.
 """
 from typing import Annotated
 

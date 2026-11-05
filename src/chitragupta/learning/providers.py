@@ -469,28 +469,10 @@ def fake_research_draft(request: dict) -> dict:
             "claims": [], "limitations": ["No permitted evidence."], "follow_ups": []}
 
 
-def fake_brainstorm(request: dict) -> dict:
-    return {"version": 1, "uses": ["A small synthetic experiment based on the selected items"],
-            "alternatives": ["Read more before trying anything"], "assumptions": ["Fake output: nothing was analysed"],
-            "missing_evidence": ["Whether the idea works outside the saved posts"], "risks": ["May not generalise"]}
-
-
-def fake_plan(request: dict) -> dict:
-    return {"version": 1, "goal": request["goal"][:500],
-            "assumptions": ["Fake output: a suggestion, not an analysis"], "prerequisites": [],
-            "risks": ["Unverified idea"], "success_criteria": ["A measurable result you define"],
-            "steps": [{"title": "Write down what success looks like", "detail": "Synthetic suggested step."},
-                      {"title": "Try the smallest version", "detail": ""}]}
-
-
 def fake_output(payload: dict) -> dict:
     """Deterministic contract-valid output for each operation, derived only from its DTO."""
     if "research_request" in payload:
         return fake_research_draft(payload["research_request"])
-    if "brainstorm_request" in payload:
-        return fake_brainstorm(payload["brainstorm_request"])
-    if "plan_request" in payload:
-        return fake_plan(payload["plan_request"])
     if "lesson_request" in payload:
         return fake_lesson(payload["lesson_request"])
     if "tutor_request" in payload:

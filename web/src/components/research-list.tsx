@@ -13,8 +13,6 @@ import { ErrorState } from "./states";
 import { Badge, Button, Card, LiveStatus, PageHeader, SectionTitle, Skeleton, StatePanel, TextAreaField } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
 
-const LINK = "inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2";
-
 function NewResearch() {
   const api = useApi();
   const router = useRouter();
@@ -62,11 +60,7 @@ export function ResearchIndex() {
   const uiState = sessions.status === "error" ? "error" : !list ? "loading" : list.length ? "ready" : "empty";
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-6">
-      <PageHeader title="Research" description={<>
-        Research happens only when you ask. Nothing is searched, fetched, sent to a model or saved until you grant a permission
-        for that exact question and address.{" "}
-        <Link href="/plans" prefetch={false} className={LINK}>Plans and brainstorms</Link>
-      </>} />
+      <PageHeader title="Research" description="Research happens only when you ask. Nothing is searched, fetched, sent to a model or saved until you grant a permission for that exact question and address." />
       {sessions.status === "error" ? <ErrorState error={sessions.error} onRetry={reload} /> : (
         <div className="grid gap-8 xl:grid-cols-5">
           <section aria-labelledby="research-list-heading" className="flex min-w-0 flex-col gap-4 xl:col-span-3">

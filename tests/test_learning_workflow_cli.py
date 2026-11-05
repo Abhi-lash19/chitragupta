@@ -93,19 +93,25 @@ class WorkflowCliTests(LearningDatabaseCase):
                                   "--provider", "fake", "--work", "everything")[0], 2)
 
     def test_drafts_run_only_with_work_drafts_and_the_fake_provider(self):
-        from chitragupta import action_plans
         from chitragupta.learning import assist
+        from chitragupta.research import reports, sessions
+        from tests.test_research_permissions import URL, Fetcher, extractor
         self.setup_policy()
         with LibraryRepository(self.path) as repo:
-            plan = action_plans.create_plan(repo, "alice", body={"goal": "Try retries"},
-                                            client_operation_id="plan-op-0001")
-            assist.queue(repo, "alice", "plan", plan["id"], client_operation_id="draft-op-0001")
+            session = sessions.create_session(repo, "alice", question="How do retries work?",
+                                              client_operation_id="research-op-0001")
+            resource = sessions.add_resource(repo, "alice", session["id"], url=URL)
+            sessions.set_permissions(repo, "alice", session["id"], expected_version=0, grant=[
+                {"action": a, "resource_id": resource["id"]}
+                for a in ("fetch_exact_url", "save_evidence", "disclose_evidence_to_model")])
+            sessions.run_fetch(repo, "alice", session["id"], resource["id"], fetcher=Fetcher(), extractor=extractor)
+            assist.queue(repo, "alice", "research_draft", session["id"], client_operation_id="draft-op-0001")
         self.assertEqual(self.run_workflows()[1]["stopped"], "no_due_work")          # lesson loop ignores drafts
         self.assertEqual(self.run_workflows("--work", "drafts", "--provider", "openrouter")[0:2],
                          (2, {"error": "provider_not_verified"}))
         code, summary = self.run_workflows("--work", "drafts")
         self.assertEqual((code, summary["work"], summary["states"]), (0, "drafts", {"completed": 1}))
         with LibraryRepository(self.path) as repo:
-            [draft] = assist.drafts(repo, "alice", "plan", plan["id"])
-            self.assertEqual((draft["proposal"]["state"], action_plans.get_plan(repo, "alice", plan["id"])["version"]),
-                             ("proposed", 1))                                    # proposed, never applied
+            [draft] = assist.drafts(repo, "alice", "research_draft", session["id"])
+            self.assertEqual((draft["proposal"]["state"], reports.assessments(repo, "alice", session["id"])),
+                             ("proposed", []))                                   # proposed, never applied

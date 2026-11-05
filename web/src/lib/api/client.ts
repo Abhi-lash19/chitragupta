@@ -1,20 +1,18 @@
 // The one narrow interface every component depends on (plan section 4, O10).
 import type {
   Annotation, AnnotationUpdate, Batch, BatchAction, BatchList, BatchRequest, CardList, CategoryList, CategoryState,
-  CategoryUpdate, Coverage, CurrentRevisionRequest, Dashboard, ErasurePreview, ErasureRequest, ErasureResult, ErrorCode,
-  Health, ImportPreview, ImportRun, ImportRunDetail, ImportRunPage, ItemDetail, ItemPage, KnowledgeCard, LearningRun,
-  ListQuery, Policy, PolicyState, PolicyUpdate, Provenance, ReconcileResult, RelatedList, RemovalState, RevisionDetail,
-  RevisionList, SearchQuery, SessionRequest, SessionState, Topic, TopicDeleteResult, TopicItemPage, TopicMergeResult,
-  TopicPage, AuthoredSection, Lesson, LessonDepth, LessonList, MemoryAction, MemoryList, MemorySettings, MemorySettingsUpdate,
-  MemoryUpdateResult, ProgressUpdate, QueuedRun, SourceSelection, TurnAccepted, TutorAction, TutorMessageList,
-  Adopted, Assessment, AssessmentCreate, AssessmentList, Brainstorm, BrainstormBody, BrainstormCreate, BrainstormList, ConnectionList,
-  DraftCreate, DraftKind, DraftList, DraftRun, FetchResults, PermissionUpdate, Plan, PlanAction, PlanBody, PlanCreate,
-  PlanList, PlanVersion, Report, ReportReviewIn, ResearchCreate, ResearchEvidence, ResearchList, ResearchResource,
-  ResearchSession, ResourceCreate, StepStatus, LearnConversation, LearnEvent,
-  ArchiveResult, ItemPlacements, LibraryMap, MapSearch, MapSort, MapStatus, NodeCreate, NodePage, NodeUpdate, NodeView,
-  PlacementAction, ReviewPage, GitHubRepo, GitHubStatus,
-  AiFeature, AskConversation, AskEvent, AskHome, AskQuestion, Connections, FeatureSpending, InvestigationReview,
-  InvestigationStart, LimitsUpdate, Spending,
+  CategoryUpdate, Coverage, CurrentRevisionRequest, Dashboard, ErasurePreview, ErasureRequest, ErasureResult,
+  ErrorCode, Health, ImportPreview, ImportRun, ImportRunDetail, ImportRunPage, ItemDetail, ItemPage, KnowledgeCard,
+  LearningRun, ListQuery, Policy, PolicyState, PolicyUpdate, Provenance, ReconcileResult, RelatedList, RemovalState,
+  RevisionDetail, RevisionList, SearchQuery, SessionRequest, SessionState, Topic, TopicDeleteResult, TopicItemPage,
+  TopicMergeResult, TopicPage, AuthoredSection, Lesson, LessonDepth, LessonList, MemoryAction, MemoryList,
+  MemorySettings, MemorySettingsUpdate, MemoryUpdateResult, ProgressUpdate, QueuedRun, SourceSelection, TurnAccepted,
+  TutorAction, TutorMessageList, Assessment, AssessmentCreate, AssessmentList, FetchResults, PermissionUpdate, Report,
+  ReportReviewIn, ResearchCreate, ResearchEvidence, ResearchList, ResearchResource, ResearchSession, ResourceCreate,
+  LearnConversation, LearnEvent, ArchiveResult, ItemPlacements, LibraryMap, MapSearch, MapSort, MapStatus, NodeCreate,
+  NodePage, NodeUpdate, NodeView, PlacementAction, ReviewPage, GitHubRepo, GitHubStatus, AiFeature, AskConversation,
+  AskEvent, AskHome, AskQuestion, Connections, FeatureSpending, InvestigationReview, InvestigationStart, LimitsUpdate,
+  Spending,
 } from "./types";
 
 export interface ApiClient {
@@ -119,33 +117,6 @@ export interface ApiClient {
   /** Research with Sarvam (D-75): each starts one background step and returns the session; poll `getResearch`. */
   suggestResearchSources(id: string): Promise<ResearchSession>;
   writeResearchReport(id: string): Promise<ResearchSession>;
-
-  // Phase 3 M7: speculative brainstorms, tracked plans (steps are never performed) and connections.
-  createBrainstorm(body: BrainstormCreate): Promise<Brainstorm>;
-  listBrainstorms(): Promise<BrainstormList>;
-  getBrainstorm(id: string): Promise<Brainstorm>;
-  /** `expectedNumber` is the latest brainstorm version number, or 0 when none exists. */
-  addBrainstormVersion(id: string, body: BrainstormBody, expectedNumber: number): Promise<Brainstorm>;
-  deleteBrainstorm(id: string): Promise<void>;
-  listPlans(): Promise<PlanList>;
-  createPlan(body: PlanCreate): Promise<Plan>;
-  getPlan(id: string): Promise<Plan>;
-  /** Edit, reorder or delete steps as a new version; `expectedVersion` is the plan's `version`. */
-  updatePlan(id: string, body: PlanBody, expectedVersion: number): Promise<Plan>;
-  deletePlan(id: string): Promise<void>;
-  setPlanStep(id: string, stepId: string, status: StepStatus, expectedVersion: number): Promise<Plan>;
-  controlPlan(id: string, action: PlanAction, expectedVersion: number): Promise<Plan>;
-  getPlanVersion(id: string, versionId: string): Promise<PlanVersion>;
-  listConnections(): Promise<ConnectionList>;
-  dismissConnection(itemA: string, itemB: string): Promise<void>;
-
-  // Model-assisted drafts: queueing only records the request; the owner's CLI worker makes the proposal.
-  queueDraft(body: DraftCreate): Promise<DraftRun>;
-  listDrafts(kind: DraftKind, parentId: string): Promise<DraftList>;
-  /** `expectedVersion` is the parent's current version as the person saw it; a stale one is refused (412). */
-  adoptDraft(runId: string, expectedVersion: number): Promise<Adopted>;
-  dismissDraft(runId: string): Promise<void>;
-  cancelDraft(runId: string): Promise<DraftRun>;
 
   // Learn: the server answers each question with a real model, in-process (no worker command).
   getLearn(itemId: string): Promise<LearnConversation>;

@@ -28,7 +28,8 @@ class Tables:
 
 
 WORKFLOW = Tables("workflow_runs", "workflow_attempts", "workflow_budget_links", ("lesson", "tutor", "memory"))
-ASSIST = Tables("assist_runs", "assist_attempts", "assist_budget_links", ("research_draft", "brainstorm", "plan"))
+# Brainstorm and plan drafts were retired (2026-11-05): their historical runs are never claimed again.
+ASSIST = Tables("assist_runs", "assist_attempts", "assist_budget_links", ("research_draft",))
 LINKS = WORKFLOW.links
 OPEN = ("queued", "budget_paused", "retry_wait")
 

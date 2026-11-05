@@ -49,8 +49,8 @@ export default defineConfig({
     { name: "integrated-learning", testMatch: /integrated\/70-learning\.spec\.ts/, dependencies: matrix.map((p) => p.name!), use: desktop },
     // Phase 3B: lessons, tutor and memory need the fake policy set by 70-learning.
     { name: "integrated-lessons", testMatch: /integrated\/80-lessons-memory\.spec\.ts/, dependencies: ["integrated-learning"], use: desktop },
-    // Phase 3C/3D: research, plans, brainstorms, connections and drafts (drafts need the same fake policy).
-    { name: "integrated-research", testMatch: /integrated\/90-research-plans\.spec\.ts/, dependencies: ["integrated-lessons"], use: desktop },
+    // Phase 3C: research, plus proof that the retired Plans/Brainstorms/Connections routes are gone.
+    { name: "integrated-research", testMatch: /integrated\/90-research\.spec\.ts/, dependencies: ["integrated-lessons"], use: desktop },
     // Learn: real streamed answers from the harness's loopback model stand-in, before security/erasure.
     { name: "integrated-learn", testMatch: /integrated\/75-learn\.spec\.ts/, dependencies: ["integrated-research"], use: desktop },
     // Library map: organizing ran in the background since the import; Sarvam decisions come after Learn's exact

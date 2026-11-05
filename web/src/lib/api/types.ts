@@ -128,38 +128,6 @@ export type Report = Schemas["Report"];
 export type ReportVersion = Schemas["ReportVersion"];
 export type ReportReviewIn = Schemas["ReportReviewIn"];
 
-// Phase 3 M7: speculative brainstorms, tracked action plans and explainable connections.
-export type Brainstorm = Schemas["Brainstorm"];
-export type BrainstormCreate = Schemas["BrainstormCreate"];
-export type BrainstormList = Schemas["BrainstormList"];
-export type BrainstormBody = Schemas["BrainstormBody"];
-export type BrainstormVersion = Schemas["BrainstormVersion"];
-export type Plan = Schemas["Plan"];
-export type PlanBody = Schemas["PlanBody"];
-export type PlanBodyOut = Schemas["PlanBodyOut"];
-export type PlanCreate = Schemas["PlanCreate"];
-export type PlanList = Schemas["PlanList"];
-export type PlanSummary = Schemas["PlanSummary"];
-export type PlanVersion = Schemas["PlanVersion"];
-export type PlanAction = Schemas["PlanControl"]["action"];
-export type PlanState = Plan["state"];
-export type StepStatus = Schemas["StepOut"]["status"];
-export type PlanStep = Schemas["StepOut"];
-export type Availability = Schemas["Availability"];
-export type Connection = Schemas["Connection"];
-export type ConnectionList = Schemas["ConnectionList"];
-
-// Model-assisted drafts: queued only on request, processed only by the owner's CLI worker, adopted explicitly.
-export type Draft = Schemas["Draft"];
-export type DraftList = Schemas["DraftList"];
-export type DraftRun = Schemas["DraftRun"];
-export type DraftKind = Draft["kind"];
-export type DraftCreate = Schemas["DraftCreate"];
-export type Adopted = Schemas["Adopted"];
-export type ResearchDraftBody = Schemas["ResearchDraftBody"];
-export type BrainstormDraftBody = Schemas["BrainstormDraftBody"];
-export type PlanDraftBody = Schemas["PlanDraftBody"];
-
 // Learn: a real model answers natural questions about one saved post, streamed and saved per post.
 export type LearnConversation = Schemas["LearnConversation"];
 export type LearnMessage = Schemas["LearnMessage"];
