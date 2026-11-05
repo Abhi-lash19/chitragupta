@@ -1,0 +1,749 @@
+{
+ "note": "S0 research evaluation set (2026-11-04): real PUBLIC documentation, specification and paper URLs with short quotes, collected for source-ranking and claim-support evaluation. No private or library data. Pages can change; quotes are re-verified by scripts/s0/extract_benchmark.py.",
+ "questions": [
+  {
+   "id": "r3-01",
+   "question": "In SQLite's WAL (write-ahead logging) mode, can readers and writers run concurrently, and how many writers can be active at once?",
+   "sources": [
+    {
+     "url": "https://www.sqlite.org/wal.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official SQLite WAL documentation; covers reader/writer concurrency, single writer, network filesystem limits."
+    },
+    {
+     "url": "https://www.sqlite.org/isolation.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official SQLite isolation page; explains WAL snapshot isolation and single-writer serialization."
+    },
+    {
+     "url": "https://www.sqlite.org/lockingv3.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official SQLite locking document for rollback-journal mode; defers WAL locking to another page."
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/SQLite",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Encyclopedia overview; mentions WAL enabling concurrent reads and writes."
+    },
+    {
+     "url": "https://www.sqlite.org/about.html",
+     "kind": "html",
+     "quality": "weak",
+     "note": "Official general overview of SQLite; does not discuss WAL or concurrency."
+    },
+    {
+     "url": "https://www.sqlite.org/json1.html",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "Official SQLite page about JSON functions; a different feature."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "In WAL mode, readers do not block writers and a writer does not block readers.",
+     "verdict": "supported",
+     "source": "https://www.sqlite.org/wal.html",
+     "quote": "WAL provides more concurrency as readers do not block writers and a writer does not block readers."
+    },
+    {
+     "claim": "WAL mode allows several connections to write to the same database simultaneously.",
+     "verdict": "contradicted",
+     "source": "https://www.sqlite.org/wal.html",
+     "quote": "since there is only one WAL file, there can only be one writer at a time"
+    },
+    {
+     "claim": "WAL mode uses exactly the same PENDING/EXCLUSIVE lock sequence as rollback-journal mode.",
+     "verdict": "insufficient",
+     "source": "https://www.sqlite.org/lockingv3.html",
+     "quote": "Locking for the newer write-ahead log or WAL mode is described separately."
+    }
+   ]
+  },
+  {
+   "id": "r3-02",
+   "question": "What does the HTTP Strict-Transport-Security max-age directive mean, and what header requirements must a site meet to be accepted onto the HSTS preload list?",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6797.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "RFC 6797, the HSTS specification; defines max-age, includeSubDomains and insecure-transport handling."
+    },
+    {
+     "url": "https://hstspreload.org/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official HSTS preload list submission site; lists the preload header requirements."
+    },
+    {
+     "url": "https://www.chromium.org/hsts/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Chromium project page describing the HSTS preload list."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "MDN reference for the header; explains max-age, preload status and HTTP behaviour."
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc8446.html",
+     "kind": "html",
+     "quality": "weak",
+     "note": "TLS 1.3 specification; related transport security but does not address HSTS or preloading."
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6265.html",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "RFC 6265 HTTP cookies; a different HTTP mechanism."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "To be preloaded, a site's HSTS header needs a max-age of at least one year.",
+     "verdict": "supported",
+     "source": "https://hstspreload.org/",
+     "quote": "The max-age must be at least 31536000 seconds (1 year)."
+    },
+    {
+     "claim": "User agents must honor a Strict-Transport-Security header even when it arrives over plain HTTP.",
+     "verdict": "contradicted",
+     "source": "https://www.rfc-editor.org/rfc/rfc6797.html",
+     "quote": "the UA MUST ignore any present STS header field(s)"
+    },
+    {
+     "claim": "Chrome removes a domain from the preload list within one week of a removal request.",
+     "verdict": "insufficient",
+     "source": "https://www.chromium.org/hsts/",
+     "quote": "These domains will be configured with HSTS out of the box."
+    }
+   ]
+  },
+  {
+   "id": "r3-03",
+   "question": "Under Content-Security-Policy, does a style-src policy without 'unsafe-inline' block inline style attributes, and which directives govern style elements versus style attributes?",
+   "sources": [
+    {
+     "url": "https://www.w3.org/TR/CSP3/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "W3C CSP Level 3; defines style-src, style-src-elem and style-src-attr."
+    },
+    {
+     "url": "https://www.w3.org/TR/CSP2/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "W3C CSP Level 2; style-src section on ignoring inline style without 'unsafe-inline'."
+    },
+    {
+     "url": "https://w3c.github.io/webappsec-csp/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "CSP Level 3 Editor's Draft (latest working text of the spec)."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "MDN reference for style-src with inline style, nonce and hash examples."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/img-src",
+     "kind": "html",
+     "quality": "weak",
+     "note": "Same header but a different directive (images); does not address inline styles."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/color",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "MDN page on the CSS color property; unrelated to CSP."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "CSP Level 3 has a separate directive, style-src-attr, that controls style attributes.",
+     "verdict": "supported",
+     "source": "https://www.w3.org/TR/CSP3/",
+     "quote": "The style-src-attr directive governs the behaviour of style attributes."
+    },
+    {
+     "claim": "A style-src policy never blocks inline style attributes; it only affects external stylesheets.",
+     "verdict": "contradicted",
+     "source": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src",
+     "quote": "Inline style attributes are also blocked"
+    },
+    {
+     "claim": "Hash sources for inline styles are supported identically in every browser.",
+     "verdict": "insufficient",
+     "source": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src",
+     "quote": "Alternatively, you can create hashes from your inline styles."
+    }
+   ]
+  },
+  {
+   "id": "r3-04",
+   "question": "What maximum line length does PEP 8 recommend for Python code, and what exceptions or variations does it allow?",
+   "sources": [
+    {
+     "url": "https://peps.python.org/pep-0008/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "PEP 8 itself; Maximum Line Length section (79/72, optional 99 for teams)."
+    },
+    {
+     "url": "https://docs.python.org/3/tutorial/controlflow.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official Python tutorial, 'Intermezzo: Coding Style' section restating the 79-character guidance."
+    },
+    {
+     "url": "https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official Black formatter documentation; its Line length section explains the 88-character default (primary for Black, not for PEP 8)."
+    },
+    {
+     "url": "https://google.github.io/styleguide/pyguide.html",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Google Python Style Guide; a reputable alternative guide that uses 80 characters."
+    },
+    {
+     "url": "https://peps.python.org/pep-0257/",
+     "kind": "html",
+     "quality": "weak",
+     "note": "PEP 257 docstring conventions; related style PEP but specifies no maximum line length."
+    },
+    {
+     "url": "https://peps.python.org/pep-0020/",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "PEP 20, The Zen of Python; does not address line length."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "PEP 8 recommends limiting all lines to 79 characters.",
+     "verdict": "supported",
+     "source": "https://peps.python.org/pep-0008/",
+     "quote": "Limit all lines to a maximum of 79 characters."
+    },
+    {
+     "claim": "The Python standard library allows lines of up to 99 characters.",
+     "verdict": "contradicted",
+     "source": "https://peps.python.org/pep-0008/",
+     "quote": "The Python standard library is conservative and requires limiting lines to 79 characters"
+    },
+    {
+     "claim": "PEP 8 officially endorses Black's 88-character default.",
+     "verdict": "insufficient",
+     "source": "https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html",
+     "quote": "defaults to 88 characters per line, which happens to be 10% over 80"
+    }
+   ]
+  },
+  {
+   "id": "r3-05",
+   "question": "Was distutils removed from the Python standard library in Python 3.12, and what deprecation period preceded the removal?",
+   "sources": [
+    {
+     "url": "https://docs.python.org/3/whatsnew/3.12.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official What's New in Python 3.12; records the PEP 632 removal of distutils."
+    },
+    {
+     "url": "https://peps.python.org/pep-0632/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "PEP 632, Deprecate distutils module; gives the 3.10/3.11 deprecation and 3.12 removal schedule."
+    },
+    {
+     "url": "https://docs.python.org/3.11/library/distutils.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Python 3.11 distutils documentation with the deprecation notice."
+    },
+    {
+     "url": "https://setuptools.pypa.io/en/latest/deprecated/distutils-legacy.html",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Setuptools (PyPA) guide on porting from distutils and its vendored copy."
+    },
+    {
+     "url": "https://peps.python.org/pep-0517/",
+     "kind": "html",
+     "quality": "weak",
+     "note": "PEP 517 build-system interface; related packaging topic but says nothing about the 3.12 removal."
+    },
+    {
+     "url": "https://docs.python.org/3/library/asyncio.html",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "Official asyncio documentation; unrelated standard library module."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "Code that imports distutils stops working in Python 3.12.",
+     "verdict": "supported",
+     "source": "https://peps.python.org/pep-0632/",
+     "quote": "Code that imports distutils will no longer work from Python 3.12."
+    },
+    {
+     "claim": "distutils was removed without any prior formal deprecation in Python 3.10 or 3.11.",
+     "verdict": "contradicted",
+     "source": "https://peps.python.org/pep-0632/",
+     "quote": "In Python 3.10 and 3.11, distutils will be formally marked as deprecated."
+    },
+    {
+     "claim": "The distutils provided by setuptools is API-identical to the removed standard library module.",
+     "verdict": "insufficient",
+     "source": "https://docs.python.org/3/whatsnew/3.12.html",
+     "quote": "if you still require it in Python 3.12 and beyond"
+    }
+   ]
+  },
+  {
+   "id": "r3-06",
+   "question": "How does PostgreSQL's MVCC let reads and writes proceed concurrently, and what happens to old row versions after UPDATE or DELETE?",
+   "sources": [
+    {
+     "url": "https://www.postgresql.org/docs/current/mvcc-intro.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official PostgreSQL MVCC introduction; snapshots and non-blocking reads/writes."
+    },
+    {
+     "url": "https://www.postgresql.org/docs/current/transaction-iso.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official PostgreSQL transaction isolation chapter."
+    },
+    {
+     "url": "https://www.postgresql.org/docs/current/routine-vacuuming.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official PostgreSQL routine vacuuming chapter; dead row versions and space reclamation."
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Multiversion_concurrency_control",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Encyclopedia article on MVCC in general, with PostgreSQL mentions."
+    },
+    {
+     "url": "https://www.postgresql.org/about/",
+     "kind": "html",
+     "quality": "weak",
+     "note": "Official general overview; lists MVCC as a feature without explaining it."
+    },
+    {
+     "url": "https://www.postgresql.org/docs/current/datatype-json.html",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "Official page on JSON data types; a different feature."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "Under PostgreSQL's MVCC, reading never blocks writing and writing never blocks reading.",
+     "verdict": "supported",
+     "source": "https://www.postgresql.org/docs/current/mvcc-intro.html",
+     "quote": "reading never blocks writing and writing never blocks reading"
+    },
+    {
+     "claim": "PostgreSQL implements a distinct Read Uncommitted isolation level that permits dirty reads.",
+     "verdict": "contradicted",
+     "source": "https://www.postgresql.org/docs/current/transaction-iso.html",
+     "quote": "Read Uncommitted mode behaves like Read Committed"
+    },
+    {
+     "claim": "PostgreSQL's MVCC outperforms lock-based databases on every workload.",
+     "verdict": "insufficient",
+     "source": "https://www.postgresql.org/docs/current/mvcc-intro.html",
+     "quote": "each SQL statement sees a snapshot of data"
+    }
+   ]
+  },
+  {
+   "id": "r3-07",
+   "question": "What architecture did the paper 'Attention Is All You Need' propose, does it use recurrence or convolutions, and what training cost and translation results did it report?",
+   "sources": [
+    {
+     "url": "https://arxiv.org/pdf/1706.03762",
+     "kind": "pdf",
+     "quality": "primary",
+     "note": "Full paper PDF on arXiv (reachable; served as application/pdf)."
+    },
+    {
+     "url": "https://arxiv.org/abs/1706.03762",
+     "kind": "html",
+     "quality": "primary",
+     "note": "arXiv abstract page of the paper."
+    },
+    {
+     "url": "https://research.google/pubs/attention-is-all-you-need/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Google Research publication page with the paper's abstract."
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Transformer_(deep_learning_architecture)",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Encyclopedia article on the Transformer architecture."
+    },
+    {
+     "url": "https://arxiv.org/abs/1810.04805",
+     "kind": "html",
+     "quality": "weak",
+     "note": "BERT paper; builds on Transformers but does not describe the original paper's design or results."
+    },
+    {
+     "url": "https://arxiv.org/abs/1512.03385",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "ResNet image recognition paper; unrelated."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "The Transformer relies on attention and dispenses with recurrence and convolutions.",
+     "verdict": "supported",
+     "source": "https://arxiv.org/abs/1706.03762",
+     "quote": "dispensing with recurrence and convolutions entirely"
+    },
+    {
+     "claim": "The Transformer needed weeks of training on hundreds of GPUs to reach its English-to-French result.",
+     "verdict": "contradicted",
+     "source": "https://arxiv.org/abs/1706.03762",
+     "quote": "after training for 3.5 days on eight GPUs"
+    },
+    {
+     "claim": "The paper showed the Transformer also outperforms recurrent models on speech recognition.",
+     "verdict": "insufficient",
+     "source": "https://research.google/pubs/attention-is-all-you-need/",
+     "quote": "Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task"
+    }
+   ]
+  },
+  {
+   "id": "r3-08",
+   "question": "How does speculative decoding speed up inference from autoregressive Transformers, and does it change the model's outputs or require retraining?",
+   "sources": [
+    {
+     "url": "https://arxiv.org/pdf/2211.17192",
+     "kind": "pdf",
+     "quality": "primary",
+     "note": "Leviathan et al., Fast Inference from Transformers via Speculative Decoding, PDF (reachable; application/pdf)."
+    },
+    {
+     "url": "https://arxiv.org/abs/2211.17192",
+     "kind": "html",
+     "quality": "primary",
+     "note": "arXiv abstract page of the paper."
+    },
+    {
+     "url": "https://proceedings.mlr.press/v202/leviathan23a.html",
+     "kind": "html",
+     "quality": "primary",
+     "note": "ICML 2023 (PMLR vol. 202) proceedings page for the paper."
+    },
+    {
+     "url": "https://research.google/blog/looking-back-at-speculative-decoding/",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Google Research blog retrospective explaining the technique for a general audience."
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Large_language_model",
+     "kind": "html",
+     "quality": "weak",
+     "note": "General LLM overview; does not explain speculative decoding."
+    },
+    {
+     "url": "https://arxiv.org/abs/1412.6980",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "Adam optimizer paper; unrelated to inference decoding."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "Speculative decoding speeds up sampling without changing the model's outputs.",
+     "verdict": "supported",
+     "source": "https://arxiv.org/abs/2211.17192",
+     "quote": "without any changes to the outputs"
+    },
+    {
+     "claim": "Speculative decoding requires retraining the target model or changing its architecture.",
+     "verdict": "contradicted",
+     "source": "https://arxiv.org/abs/2211.17192",
+     "quote": "Our method can accelerate existing off-the-shelf models without retraining or architecture changes"
+    },
+    {
+     "claim": "Speculative decoding gives at least a 10x speedup on every large language model.",
+     "verdict": "insufficient",
+     "source": "https://research.google/blog/looking-back-at-speculative-decoding/",
+     "quote": "Speculative decoding is the application of speculative sampling to inference from autoregressive models, like transformers."
+    }
+   ]
+  },
+  {
+   "id": "r3-09",
+   "question": "How does LoRA (Low-Rank Adaptation) reduce the cost of fine-tuning large language models, and does it add inference latency?",
+   "sources": [
+    {
+     "url": "https://arxiv.org/pdf/2106.09685",
+     "kind": "pdf",
+     "quality": "primary",
+     "note": "Hu et al., LoRA paper PDF (reachable; application/pdf)."
+    },
+    {
+     "url": "https://arxiv.org/abs/2106.09685",
+     "kind": "html",
+     "quality": "primary",
+     "note": "arXiv abstract page of the LoRA paper."
+    },
+    {
+     "url": "https://github.com/microsoft/LoRA",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official loralib implementation repository by the authors."
+    },
+    {
+     "url": "https://huggingface.co/docs/peft/main/en/conceptual_guides/lora",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Hugging Face PEFT conceptual guide to LoRA."
+    },
+    {
+     "url": "https://huggingface.co/docs/peft/index",
+     "kind": "html",
+     "quality": "weak",
+     "note": "PEFT library landing page; general parameter-efficient fine-tuning overview without LoRA specifics."
+    },
+    {
+     "url": "https://arxiv.org/abs/1512.03385",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "ResNet image recognition paper; unrelated."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "LoRA keeps the pre-trained weights frozen and trains injected low-rank matrices instead.",
+     "verdict": "supported",
+     "source": "https://arxiv.org/abs/2106.09685",
+     "quote": "freezes the pre-trained model weights and injects trainable rank decomposition matrices into each layer"
+    },
+    {
+     "claim": "LoRA adapters add noticeable inference latency compared with full fine-tuning.",
+     "verdict": "contradicted",
+     "source": "https://arxiv.org/abs/2106.09685",
+     "quote": "no additional inference latency"
+    },
+    {
+     "claim": "LoRA can only be used with PyTorch models.",
+     "verdict": "insufficient",
+     "source": "https://arxiv.org/abs/2106.09685",
+     "quote": "We release a package that facilitates the integration of LoRA with PyTorch models"
+    }
+   ]
+  },
+  {
+   "id": "r3-10",
+   "question": "Is FlashAttention an exact or approximate attention algorithm, and how does it reduce memory traffic on GPUs?",
+   "sources": [
+    {
+     "url": "https://arxiv.org/pdf/2205.14135",
+     "kind": "pdf",
+     "quality": "primary",
+     "note": "Dao et al., FlashAttention paper PDF (reachable; application/pdf)."
+    },
+    {
+     "url": "https://arxiv.org/abs/2205.14135",
+     "kind": "html",
+     "quality": "primary",
+     "note": "arXiv abstract page of the FlashAttention paper."
+    },
+    {
+     "url": "https://github.com/Dao-AILab/flash-attention",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official implementation repository by the authors."
+    },
+    {
+     "url": "https://huggingface.co/docs/text-generation-inference/conceptual/flash_attention",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Hugging Face TGI conceptual explanation of HBM/SRAM and Flash Attention."
+    },
+    {
+     "url": "https://arxiv.org/abs/2004.05150",
+     "kind": "html",
+     "quality": "weak",
+     "note": "Longformer; a different (sparse, linear-scaling) attention approach that does not describe FlashAttention."
+    },
+    {
+     "url": "https://arxiv.org/abs/1412.6980",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "Adam optimizer paper; unrelated."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "FlashAttention uses tiling to cut memory reads and writes between GPU HBM and on-chip SRAM.",
+     "verdict": "supported",
+     "source": "https://arxiv.org/abs/2205.14135",
+     "quote": "uses tiling to reduce the number of memory reads/writes between GPU high bandwidth memory (HBM) and GPU on-chip SRAM"
+    },
+    {
+     "claim": "FlashAttention is an approximate attention method that trades model quality for speed.",
+     "verdict": "contradicted",
+     "source": "https://arxiv.org/abs/2205.14135",
+     "quote": "We propose FlashAttention, an IO-aware exact attention algorithm"
+    },
+    {
+     "claim": "FlashAttention-2 doubles training throughput on H100 GPUs compared with FlashAttention-1.",
+     "verdict": "insufficient",
+     "source": "https://github.com/Dao-AILab/flash-attention",
+     "quote": "This new release of FlashAttention-2 has been tested on several GPT-style models, mostly on A100 GPUs."
+    }
+   ]
+  },
+  {
+   "id": "r3-11",
+   "question": "In the Retrieval-Augmented Generation (RAG) paper by Lewis et al., what are the parametric and non-parametric memories, and how does RAG compare with parametric-only seq2seq models?",
+   "sources": [
+    {
+     "url": "https://arxiv.org/pdf/2005.11401",
+     "kind": "pdf",
+     "quality": "primary",
+     "note": "Lewis et al., Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks, PDF (reachable; application/pdf)."
+    },
+    {
+     "url": "https://arxiv.org/abs/2005.11401",
+     "kind": "html",
+     "quality": "primary",
+     "note": "arXiv abstract page of the RAG paper."
+    },
+    {
+     "url": "https://ai.meta.com/blog/retrieval-augmented-generation-streamlining-the-creation-of-intelligent-natural-language-processing-models/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Official Meta AI announcement blog by the authoring lab."
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Retrieval-augmented_generation",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Encyclopedia article on RAG, citing the 2020 paper."
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Information_retrieval",
+     "kind": "html",
+     "quality": "weak",
+     "note": "General information retrieval overview; does not describe the RAG model."
+    },
+    {
+     "url": "https://arxiv.org/abs/1512.03385",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "ResNet image recognition paper; unrelated."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "RAG's non-parametric memory is a dense vector index of Wikipedia accessed by a neural retriever.",
+     "verdict": "supported",
+     "source": "https://arxiv.org/abs/2005.11401",
+     "quote": "the non-parametric memory is a dense vector index of Wikipedia, accessed with a pre-trained neural retriever"
+    },
+    {
+     "claim": "RAG's generator is trained from scratch rather than starting from a pre-trained model.",
+     "verdict": "contradicted",
+     "source": "https://arxiv.org/abs/2005.11401",
+     "quote": "where the parametric memory is a pre-trained seq2seq model"
+    },
+    {
+     "claim": "RAG completely eliminates hallucinated content in generated answers.",
+     "verdict": "insufficient",
+     "source": "https://ai.meta.com/blog/retrieval-augmented-generation-streamlining-the-creation-of-intelligent-natural-language-processing-models/",
+     "quote": "RAG looks and acts like a standard seq2seq model, meaning it takes in one sequence and outputs a corresponding sequence."
+    }
+   ]
+  },
+  {
+   "id": "r3-12",
+   "question": "What is chain-of-thought prompting, and does its benefit depend on language model scale?",
+   "sources": [
+    {
+     "url": "https://arxiv.org/pdf/2201.11903",
+     "kind": "pdf",
+     "quality": "primary",
+     "note": "Wei et al., Chain-of-Thought Prompting Elicits Reasoning in Large Language Models, PDF (reachable; application/pdf)."
+    },
+    {
+     "url": "https://arxiv.org/abs/2201.11903",
+     "kind": "html",
+     "quality": "primary",
+     "note": "arXiv abstract page of the chain-of-thought paper."
+    },
+    {
+     "url": "https://research.google/blog/language-models-perform-reasoning-via-chain-of-thought/",
+     "kind": "html",
+     "quality": "primary",
+     "note": "Google Research blog post by the authoring team summarizing the results."
+    },
+    {
+     "url": "https://en.wikipedia.org/wiki/Prompt_engineering",
+     "kind": "html",
+     "quality": "secondary",
+     "note": "Encyclopedia article on prompt engineering with a chain-of-thought section."
+    },
+    {
+     "url": "https://arxiv.org/abs/2005.14165",
+     "kind": "html",
+     "quality": "weak",
+     "note": "GPT-3 few-shot learning paper; related prompting work but does not cover chain-of-thought."
+    },
+    {
+     "url": "https://arxiv.org/abs/1412.6980",
+     "kind": "html",
+     "quality": "off_topic",
+     "note": "Adam optimizer paper; unrelated."
+    }
+   ],
+   "claims": [
+    {
+     "claim": "Chain of thought refers to generating a series of intermediate reasoning steps.",
+     "verdict": "supported",
+     "source": "https://arxiv.org/abs/2201.11903",
+     "quote": "a series of intermediate reasoning steps"
+    },
+    {
+     "claim": "Chain-of-thought prompting helps equally at every model size, including small models.",
+     "verdict": "contradicted",
+     "source": "https://research.google/blog/language-models-perform-reasoning-via-chain-of-thought/",
+     "quote": "the benefits of chain of thought prompting only materialize with a sufficient number of model parameters (around 100B)"
+    },
+    {
+     "claim": "Chain-of-thought prompting was first evaluated on code-generation benchmarks.",
+     "verdict": "insufficient",
+     "source": "https://arxiv.org/abs/2201.11903",
+     "quote": "surpassing even finetuned GPT-3 with a verifier"
+    }
+   ]
+  }
+ ]
+}

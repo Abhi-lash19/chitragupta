@@ -10,7 +10,10 @@ import re
 import sys
 
 MAX_TEXT = 200_000
-SKIP = {"script", "style", "noscript", "template", "svg", "math", "iframe", "object", "embed", "canvas", "head"}
+SKIP = {"script", "style", "noscript", "template", "svg", "math", "iframe", "object", "embed", "canvas"}
+# Elements HTML allows inside <head>. Any other start tag, or non-whitespace text, ends the head implicitly:
+# authors may omit </head> (generated W3C/WHATWG specifications do), and parsers then continue in the body.
+HEAD_CONTENT = {"title", "base", "link", "meta", "style", "script", "noscript", "template"}
 BLOCK = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "table", "section",
          "article", "header", "footer", "blockquote", "pre", "hr", "dd", "dt", "main", "aside", "nav", "figure"}
 VOID = {"br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"}
@@ -20,8 +23,16 @@ class _Text(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts, self.title, self.skipping, self.in_title, self.skipped = [], [], 0, False, 0
+        self.in_head, self.head_seen = False, False
 
     def handle_starttag(self, tag, attrs):
+        if tag == "head":
+            if not self.head_seen:                      # a later stray <head> is ignored, as browsers do
+                self.in_head = self.head_seen = True
+                self.skipped += 1
+            return
+        if self.in_head and tag not in HEAD_CONTENT and not self.skipping:
+            self.in_head = False                        # body content: the head has ended without </head>
         if tag == "title":
             self.in_title = True
         elif tag in SKIP and tag not in VOID:
@@ -31,7 +42,9 @@ class _Text(HTMLParser):
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
-        if tag == "title":
+        if tag == "head":
+            self.in_head = False
+        elif tag == "title":
             self.in_title = False
         elif tag in SKIP and self.skipping:
             self.skipping -= 1
@@ -42,7 +55,10 @@ class _Text(HTMLParser):
         if self.in_title:
             self.title.append(data)
         elif not self.skipping:
-            self.parts.append(data)
+            if self.in_head and data.strip():
+                self.in_head = False                    # text cannot be in the head: the body has begun
+            if not self.in_head:
+                self.parts.append(data)
 
 
 def extract(body: bytes, content_type: str, charset: str | None) -> dict:

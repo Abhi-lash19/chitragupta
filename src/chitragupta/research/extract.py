@@ -24,7 +24,7 @@ from ..contracts import SafeError
 from . import fetch
 
 EXTRACTOR = "chitragupta-stdlib-html"
-EXTRACTOR_VERSION = "1"
+EXTRACTOR_VERSION = "2"           # 2: <head> ends implicitly (pages that omit </head> keep their text)
 WORKER = Path(__file__).with_name("extract_worker.py")
 
 

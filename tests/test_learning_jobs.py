@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 import json
 import sqlite3
+from unittest.mock import patch
 
 from chitragupta.contracts import SafeError
 from chitragupta.ingestion import parse_export_bytes
@@ -43,6 +44,13 @@ class LearningCase(OfflineCase):
         self.addCleanup(self.repo.close)
         self.repo.migrate()
         self.clock = Clock()
+        # Repository writes (import, revision selection, removal) queue learning work through
+        # jobs.sync_learning, which reads jobs.utcnow() as production must. Give those paths the same fake
+        # clock as every explicit call, so a policy made at T0 is judged at test time, not at the wall clock
+        # (it used to expire for real at T0 + 7 days, failing whatever ran after 2026-11-04 12:00 UTC).
+        patcher = patch.object(jobs, "utcnow", self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def load(self, payload, owner="alice"):
         return self.repo.commit_export(parse_export_bytes(json.dumps(payload).encode()), owner_id=owner)
@@ -360,6 +368,22 @@ class CardIntegrityTests(Small):
                                    current)[0][0], "stale")
         self.assertEqual(self.rows("SELECT state FROM analysis_runs WHERE item_id=? AND revision_id=?", item_id,
                                    other)[0][0], "queued")
+
+    def test_a_repository_write_after_policy_expiry_queues_nothing(self):
+        """The expiry still holds on the repository-triggered path: once the policy has expired, selecting
+        another revision stales the old card but queues no new work."""
+        self.load(envelope(record(1, text="A different invented revision of note one.")))
+        self.run_worker()
+        item_id = self.rows("SELECT id FROM items WHERE external_id=?", record(1)["id"])[0][0]
+        current = self.rows("SELECT current_revision_id FROM items WHERE id=?", item_id)[0][0]
+        other = next(r[0] for r in self.rows("SELECT id FROM item_revisions WHERE item_id=?", item_id) if r[0] != current)
+        self.clock.at = T0 + timedelta(days=8)                       # the 7-day policy has expired
+        self.repo.select_current_revision("alice", item_id, other, current)
+        self.assertEqual(self.rows("SELECT state FROM knowledge_cards WHERE item_id=? AND revision_id=?", item_id,
+                                   current)[0][0], "stale")
+        self.assertEqual(self.rows("SELECT count(*) FROM analysis_runs WHERE item_id=? AND revision_id=?", item_id,
+                                   other)[0][0], 0)
+        self.assertIsNone(jobs.usable_policy(self.repo, "alice", self.clock()))
 
 
 class ErasureAndGuardTests(Small):

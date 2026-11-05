@@ -73,3 +73,7 @@ coverage/
 /CLAUDE.md
 /CLAUDE.local.md
 /.claude/
+
+# Local Spec Kit configuration, assessments, and generated Codex skills
+/.specify/
+/.agents/skills/speckit-*/

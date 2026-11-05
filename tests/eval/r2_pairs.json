@@ -1,0 +1,185 @@
+{
+ "note": "S0 evaluation set (2026-11-04). Every item, author and link is INVENTED for retrieval evaluation; links use reserved example domains. See docs/learn-research-ask-plan.md section 16.",
+ "pairs": [
+  {
+   "a": "r1-013",
+   "b": "r1-012",
+   "type": "contradicts",
+   "why": "r1-013 claims KV eviction with sink tokens is lossless on long documents, while r1-012 says eviction breaks needle-style recall because evicted facts are gone."
+  },
+  {
+   "a": "r1-023",
+   "b": "r1-022",
+   "type": "contradicts",
+   "why": "r1-023 says speculative decoding is a free speedup even at peak traffic, while r1-022 says it hurts throughput on a saturated, busy server."
+  },
+  {
+   "a": "r1-041",
+   "b": "r1-042",
+   "type": "same_idea",
+   "why": "Both explain reciprocal rank fusion as summing 1/(60+rank) so keyword and vector scores never need calibrating."
+  },
+  {
+   "a": "r1-006",
+   "b": "r1-007",
+   "type": "same_idea",
+   "why": "Both describe continuous (iteration-level) batching, where requests join and leave the running batch at every decode step."
+  },
+  {
+   "a": "r1-024",
+   "b": "r1-018",
+   "type": "builds_on",
+   "why": "r1-024 extends the draft-and-verify scheme of r1-018 by replacing the separate draft model with extra prediction heads on the main model."
+  },
+  {
+   "a": "r1-009",
+   "b": "r1-006",
+   "type": "builds_on",
+   "why": "r1-009 adds chunked prefill to the continuous batching of r1-006 to stop long new prompts from stalling running decodes."
+  },
+  {
+   "a": "r1-060",
+   "b": "r1-041",
+   "type": "uses",
+   "why": "hybridseek merges its FTS5 and vector result lists with the reciprocal rank fusion formula described in r1-041."
+  },
+  {
+   "a": "r1-083",
+   "b": "r1-055",
+   "type": "alternative_to",
+   "why": "Both filter out irrelevant retrieved passages: r1-083 with a small LLM yes/no gate, r1-055 with a calibrated cross-encoder score threshold."
+  },
+  {
+   "a": "r1-003",
+   "b": "r1-056",
+   "type": "unrelated",
+   "why": "Both mention caching, but r1-003 is about browser HTTP caching of HTML while r1-056 is about LLM prompt prefix caching."
+  },
+  {
+   "a": "r1-008",
+   "b": "r1-006",
+   "type": "unrelated",
+   "why": "Both mention batches, but r1-008 is a nightly invoice export job while r1-006 is GPU request scheduling for LLM serving."
+  },
+  {
+   "a": "r1-101",
+   "b": "r1-102",
+   "type": "same_idea",
+   "why": "Both recommend that a coding agent run tests after each individual edit rather than batching them at the end."
+  },
+  {
+   "a": "r1-167",
+   "b": "r1-200",
+   "type": "same_idea",
+   "why": "Both warn about typosquatted registry packages and advise checking new dependency names and pinning with hashes."
+  },
+  {
+   "a": "r1-101",
+   "b": "r1-103",
+   "type": "contradicts",
+   "why": "One says to run the test suite after every agent edit, the other calls that wasteful and says to batch changes and run only affected tests."
+  },
+  {
+   "a": "r1-118",
+   "b": "r1-120",
+   "type": "contradicts",
+   "why": "One stresses that SQLite WAL still allows only one writer at a time, the other claims WAL makes SQLite effectively multi-writer."
+  },
+  {
+   "a": "r1-142",
+   "b": "r1-143",
+   "type": "contradicts",
+   "why": "One tells Rust beginners cloning to get unstuck is fine, the other says that advice prevents them from learning ownership."
+  },
+  {
+   "a": "r1-121",
+   "b": "r1-122",
+   "type": "builds_on",
+   "why": "The tokenizer gotcha refines the FTS5 setup from the first post by adding porter stemming so word variants match."
+  },
+  {
+   "a": "r1-121",
+   "b": "r1-123",
+   "type": "alternative_to",
+   "why": "SQLite FTS5 and Postgres tsvector with a GIN index are alternative built-in full-text search options that avoid a separate search server."
+  },
+  {
+   "a": "r1-104",
+   "b": "r1-116",
+   "type": "uses",
+   "why": "The loopkit harness can execute agent tool commands through sandbox-run containers via its executor setting."
+  },
+  {
+   "a": "r1-116",
+   "b": "r1-197",
+   "type": "unrelated",
+   "why": "Both mention a sandbox, but one is a container tool for AI agent commands and the other is a children's play sandbox in a park."
+  },
+  {
+   "a": "r1-125",
+   "b": "r1-124",
+   "type": "unrelated",
+   "why": "Both mention an index, but one is a Postgres partial database index and the other is a stock market index fund."
+  },
+  {
+   "a": "r1-201",
+   "b": "r1-204",
+   "type": "same_idea",
+   "why": "Both give the same rule of thumb that 4-bit weights need about half a byte per parameter, putting a 13B model near 6.5 GB plus a couple of GB of headroom."
+  },
+  {
+   "a": "r1-203",
+   "b": "r1-201",
+   "type": "builds_on",
+   "why": "The KV-cache post extends the weights-only sizing rule by explaining the context-dependent memory that the rule leaves out."
+  },
+  {
+   "a": "r1-232",
+   "b": "r1-227",
+   "type": "builds_on",
+   "why": "The measurement post quantifies the Odia token-fertility problem raised in the earlier post and reports a vocabulary-extension fix."
+  },
+  {
+   "a": "r1-237",
+   "b": "r1-241",
+   "type": "contradicts",
+   "why": "One credits daily spaced-repetition reviews for long-term retention while the other says a year of flashcards failed and summaries worked better."
+  },
+  {
+   "a": "r1-257",
+   "b": "r1-258",
+   "type": "contradicts",
+   "why": "One accepts pie charts for two or three parts with a dominant slice, the other rejects pie charts even for two slices."
+  },
+  {
+   "a": "r1-242",
+   "b": "r1-238",
+   "type": "alternative_to",
+   "why": "A four-folder action-based system is offered instead of the bottom-up, hand-linked atomic-notes approach."
+  },
+  {
+   "a": "r1-230",
+   "b": "r1-233",
+   "type": "uses",
+   "why": "The code-mixed Hinglish post ran its text through translit-kit to map romanized spelling variants to one Devanagari form."
+  },
+  {
+   "a": "r1-203",
+   "b": "r1-278",
+   "type": "unrelated",
+   "why": "Both say cache, but one is the model KV cache in GPU memory and the other is a web browser caching static files."
+  },
+  {
+   "a": "r1-227",
+   "b": "r1-286",
+   "type": "unrelated",
+   "why": "Both discuss tokens, but one means subword pieces of Odia text and the other means speculative crypto coins."
+  },
+  {
+   "a": "r1-231",
+   "b": "r1-293",
+   "type": "unrelated",
+   "why": "Both mention a transformer, but one is a neural text classifier and the other is an electrical distribution transformer that failed."
+  }
+ ]
+}

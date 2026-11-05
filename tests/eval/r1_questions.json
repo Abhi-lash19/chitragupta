@@ -1,0 +1,979 @@
+{
+ "note": "S0 evaluation set (2026-11-04). Every item, author and link is INVENTED for retrieval evaluation; links use reserved example domains. See docs/learn-research-ask-plan.md section 16.",
+ "questions": [
+  {
+   "id": "qa-01",
+   "mode": "learn",
+   "anchor": "r1-006",
+   "question": "If new requests keep joining the running batch, what stops one request with a huge prompt from stalling everyone who is already generating?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-009",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-080",
+     "paragraph": 2,
+     "grade": 2
+    },
+    {
+     "item": "r1-077",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-078",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-02",
+   "mode": "learn",
+   "anchor": "r1-014",
+   "question": "If the attention cache lives in fixed blocks, can many requests that start with the same long system prompt share a single copy of it?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-017",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-062",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-020",
+     "paragraph": 3,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-03",
+   "mode": "learn",
+   "anchor": "r1-018",
+   "question": "When does this guess-then-check trick fail to make generation any faster?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-019",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-022",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-040",
+     "paragraph": 3,
+     "grade": 2
+    }
+   ]
+  },
+  {
+   "id": "qa-04",
+   "mode": "learn",
+   "anchor": "r1-035",
+   "question": "How can I decide which retrieved passages to throw away, instead of always passing a fixed top 5 to the model?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-055",
+     "paragraph": 4,
+     "grade": 2
+    },
+    {
+     "item": "r1-083",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-084",
+     "paragraph": null,
+     "grade": 2
+    }
+   ]
+  },
+  {
+   "id": "qa-05",
+   "mode": "learn",
+   "anchor": "r1-056",
+   "question": "Why would my hit rate stay near zero even though almost all of the text I send is identical on every call?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-057",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-070",
+     "paragraph": 2,
+     "grade": 2
+    },
+    {
+     "item": "r1-062",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-06",
+   "mode": "learn",
+   "anchor": "r1-048",
+   "question": "How do I tell whether a small gain on my labeled question set is a real improvement or just noise?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-100",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-065",
+     "paragraph": 5,
+     "grade": 2
+    },
+    {
+     "item": "r1-075",
+     "paragraph": 5,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-07",
+   "mode": "ask",
+   "anchor": null,
+   "question": "Why does a compressed low-bit copy of a model produce text faster on a laptop than the full-precision original, when it is doing the same amount of math?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-029",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-078",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-030",
+     "paragraph": 4,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-08",
+   "mode": "ask",
+   "anchor": null,
+   "question": "My meaning-based search can't find exact error codes or function names. What should I change?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-039",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-060",
+     "paragraph": 4,
+     "grade": 2
+    },
+    {
+     "item": "r1-043",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-041",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-09",
+   "mode": "ask",
+   "anchor": null,
+   "question": "How big should the pieces be when I split documents for retrieval, and how do I keep enough context around each piece?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-031",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-032",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-050",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-045",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-10",
+   "mode": "ask",
+   "anchor": null,
+   "question": "What biases do I need to correct for when a model grades other models' answers?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-071",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-072",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-075",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-093",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-052",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-11",
+   "mode": "ask",
+   "anchor": null,
+   "question": "Can I trust public leaderboard scores when picking a model for my own product?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-074",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-068",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-069",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-028",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-12",
+   "mode": "ask",
+   "anchor": null,
+   "question": "Should I just paste my whole document collection into a very long context window instead of building retrieval?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-063",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-064",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-054",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qa-13",
+   "mode": "ask",
+   "anchor": null,
+   "question": "What learning rate, batch size and loss should I use to fine-tune an embedding model on my own bookmarks with contrastive training?",
+   "answerable": false,
+   "relevant": []
+  },
+  {
+   "id": "qa-14",
+   "mode": "ask",
+   "anchor": null,
+   "question": "How do I split a large model across several GPUs with tensor parallelism to serve it?",
+   "answerable": false,
+   "relevant": []
+  },
+  {
+   "id": "qb-01",
+   "mode": "learn",
+   "anchor": "r1-153",
+   "question": "How can I tell whether a type parameter in my TypeScript function is actually earning its place, and what do good uses of it look like?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-187",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-157",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-154",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-156",
+     "paragraph": 3,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-02",
+   "mode": "learn",
+   "anchor": "r1-101",
+   "question": "What other practices keep an AI coding assistant's edit-and-verify cycle fast and stop it from retrying the same failure forever?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-178",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-104",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-103",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-03",
+   "mode": "learn",
+   "anchor": "r1-158",
+   "question": "How do I introduce a nonce-based script policy on an older website without breaking existing pages?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-159",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-189",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-188",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-04",
+   "mode": "learn",
+   "anchor": "r1-140",
+   "question": "Once borrowing makes sense, what do I need to understand to share state safely between threads and spawned async tasks in Rust?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-186",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-144",
+     "paragraph": null,
+     "grade": 2
+    }
+   ]
+  },
+  {
+   "id": "qb-05",
+   "mode": "learn",
+   "anchor": "r1-167",
+   "question": "Apart from look-alike package names, what other attacks through public package registries should our build pipeline defend against, and how?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-169",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-168",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-170",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-150",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-06",
+   "mode": "learn",
+   "anchor": "r1-127",
+   "question": "Besides fusing keyword and embedding results, what else improves which saved notes come back for a query?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-192",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-191",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-122",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-07",
+   "mode": "ask",
+   "anchor": null,
+   "question": "How do I change the structure of a big production table without downtime or stalling writes?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-130",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-137",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-138",
+     "paragraph": null,
+     "grade": 2
+    }
+   ]
+  },
+  {
+   "id": "qb-08",
+   "mode": "ask",
+   "anchor": null,
+   "question": "Is it worth writing scripts that undo database schema changes, or is there a better recovery strategy?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-135",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-136",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-134",
+     "paragraph": 4,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-09",
+   "mode": "ask",
+   "anchor": null,
+   "question": "How do I make sure tests written by an AI model actually detect bugs instead of just passing?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-108",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-109",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-110",
+     "paragraph": 3,
+     "grade": 1
+    },
+    {
+     "item": "r1-177",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-10",
+   "mode": "ask",
+   "anchor": null,
+   "question": "Our automated pull request reviewer annoys developers with low-value remarks. How do we make its feedback worth reading?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-106",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-107",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-175",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-176",
+     "paragraph": 2,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-11",
+   "mode": "ask",
+   "anchor": null,
+   "question": "What is the safe way to let my server download an image from a link that a user pastes in?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-164",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-166",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-165",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-12",
+   "mode": "ask",
+   "anchor": null,
+   "question": "When is the database's own built-in text search good enough that I can skip running a dedicated search engine?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-121",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-123",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-183",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qb-13",
+   "mode": "ask",
+   "anchor": null,
+   "question": "How do I set up logical replication between two Postgres clusters to do a major version upgrade with near-zero downtime?",
+   "answerable": false,
+   "relevant": []
+  },
+  {
+   "id": "qb-14",
+   "mode": "ask",
+   "anchor": null,
+   "question": "How do I sign container images in CI and verify those signatures at deploy time using keyless signing?",
+   "answerable": false,
+   "relevant": []
+  },
+  {
+   "id": "qc-01",
+   "mode": "ask",
+   "anchor": null,
+   "question": "Will a 13B model quantized to 4 bits fit on my graphics card, and what besides the weights uses up memory?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-201",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-204",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-203",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-205",
+     "paragraph": 1,
+     "grade": 2
+    }
+   ]
+  },
+  {
+   "id": "qc-02",
+   "mode": "ask",
+   "anchor": null,
+   "question": "If my hosted web app relies on an AGPL component, am I obliged to release my code?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-220",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-221",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-223",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-219",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-222",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-03",
+   "mode": "ask",
+   "anchor": null,
+   "question": "What habits help me actually retain what I read instead of forgetting it within a week?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-237",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-239",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-240",
+     "paragraph": 1,
+     "grade": 2
+    },
+    {
+     "item": "r1-241",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-246",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-248",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-04",
+   "mode": "ask",
+   "anchor": null,
+   "question": "What tokenization problems should I expect when working with Hindi or Odia text?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-227",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-232",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-236",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-229",
+     "paragraph": 3,
+     "grade": 2
+    },
+    {
+     "item": "r1-228",
+     "paragraph": null,
+     "grade": 1
+    },
+    {
+     "item": "r1-230",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-05",
+   "mode": "ask",
+   "anchor": null,
+   "question": "Is a pie chart a good way to show category shares on a dashboard?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-257",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-258",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-263",
+     "paragraph": 1,
+     "grade": 1
+    },
+    {
+     "item": "r1-259",
+     "paragraph": 2,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-06",
+   "mode": "ask",
+   "anchor": null,
+   "question": "What documents do I need to apply for a visa to attend a conference abroad?",
+   "answerable": false,
+   "relevant": []
+  },
+  {
+   "id": "qc-07",
+   "mode": "ask",
+   "anchor": null,
+   "question": "How should an early-stage product team decide what to build when users keep sending feature requests?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-268",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-269",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-270",
+     "paragraph": 1,
+     "grade": 2
+    },
+    {
+     "item": "r1-267",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-08",
+   "mode": "learn",
+   "anchor": "r1-202",
+   "question": "What other ways to cut my GPU's power draw and heat did I save, and what are the risks?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-208",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-212",
+     "paragraph": 2,
+     "grade": 2
+    },
+    {
+     "item": "r1-211",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-213",
+     "paragraph": null,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-09",
+   "mode": "learn",
+   "anchor": "r1-216",
+   "question": "How does Apache-2.0 compare with MIT in what it requires from me when I ship someone else's code?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-217",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-226",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-215",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-218",
+     "paragraph": 2,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-10",
+   "mode": "learn",
+   "anchor": "r1-238",
+   "question": "What other ways of organizing personal notes did I bookmark, including ones that push back on hand-linked notes?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-242",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-243",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-245",
+     "paragraph": 1,
+     "grade": 1
+    }
+   ]
+  },
+  {
+   "id": "qc-11",
+   "mode": "learn",
+   "anchor": "r1-252",
+   "question": "Besides this hackathon, which funded programs (fellowships, mentorships or grants, not job openings) did I save that someone early in their career could apply to?",
+   "answerable": true,
+   "relevant": [
+    {
+     "item": "r1-249",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-253",
+     "paragraph": null,
+     "grade": 2
+    },
+    {
+     "item": "r1-254",
+     "paragraph": null,
+     "grade": 2
+    }
+   ]
+  },
+  {
+   "id": "qc-12",
+   "mode": "learn",
+   "anchor": "r1-293",
+   "question": "How do utilities test a transformer's insulating oil for moisture before it fails?",
+   "answerable": false,
+   "relevant": []
+  }
+ ]
+}
