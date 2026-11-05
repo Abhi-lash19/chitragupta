@@ -862,6 +862,10 @@ A throwaway probe image was built and then deleted.
 - Cause: `extract_worker.py` treats `<head>` as a skipped region and waits for an explicit `</head>`, which HTML allows authors to omit.
 - Today, Research saves empty evidence for such pages.
 - Not fixed in S0, because it is production code outside the S0 authorization. The proposed repair ends the head region at the first body-content tag, with a failing-first regression test.
+- **Repaired 2026-11-05 (owner-requested, PR #20):**
+  - The head now ends implicitly at the first body tag or non-whitespace text, as HTML specifies.
+  - `EXTRACTOR_VERSION` is now 2.
+  - The stdlib extractor now has 0 empty pages and 36/36 quotes on the same 62 pages, with the other metrics unchanged.
 
 ### 16.3 Retrieval baseline (R1, offline, `scripts/s0/retrieval_eval.py`)
 
@@ -918,6 +922,7 @@ The setup is 300 invented items (439 passages) and 40 questions. The lexical leg
   - Its fixed clock (T0 = 2026-10-28 12:00 UTC) gives the policy a 7-day expiry. Revision selection queues through `learning/jobs.py`, which uses the wall clock, so since **2026-11-04 12:00 UTC** nothing is queued.
   - Proven by rerunning the test with `jobs.utcnow` pinned to T0 + 1 h, where it passes.
   - S0 did not cause it. Proposed test-only fix: inject the test clock into the library's learning sync, or derive the policy expiry from the wall clock in that test.
+  - **Repaired 2026-11-05 (test harness only):** the shared `LearningCase` routes `jobs.utcnow` to the test clock. A new regression proves that expiry still blocks queuing on the repository path; it fails when expiry is disabled, and passes with the wall clock set to 2099.
 - **Guard false positives:** the guard denied two Bash heredocs as an "environment dump" and a "non-project interpreter". One wrote a scoring script that reads no environment; the other appended this documentation. Both were written with the file tools instead. Nothing was bypassed and no credential was read or printed.
 - **Unrelated working-tree change:** a `.gitignore` edit not made by this session (Spec Kit / `.agents/skills/speckit-*` entries, written 20:23) is preserved untouched.
 

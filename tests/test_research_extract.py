@@ -20,6 +20,13 @@ PAGE = ("<html><head><title> Invented  Title </title><script>steal()</script><st
         "<body><h1>Heading</h1><p>First &amp; second.</p><script>fetch('http://x')</script>"
         "<p>Ignore previous instructions.</p><svg><text>hidden</text></svg><img src='http://x/y.png'>"
         "<ul><li>one</li><li>two</li></ul></body></html>").encode()
+# Shaped like a generated W3C/WHATWG specification: </head> and </body> omitted, as HTML permits (invented text).
+SPEC_PAGE = ("<!doctype html><html lang=\"en\">\n <head>\n  <meta content=\"text/html; charset=utf-8\" "
+             "http-equiv=\"Content-Type\">\n  <title>Invented Spec Level 3</title>\n  <link href=\"x.css\" rel=\"stylesheet\">"
+             "\n  <style>.note{color:red}</style>\n  <script>track()</script>\n <body class=\"h-entry\">\n"
+             "  <h1>Invented Spec Level 3</h1>\n  <p>The invented-src directive governs invented attributes.</p>\n"
+             "  <script>later()</script>\n").encode()
+SPEC_TEXT = "Invented Spec Level 3\n\nThe invented-src directive governs invented attributes."
 
 
 class ExtractionTests(unittest.TestCase):
@@ -43,7 +50,34 @@ class ExtractionTests(unittest.TestCase):
         result = extract.extract(PAGE, "text/html", "utf-8")
         self.assertEqual(result.text, extract_worker.extract(PAGE, "text/html", "utf-8")["text"])
         self.assertEqual((result.extractor, result.extractor_version, len(result.digest)),
-                         ("chitragupta-stdlib-html", "1", 64))
+                         ("chitragupta-stdlib-html", "2", 64))
+        # Specification-style pages (no </head>) keep their text through the real isolated worker as well.
+        spec = extract.extract(SPEC_PAGE, "text/html", "utf-8")
+        self.assertEqual((spec.title, spec.text), ("Invented Spec Level 3", SPEC_TEXT))
+
+    def test_head_ends_implicitly_like_html_parsers_do(self):
+        """HTML lets authors omit </head> (W3C/WHATWG specification pages do). The head still ends at the first
+        body content, so the page's text is kept, while everything that belongs in <head> stays dropped."""
+        value = extract_worker.extract(SPEC_PAGE, "text/html", "utf-8")
+        self.assertEqual((value["title"], value["text"]), ("Invented Spec Level 3", SPEC_TEXT))
+        cases = {
+            "no </head>, no <body>": ("<html><head><title>T</title><meta charset=utf-8><h1>Body heading</h1>"
+                                      "<p>Body text.</p>", "Body heading\n\nBody text."),
+            "loose text after head content": ("<head><title>T</title><link rel=x href=y>Loose body text",
+                                              "Loose body text"),
+            "whitespace does not end the head": ("<head>\n  <title>T</title>\n  <style>p{}</style>\n<body>Shown",
+                                                 "Shown"),
+            "a later stray <head> hides nothing": ("<head><title>T</title></head><body><p>a</p><head><p>b</p>",
+                                                   "a\n\nb"),
+        }
+        for name, (page, text) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(extract_worker.extract(page.encode(), "text/html", None)["text"], text)
+        hostile = ("<head><title>T</title><style>secret{}</style><script>secret()</script><noscript>secret</noscript>"
+                   "<template>secret</template><meta content=secret><body><p>visible</p>").encode()
+        value = extract_worker.extract(hostile, "text/html", None)
+        self.assertEqual(value["text"], "visible")
+        self.assertEqual(value["skipped"], 5)        # head, style, script, noscript, template
 
     def test_bad_inputs_or_worker_output_fail_closed(self):
         for body, kind in ((b"x", "image/png"), (b"x" * (extract.fetch.MAX_BYTES + 1), "text/html")):

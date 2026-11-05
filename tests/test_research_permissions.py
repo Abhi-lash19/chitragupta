@@ -87,7 +87,7 @@ class PermissionTests(ResearchCase):
         [evidence] = sessions.get_session(self.repo, "alice", self.session["id"], at=self.clock())["evidence"]
         full = sessions.get_evidence(self.repo, "alice", self.session["id"], evidence["id"])
         self.assertEqual((full["text"], full["requested_url"], full["extractor"]),
-                         ("Invented examined text.", URL, "chitragupta-stdlib-html/1"))
+                         ("Invented examined text.", URL, "chitragupta-stdlib-html/2"))
         with self.assertRaises(sqlite3.DatabaseError):
             self.repo.connection.execute("UPDATE research_evidence SET text='changed'")
         with self.assertRaises(sqlite3.DatabaseError):

@@ -95,6 +95,30 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 
 ### Current handover (2026-11-02)
 
+- **PR #20 repairs (2026-11-05, Claude Code; self-review), on branch `docs/learn-research-ask-s0`.** These
+  are owner-requested fixes only; S1–S7 have not started.
+  - **CI failure (= the date-dependent test).**
+    - **Cause:** repository writes queue learning work through `jobs.sync_learning`, which reads the wall
+      clock (correctly). The shared test harness created its policy with a fixed 2026-10-28 clock and a 7-day
+      expiry. From 2026-11-04 12:00 UTC the policy was expired for real and nothing was queued, so line 361
+      raised `IndexError`.
+    - **Fix (test harness only; production expiry unchanged):** `LearningCase` routes `jobs.utcnow` to the
+      test clock. New regression `test_a_repository_write_after_policy_expiry_queues_nothing`.
+  - **Spec-page extraction.**
+    - **Cause:** `extract_worker.py` skipped `<head>` until an explicit `</head>`, which HTML allows authors
+      to omit, so pages such as W3C CSP3 lost all their text.
+    - **Fix:** the head ends at the first body tag or text, as HTML specifies; `EXTRACTOR_VERSION` 1 → 2 for
+      new evidence. New regression `test_head_ends_implicitly_like_html_parsers_do`, plus an isolated-worker
+      check.
+  - **Tests:**
+    - Windows full suite: 483 run / 480 pass / 3 skip / 0 fail.
+    - Linux CI replica (backend image venv, the same `requirements-docker.lock`, `unittest discover -q`,
+      no network, read-only mounts): 483 run / 472 pass / 11 skip / 0 fail.
+    - A wall clock forced to 2099 passes, and the expiry mutation is caught.
+  - **GitHub CI:** not readable from this machine (no `gh`; the private repo's API returns 404 without a
+    token). It is confirmed only once the owner pushes and the PR checks run.
+  - **Unchanged:** the `.gitignore` Spec Kit change is preserved and not part of these fixes.
+
 - **S0 of the Learn/Research/Ask plan (D-77, 2026-11-04, Claude Code; self-review): PASS.** Details are in
   [plan section 16](learn-research-ask-plan.md#16-s0-results-2026-11-04-claude-code-self-review).
   - **Spend:** ₹0.5872 of the ₹5 S0 cap (56 Sarvam calls; S0 ledger only, not the app ledger).
