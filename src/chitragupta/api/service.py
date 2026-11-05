@@ -27,7 +27,8 @@ RESEARCH_READS = {"list_research", "get_research", "list_research_fetches", "get
 RESEARCH_WRITES = {"create_research", "update_research_question", "close_research", "add_research_resource",
                    "set_research_permissions", "fetch_research_resources", "delete_research_evidence",
                    "assess_research_claim", "save_research_report", "review_research_report", "delete_research",
-                   "suggest_research_sources", "write_research_report"}
+                   "suggest_research_sources", "write_research_report", "start_investigation",
+                   "stop_investigation", "review_investigation"}
 PLANNING_READS = {"list_connections", "list_brainstorms", "get_brainstorm", "list_plans", "get_plan",
                   "get_plan_version"}
 PLANNING_WRITES = {"dismiss_connection", "create_brainstorm", "add_brainstorm_version", "delete_brainstorm",
@@ -46,6 +47,14 @@ LIBRARY_MAP_WRITES = {"map_organize", "map_decide", "map_cancel", "create_map_no
 # GitHub Stars: read-only sync from GitHub's API in the in-process sync thread; local backend only.
 GITHUB_READS = {"github_status", "github_repo"}
 GITHUB_WRITES = {"github_sync"}
+# Ask My Library and connections (S5): answers stream from the in-process runner; typing and explaining a
+# connection are explicit owner actions. Local backend only.
+ASK_READS = {"ask_home", "ask_conversation", "ask_attach", "item_connections"}
+ASK_WRITES = {"ask_send", "ask_continue", "ask_stop", "ask_delete"}
+LINK_ACTIONS = {"classify_connections", "explain_connection"}
+# AI platform: the spending view and owner-set limits (local backend only).
+AI_READS = {"ai_spending"}
+AI_WRITES = {"set_ai_limits"}
 MEMORY_READS = {"get_memory_settings", "list_memory"}
 MEMORY_WRITES = {"set_memory_settings", "update_memory", "delete_memory", "clear_memory"}
 ITEM_STATES = {"queued": "queued", "leased": "active", "retry_wait": "retry", "approval_paused": "paused",
@@ -328,7 +337,8 @@ def draft_call(repository, owner, operation, **arguments):
     return {"kind": rows[0]["kind"], "parent_id": rows[0]["parent_id"]}
 
 
-def research_read(repository, owner, operation, active_runs=frozenset(), **arguments):
+def research_read(repository, owner, operation, active_runs=frozenset(), active_investigations=frozenset(),
+                  **arguments):
     from ..research import assist, reports, sessions
     with repository.snapshot():
         if operation == "list_research_assessments":
@@ -343,16 +353,19 @@ def research_read(repository, owner, operation, active_runs=frozenset(), **argum
         if operation == "list_research_fetches":
             return {"fetches": session["fetches"]}
         row = sessions._session(repository, owner, arguments["session_id"])
-        return session | assist.session_extras(repository, owner, row, set(active_runs))
+        from ..research import investigate
+        return session | assist.session_extras(repository, owner, row, set(active_runs)) | {
+            "investigation": investigate.latest(repository, owner, row["id"], set(active_investigations))}
 
 
 def research_write(service, repository, owner, operation, **arguments):
     """Research writes; a returned session also carries its anchor, Sarvam runs and suggestions."""
     result = _research_write(service, repository, owner, operation, **arguments)
     if isinstance(result, dict) and "permissions" in result and "runs" not in result:
-        from ..research import assist, sessions
+        from ..research import assist, investigate, sessions
         row = sessions._session(repository, owner, result["id"])
-        result = result | assist.session_extras(repository, owner, row, service.research_ai.active_runs())
+        result = result | assist.session_extras(repository, owner, row, service.research_ai.active_runs()) | {
+            "investigation": investigate.latest(repository, owner, row["id"], service.investigations.active_runs())}
     return result
 
 
@@ -391,7 +404,21 @@ def _research_write(service, repository, owner, operation, **arguments):
         kind = "suggest" if operation == "suggest_research_sources" else "report"
         service.research_ai.start(repository, owner, session_id, kind)
         return research_read(repository, owner, "get_research", active_runs=service.research_ai.active_runs(),
-                             session_id=session_id)
+                             active_investigations=service.investigations.active_runs(), session_id=session_id)
+    if operation in ("start_investigation", "stop_investigation", "review_investigation"):
+        investigations = service.investigations
+        if operation == "start_investigation":
+            caps = dict(arguments["caps"])
+            if caps.get("micros") is None:
+                caps.pop("micros", None)
+            investigations.start(repository, owner, session_id, caps=caps, review_sources=arguments["review_sources"])
+        elif operation == "stop_investigation":
+            investigations.stop(repository, owner, session_id, arguments["run_id"])
+        else:
+            investigations.review(repository, owner, session_id, arguments["run_id"], exclude=arguments["exclude"],
+                                  proceed=arguments["proceed"])
+        return research_read(repository, owner, "get_research", active_runs=service.research_ai.active_runs(),
+                             active_investigations=investigations.active_runs(), session_id=session_id)
     if operation == "fetch_research_resources":
         if not service.settings.research_fetch:
             raise SafeError("research_fetch_disabled")
@@ -475,15 +502,18 @@ def learn_read(service, repository, owner, operation, **arguments):
     earlier = runner.live(arguments["answer_id"])
     with repository.snapshot():
         row = conversations.answer_row(repository, owner, arguments["answer_id"])
+        saved = conversations.context_rows(repository, owner, [row["id"]]).get(row["id"], [])
     live = runner.live(row["id"]) or earlier
-    return {"answer": conversations.message_view(row, None if live is None else {"content": ""}), "live": live}
+    return {"answer": conversations.message_view(row, None if live is None else {"content": ""}, None,
+                                                 [c.ref() for c in saved]), "live": live}
 
 
 def learn_write(service, repository, owner, operation, **arguments):
     from ..learn import conversations
     runner = service.learn
     if operation == "learn_send":
-        return runner.send(repository, owner, arguments["item_id"], arguments["text"], arguments.get("files"))
+        return runner.send(repository, owner, arguments["item_id"], arguments["text"], arguments.get("files"),
+                           arguments.get("context"))
     if operation == "learn_continue":
         return runner.continue_answer(repository, owner, arguments["answer_id"])
     if operation == "learn_stop":
@@ -518,6 +548,66 @@ def map_status(service, repository, owner) -> dict:
             "decide": {"posts_per_call": decide.POSTS_PER_CALL, "call_worst_micros": call_worst}}
 
 
+def connections_view(service, repository, owner, item_id) -> dict:
+    from ..knowledge import links
+    from ..organize.embedder import TAG
+    ready = service.organizer.embedder.issue() is None
+    with repository.snapshot():
+        found = links.neighbours(repository, owner, item_id, TAG if ready else None)
+        summaries = visible_summaries(repository, owner, [e["item_id"] for e in found])
+    return {"item_id": item_id, "embeddings_ready": ready,
+            "connections": [{k: v for k, v in e.items() if k != "item_id"} | {"item": summaries[e["item_id"]]}
+                            for e in found if e["item_id"] in summaries]}
+
+
+def ask_read(service, repository, owner, operation, **arguments):
+    from ..ask import store
+    from ..learn import conversations
+    runner = service.ask
+    if operation == "item_connections":
+        return connections_view(service, repository, owner, arguments["item_id"])
+    if operation == "ask_home":
+        with repository.snapshot():
+            return {"conversations": store.conversations_list(repository, owner), "setup": runner.setup(),
+                    "budget": conversations.budget(repository)}
+    if operation == "ask_conversation":
+        before = runner.snapshot_all()
+        return store.view(repository, owner, arguments["conversation_id"],
+                          lambda answer_id: before.get(answer_id) or runner.snapshot(answer_id))
+    earlier = runner.live(arguments["answer_id"])
+    with repository.snapshot():
+        row = store.answer_row(repository, owner, arguments["answer_id"])
+        saved = store.context_rows(repository, owner, [row["id"]]).get(row["id"], [])
+    live = runner.live(row["id"]) or earlier
+    return {"answer": store.message_view(row, None if live is None else {"content": ""}, None, [c.ref() for c in saved]),
+            "live": live, "conversation_id": row["conversation_id"]}
+
+
+def ask_write(service, repository, owner, operation, **arguments):
+    from ..ask import store
+    runner = service.ask
+    if operation == "ask_send":
+        return runner.send(repository, owner, arguments["conversation_id"], arguments["text"], arguments.get("context"),
+                           arguments["general"])
+    if operation == "ask_continue":
+        return runner.continue_answer(repository, owner, arguments["answer_id"])
+    if operation == "ask_stop":
+        with repository.snapshot():
+            store.answer_row(repository, owner, arguments["answer_id"])        # owner-scoped existence
+        runner.stop(owner, arguments["answer_id"])
+        return None
+    runner.recover(repository)
+    store.delete(repository, owner, arguments["conversation_id"], runner.conversation_active)
+    return None
+
+
+def knowledge_pending(organizer, repository, owner) -> bool:
+    """Sources the passage index has not caught up with (new, changed, vanished, or vectors missing)."""
+    from ..knowledge import index
+    from ..organize.embedder import TAG
+    return index.has_pending(repository, owner, TAG if organizer.embedder.issue() is None else None)
+
+
 def library_map_read(service, repository, owner, operation, **arguments):
     from ..organize import store, views
     from ..organize.embedder import TAG
@@ -529,7 +619,8 @@ def library_map_read(service, repository, owner, operation, **arguments):
             # (e.g. after a restart or an import made while the model was missing). Checked before the read,
             # so a status read already reports the run it started.
             if store.open_job(repository, owner) is not None or (
-                    organizer.auto_ready() and store.pending(repository, owner, TAG, limit=1)):
+                    organizer.auto_ready() and store.pending(repository, owner, TAG, limit=1)) or (
+                    organizer.index_ready() and knowledge_pending(organizer, repository, owner)):
                 organizer.wake()
     if operation == "map_status":
         result = map_status(service, repository, owner)
@@ -611,6 +702,13 @@ def library_map_write(service, repository, owner, operation, **arguments):
         return views.item_view(repository, owner, arguments["item_id"])
 
 
+def _is_repo(repository, owner, item_id) -> bool:
+    rows = repository._batch([("SELECT namespace FROM items WHERE owner_id=? AND id=?", (owner, item_id))])[0]
+    if not rows:
+        raise SafeError("not_found")
+    return rows[0][0] == "github"
+
+
 def safe_failure(error):
     if isinstance(error, SafeError):
         if error.code.startswith(("remote_", "libsql_")) or error.code == "foreign_keys_unavailable":
@@ -646,6 +744,21 @@ class LocalService:
         self.github = GitHubSync(self)     # no I/O until the server starts or the owner opens GitHub
         from ..research.assist import ResearchAI
         self.research_ai = ResearchAI(self)   # no I/O until the owner starts a Sarvam research step
+        from ..ask.runner import AskRunner
+        self.ask = AskRunner(self)            # Ask My Library answers (S5); no I/O until asked
+        from ..knowledge.links import Links
+        self.links = Links(self)              # connection typing/explanations (owner actions only)
+        from ..research.investigate import Investigations
+        self.investigations = Investigations(self)   # Research-this runs (S6); no I/O until started
+
+    def live_spends(self) -> set[str]:
+        """Open ledger holds owned by a live run of any runner (recovery must never charge these early)."""
+        spends = set()
+        for runner in (self.learn, self.organizer, self.research_ai, getattr(self, "ask", None),
+                       getattr(self, "links", None), getattr(self, "investigations", None)):  # all ledger users
+            if runner is not None:
+                spends |= runner.active_spends()
+        return spends
 
     def start_background(self):
         """Server start: organizing resumes and GitHub Stars sync on its schedule (if a token is configured)."""
@@ -657,6 +770,8 @@ class LocalService:
             try:
                 with self.write_lock, open_library(self.settings) as repository, repository.transaction():
                     assist.recover(repository, self.research_ai.active_runs())
+                    from ..research import investigate
+                    investigate.recover(repository, self.investigations.active_runs())
             except Exception:
                 pass                               # reads report them as interrupted anyway
 
@@ -743,8 +858,41 @@ class LocalService:
                             raise SafeError("not_found")
                         from .. import organization
                         return detail | {"labels": organization.effective(repository, owner, detail["id"])}
+            if (operation in ASK_READS or operation in ASK_WRITES or operation in LINK_ACTIONS) \
+                    and self.settings.backend != "local":
+                raise ApiError("learn_disabled")
+            if operation in ASK_READS:
+                with open_library(self.settings, readonly=True) as repository:
+                    repository.verify()
+                    return ask_read(self, repository, owner, operation, **arguments)
+            if operation in LINK_ACTIONS:
+                # Outside the write lock: one provider call each, with short ledger transactions of its own.
+                with open_library(self.settings, readonly=True) as repository:
+                    repository.verify()
+                    with repository.snapshot():
+                        repository.get_item(owner, arguments["item_id"]) if not _is_repo(repository, owner,
+                                                                                          arguments["item_id"]) else None
+                if operation == "classify_connections":
+                    self.links.classify(owner, arguments["item_id"])
+                else:
+                    self.links.explain(owner, arguments["item_id"], arguments["other_id"])
+                with open_library(self.settings, readonly=True) as repository:
+                    return connections_view(self, repository, owner, arguments["item_id"])
+            if operation == "ask_send" and not arguments["general"]:
+                # Saved context (S5): retrieval and one Prism relevance check, before the write lock.
+                arguments["context"] = self.ask.saved_context(owner, arguments["conversation_id"], arguments["text"])
+            if (operation in AI_READS or operation in AI_WRITES) and self.settings.backend != "local":
+                raise ApiError("learn_disabled")
+            if operation in AI_READS:
+                from ..ai import budgets
+                with open_library(self.settings, readonly=True) as repository:
+                    repository.verify()
+                    with repository.snapshot():
+                        return budgets.summary(repository, owner)
             if operation == "learn_send":
                 arguments["files"] = self._learn_files(owner, arguments["item_id"], arguments["text"])
+                # Saved context (S4): retrieval and one Prism relevance check, before the write lock.
+                arguments["context"] = self.learn.saved_context(owner, arguments["item_id"], arguments["text"])
             if operation in READS or operation in LEARNING_READS or operation in ORGANIZATION_READS \
                     or operation in LESSON_READS or operation in MEMORY_READS or operation in RESEARCH_READS \
                     or operation in PLANNING_READS or operation in DRAFT_READS:
@@ -756,7 +904,8 @@ class LocalService:
                         return planning_read(repository, owner, operation, **arguments)
                     if operation in RESEARCH_READS:
                         return research_read(repository, owner, operation,
-                                             active_runs=self.research_ai.active_runs(), **arguments)
+                                             active_runs=self.research_ai.active_runs(),
+                                             active_investigations=self.investigations.active_runs(), **arguments)
                     if operation in MEMORY_READS:
                         return memory_read(repository, owner, operation, **arguments)
                     if operation in LESSON_READS:
@@ -783,6 +932,8 @@ class LocalService:
                     self.organizer.stop_all()   # organizing stops before its next write
                     self.github.stop_all()      # syncing stops before its next request or write
                     self.research_ai.stop_all()  # research runs stop; a call in flight still settles
+                    self.ask.stop_all()          # Ask answers stop; their charges still settle
+                    self.investigations.stop_all()   # investigations stop before their next write
                 # Never create a DB from an HTTP request. Only explicit CLI migration may do so.
                 if self.settings.backend == "local" and not Path(self.settings.database).is_file():
                     raise ApiError("database_unavailable")
@@ -790,6 +941,17 @@ class LocalService:
                     repository.verify()
                     if operation in LEARN_WRITES:
                         return learn_write(self, repository, owner, operation, **arguments)
+                    if operation in ASK_WRITES:
+                        return ask_write(self, repository, owner, operation, **arguments)
+                    if operation in AI_WRITES:
+                        from ..ai import budgets
+                        budgets.set_limits(repository, owner, arguments["feature"], cap_micros=arguments["cap_micros"],
+                                           request_cap=arguments["request_cap"],
+                                           run_cap_micros=arguments["run_cap_micros"],
+                                           expected_version=arguments["expected_version"])
+                        with repository.snapshot():
+                            return next(f for f in budgets.summary(repository, owner)["features"]
+                                        if f["feature"] == arguments["feature"])
                     if operation in LIBRARY_MAP_WRITES:
                         return library_map_write(self, repository, owner, operation, **arguments)
                     if operation in GITHUB_WRITES:

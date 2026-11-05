@@ -4,6 +4,143 @@
  */
 
 export interface paths {
+    "/api/v1/ai/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Spending */
+        get: operations["getAiSpending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/spending/{feature}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Limits */
+        put: operations["setAiLimits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ask */
+        get: operations["getAsk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ask/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation */
+        get: operations["getAskConversation"];
+        put?: never;
+        post?: never;
+        /** Delete Conversation */
+        delete: operations["deleteAskConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ask/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask Library */
+        post: operations["askLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ask/messages/{answer_id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue Answer */
+        post: operations["continueAskAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ask/messages/{answer_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Answer */
+        post: operations["stopAskAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ask/messages/{answer_id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Follow Answer */
+        get: operations["followAskAnswer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/brainstorms": {
         parameters: {
             query?: never;
@@ -414,6 +551,63 @@ export interface paths {
         /** Set Item Categories */
         put: operations["setItemCategories"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{item_id}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Connections */
+        get: operations["getConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{item_id}/connections/classify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Classify Connections
+         * @description One Prism request types up to 8 connections (owner action, charged to the shared allowance).
+         */
+        post: operations["classifyConnections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{item_id}/connections/{other_id}/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Explain Connection
+         * @description One short Sarvam call explains how two saved items relate (owner action).
+         */
+        post: operations["explainConnection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1395,6 +1589,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/{session_id}/investigations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Investigation
+         * @description Research this: one approval for a bounded investigation (searches, pages, rounds, ₹ shown first). The app
+         *     plans, searches scholarly sources, reads pages through the safe fetcher, and writes a cited report.
+         */
+        post: operations["startInvestigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/{session_id}/investigations/{run_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Investigation
+         * @description While a run waits for review: exclude sources from the report, then write it.
+         */
+        post: operations["reviewInvestigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/{session_id}/investigations/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Investigation */
+        post: operations["stopInvestigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/{session_id}/permissions": {
         parameters: {
             query?: never;
@@ -1658,6 +1910,143 @@ export interface components {
             affected_items: number;
             /** Archived Nodes */
             archived_nodes: number;
+        };
+        /** AskConversation */
+        AskConversation: {
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Messages */
+            messages: components["schemas"]["AskMessage"][];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * @description UTC ISO 8601 timestamp
+             */
+            updated_at: string;
+        };
+        /** AskConversationSummary */
+        AskConversationSummary: {
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * @description UTC ISO 8601 timestamp
+             */
+            updated_at: string;
+        };
+        /**
+         * AskEvent
+         * @description One streamed line: started (question and empty answer), delta, ping, done (settled answer).
+         */
+        AskEvent: {
+            answer: components["schemas"]["AskMessage"] | null;
+            budget: components["schemas"]["LearnBudget"] | null;
+            /** Conversation Id */
+            conversation_id: string | null;
+            question: components["schemas"]["AskMessage"] | null;
+            /** Text */
+            text: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "started" | "delta" | "ping" | "done";
+        };
+        /** AskHome */
+        AskHome: {
+            budget: components["schemas"]["LearnBudget"];
+            /** Conversations */
+            conversations: components["schemas"]["AskConversationSummary"][];
+            setup: components["schemas"]["LearnSetup"];
+        };
+        /** AskMessage */
+        AskMessage: {
+            /** Calls */
+            calls: number | null;
+            /** Completed At */
+            completed_at: string | null;
+            /** Content */
+            content: string;
+            /**
+             * Context
+             * @description The saved things this answer was given (L1…)
+             * @default []
+             */
+            context: components["schemas"]["LearnContextRef"][];
+            /** Cost Micros */
+            cost_micros: number | null;
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /**
+             * Mode
+             * @description library: from saved things; general: labelled general knowledge the owner asked for
+             */
+            mode: ("library" | "general") | null;
+            /** Model */
+            model: string | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /** Provider */
+            provider: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Reasoning Tokens */
+            reasoning_tokens: number | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "complete" | "streaming" | "failed" | "interrupted";
+            /**
+             * Unknown Citations
+             * @description Citation labels removed because they named nothing given
+             */
+            unknown_citations: number | null;
+            /**
+             * Unverified Quotes
+             * @description Quoted passages not found in the excerpts it was given
+             */
+            unverified_quotes: number | null;
+            /** Usage Source */
+            usage_source: ("reported" | "worst_case" | "not_sent") | null;
+        };
+        /** AskQuestion */
+        AskQuestion: {
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /**
+             * General
+             * @description Answer from general knowledge (after nothing saved matched)
+             * @default false
+             */
+            general: boolean;
+            /** Text */
+            text: string;
         };
         /** Assessment */
         Assessment: {
@@ -2191,6 +2580,15 @@ export interface components {
             /** Topic */
             topic: string | null;
         };
+        /** Connections */
+        Connections: {
+            /** Connections */
+            connections: components["schemas"]["ItemConnection"][];
+            /** Embeddings Ready */
+            embeddings_ready: boolean;
+            /** Item Id */
+            item_id: string;
+        };
         /** Coverage */
         Coverage: {
             buckets: components["schemas"]["Buckets"];
@@ -2468,7 +2866,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "research_ai_unavailable" | "run_in_progress" | "too_many_runs" | "no_shareable_evidence" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress" | "library_map_unavailable" | "embeddings_unavailable" | "embedding_model_missing" | "embedding_model_mismatch" | "github_unavailable" | "github_token_missing" | "github_token_file_invalid";
+            code: "unauthenticated" | "csrf_failed" | "origin_rejected" | "host_rejected" | "not_found" | "invalid_request" | "invalid_search_query" | "version_mismatch" | "revision_changed" | "upload_changed" | "import_in_progress" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "migration_required" | "database_unavailable" | "internal_error" | "invalid_json" | "invalid_envelope" | "count_mismatch" | "input_too_large" | "too_many_records" | "invalid_record_container" | "invalid_envelope_type" | "invalid_export_timestamp" | "confirmation_mismatch" | "policy_required" | "provider_not_verified" | "budget_exhausted" | "context_too_large" | "idempotency_conflict" | "invalid_state" | "operation_uncertain" | "stale_input" | "permission_required" | "topic_exists" | "session_closed" | "research_fetch_disabled" | "too_many_resources" | "resource_not_in_item" | "url_invalid" | "url_port_refused" | "citation_mismatch" | "research_ai_unavailable" | "run_in_progress" | "too_many_runs" | "no_shareable_evidence" | "learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "answer_in_progress" | "library_map_unavailable" | "embeddings_unavailable" | "embedding_model_missing" | "embedding_model_mismatch" | "github_unavailable" | "github_token_missing" | "github_token_file_invalid" | "learn_training_unconfirmed" | "feature_budget_exhausted" | "run_budget_exhausted" | "nothing_relevant" | "search_unavailable" | "ai_provider_failed";
         };
         /** Evidence */
         Evidence: {
@@ -2524,6 +2922,35 @@ export interface components {
             title: string;
             /** Truncated */
             truncated: boolean;
+        };
+        /** FeatureSpending */
+        FeatureSpending: {
+            /**
+             * Cap Micros
+             * @description Owner's limit for this feature; null: only the shared allowance
+             */
+            cap_micros: number | null;
+            /**
+             * Committed Micros
+             * @description Settled charges plus open reservations for this feature
+             */
+            committed_micros: number;
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "learn" | "ask" | "research" | "organize" | "connections";
+            /** Request Cap */
+            request_cap: number | null;
+            /** Requests */
+            requests: number;
+            /**
+             * Run Cap Micros
+             * @description Limit for one run (a research run, an Ask answer)
+             */
+            run_cap_micros: number | null;
+            /** Version */
+            version: number;
         };
         /** Fetch */
         Fetch: {
@@ -2786,6 +3213,189 @@ export interface components {
             /** Runs */
             runs: components["schemas"]["ImportRun"][];
         };
+        /** Investigation */
+        Investigation: {
+            /** Caps */
+            caps: {
+                [key: string]: number;
+            };
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /** Error */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /** Learnings */
+            learnings: number;
+            /** Plan */
+            plan: {
+                [key: string]: string[];
+            } | null;
+            /**
+             * Progress
+             * @description Counts: pages read, learnings, searches, calls by step, gaps
+             */
+            progress: {
+                [key: string]: unknown;
+            };
+            /** Queries */
+            queries: components["schemas"]["InvestigationQuery"][];
+            /** Report Number */
+            report_number: number | null;
+            /** Review Sources */
+            review_sources: boolean;
+            /** Round */
+            round: number;
+            /** Sources */
+            sources: components["schemas"]["InvestigationSource"][];
+            /**
+             * Spent Micros
+             * @description Settled charges plus open holds of this run
+             */
+            spent_micros: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "plan" | "search" | "read" | "extract" | "reflect" | "review" | "write" | "verify" | "done";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "waiting_approval" | "done" | "failed" | "interrupted" | "stopped";
+        };
+        /** InvestigationCaps */
+        InvestigationCaps: {
+            /**
+             * Micros
+             * @description ₹ cap for this run; default and maximum: the research run limit
+             */
+            micros?: number | null;
+            /**
+             * Pages
+             * @description Pages read at most
+             * @default 12
+             */
+            pages: number;
+            /**
+             * Rounds
+             * @default 2
+             */
+            rounds: number;
+            /**
+             * Searches
+             * @description Scholarly searches at most
+             * @default 6
+             */
+            searches: number;
+        };
+        /** InvestigationQuery */
+        InvestigationQuery: {
+            /** Outcome */
+            outcome: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "openalex" | "arxiv" | "crossref";
+            /** Query */
+            query: string;
+            /** Results */
+            results: number;
+            /** Round */
+            round: number;
+        };
+        /** InvestigationReview */
+        InvestigationReview: {
+            /** Exclude */
+            exclude?: string[];
+            /**
+             * Proceed
+             * @default true
+             */
+            proceed: boolean;
+        };
+        /** InvestigationSource */
+        InvestigationSource: {
+            /** Evidence Id */
+            evidence_id: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "saved_link" | "github_file" | "openalex" | "arxiv" | "crossref" | "sarvam";
+            /**
+             * Primary Source
+             * @description Prism's probability that this is a primary source (a model judgement)
+             */
+            primary_source: number | null;
+            /** Reason */
+            reason: string | null;
+            /** Round */
+            round: number;
+            /**
+             * Score
+             * @description Local meaning similarity to the question (ranking)
+             */
+            score: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "read" | "failed" | "skipped" | "excluded";
+            /** Title */
+            title: string | null;
+            /** Url */
+            url: string;
+        };
+        /** InvestigationStart */
+        InvestigationStart: {
+            caps?: components["schemas"]["InvestigationCaps"];
+            /**
+             * Review Sources
+             * @description Pause before writing so sources can be excluded
+             * @default false
+             */
+            review_sources: boolean;
+        };
+        /** ItemConnection */
+        ItemConnection: {
+            /** Confidence */
+            confidence: number | null;
+            /**
+             * Explanation
+             * @description Sarvam's short explanation (generated text), when requested
+             */
+            explanation: string | null;
+            item: components["schemas"]["ItemSummary"];
+            /**
+             * Outdated
+             * @description An item changed since the relation or explanation was made
+             */
+            outdated: boolean;
+            /**
+             * Reasons
+             * @description meaning, shared_topic, same_author
+             */
+            reasons: string[];
+            /**
+             * Relation
+             * @description Prism's relationship type (a model judgement), when requested
+             */
+            relation: ("builds_on" | "alternative_to" | "contradicts" | "same_idea" | "uses" | "unrelated") | null;
+            /**
+             * Similarity
+             * @description Cosine similarity of the two items' meaning vectors (0–1)
+             */
+            similarity: number | null;
+        };
         /** ItemDetail */
         ItemDetail: {
             annotation: components["schemas"]["Annotation"];
@@ -2954,6 +3564,31 @@ export interface components {
             /** Spent Micros */
             spent_micros: number;
         };
+        /**
+         * LearnContextRef
+         * @description Another saved thing this answer was given (cited in the text as [L1], [L2], …).
+         */
+        LearnContextRef: {
+            /**
+             * Item Id
+             * @description The saved post or repository it came from, if any
+             */
+            item_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "readme" | "evidence" | "report" | "learn_answer" | "library_answer";
+            /** Label */
+            label: string;
+            /**
+             * Session Id
+             * @description The research session it came from, if any
+             */
+            session_id: string | null;
+            /** Title */
+            title: string | null;
+        };
         /** LearnConversation */
         LearnConversation: {
             budget: components["schemas"]["LearnBudget"];
@@ -3000,6 +3635,12 @@ export interface components {
             completed_at: string | null;
             /** Content */
             content: string;
+            /**
+             * Context
+             * @description Other saved things given to the model for this answer, with the labels it may cite; empty when none were relevant
+             * @default []
+             */
+            context: components["schemas"]["LearnContextRef"][];
             /**
              * Cost Micros
              * @description Charged cost in micro-rupees (₹1 = 1,000,000)
@@ -3070,7 +3711,7 @@ export interface components {
         /** LearnSetup */
         LearnSetup: {
             /** Issue */
-            issue: ("learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid") | null;
+            issue: ("learn_disabled" | "learn_key_missing" | "learn_retention_unconfirmed" | "learn_key_file_invalid" | "learn_training_unconfirmed") | null;
             /** Model */
             model: string;
             /** Provider */
@@ -3293,6 +3934,15 @@ export interface components {
              */
             your_topics: components["schemas"]["YourTopic"][];
         };
+        /** LimitsUpdate */
+        LimitsUpdate: {
+            /** Cap Micros */
+            cap_micros?: number | null;
+            /** Request Cap */
+            request_cap?: number | null;
+            /** Run Cap Micros */
+            run_cap_micros?: number | null;
+        };
         /** Link */
         Link: {
             /**
@@ -3357,6 +4007,11 @@ export interface components {
             meaning_used: boolean;
             /** Query */
             query: string;
+            /**
+             * Research
+             * @description Matching research evidence and accepted reports
+             */
+            research: components["schemas"]["SearchResearch"][];
             /** Topics */
             topics: components["schemas"]["SearchTopic"][];
         };
@@ -4662,6 +5317,37 @@ export interface components {
             item: components["schemas"]["ItemSummary"];
             /** Matched */
             matched: ("words" | "meaning")[];
+            /** @description The best matching paragraph inside this item (a README section or an earlier Learn answer), when it adds to the excerpt */
+            passage: components["schemas"]["SearchPassage"] | null;
+        };
+        /** SearchPassage */
+        SearchPassage: {
+            /**
+             * Excerpt
+             * @description The matching paragraph (shortened around the first query word)
+             */
+            excerpt: string;
+            /** Heading */
+            heading: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "readme" | "evidence" | "report" | "learn_answer" | "library_answer";
+        };
+        /** SearchResearch */
+        SearchResearch: {
+            /** Excerpt */
+            excerpt: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "readme" | "evidence" | "report" | "learn_answer" | "library_answer";
+            /** Session Id */
+            session_id: string;
+            /** Title */
+            title: string | null;
         };
         /** SearchTopic */
         SearchTopic: {
@@ -4726,6 +5412,8 @@ export interface components {
             fetches: components["schemas"]["Fetch"][];
             /** Id */
             id: string;
+            /** @description The latest Research-this run */
+            investigation: components["schemas"]["Investigation"] | null;
             /**
              * Permission Version
              * @description If-Match for permission updates
@@ -4835,6 +5523,19 @@ export interface components {
             day: components["schemas"]["DaySpend"] | null;
             /** Holds Micros */
             holds_micros: number;
+        };
+        /** Spending */
+        Spending: {
+            /** Features */
+            features: components["schemas"]["FeatureSpending"][];
+            /**
+             * Other Micros
+             * @description Older charges recorded before features were tagged
+             */
+            other_micros: number;
+            /** Other Requests */
+            other_requests: number;
+            shared: components["schemas"]["LearnBudget"];
         };
         /** Step */
         Step: {
@@ -5081,6 +5782,726 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAiSpending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spending"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setAiLimits: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "If-Match": string;
+            };
+            path: {
+                feature: "learn" | "ask" | "research" | "organize" | "connections";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureSpending"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskHome"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAskConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskConversation"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteAskConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    askLibrary: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskQuestion"];
+            };
+        };
+        responses: {
+            /** @description Newline-delimited JSON; one AskEvent per line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["AskEvent"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    continueAskAnswer: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newline-delimited JSON; one AskEvent per line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["AskEvent"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stopAskAnswer: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    followAskAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newline-delimited JSON; one AskEvent per line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["AskEvent"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listBrainstorms: {
         parameters: {
             query?: never;
@@ -7337,6 +8758,284 @@ export interface operations {
             };
             /** @description Fixed error code */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    classifyConnections: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    explainConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                item_id: string;
+                other_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connections"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13799,6 +15498,304 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FetchResults"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    startInvestigation: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestigationStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reviewInvestigation: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                session_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestigationReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stopInvestigation: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                session_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
                 };
             };
             /** @description Fixed error code */

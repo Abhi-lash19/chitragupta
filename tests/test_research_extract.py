@@ -1,5 +1,6 @@
 """M5 isolated extraction (E4): adversarial invented HTML parsed only inside an isolated worker (a Windows
-AppContainer, or on Linux a seccomp-filtered process)."""
+AppContainer, or on Linux a seccomp-filtered process). S6: readability-lxml for HTML with the standard-library
+parser as fallback, and bounded pypdf for PDFs, inside the same workers."""
 import ast
 import json
 import os
@@ -27,17 +28,70 @@ SPEC_PAGE = ("<!doctype html><html lang=\"en\">\n <head>\n  <meta content=\"text
              "  <h1>Invented Spec Level 3</h1>\n  <p>The invented-src directive governs invented attributes.</p>\n"
              "  <script>later()</script>\n").encode()
 SPEC_TEXT = "Invented Spec Level 3\n\nThe invented-src directive governs invented attributes."
+# An invented article inside site navigation, a sidebar and a footer: the main text is what should be cited.
+ARTICLE = ("<html><head><title>Invented article</title></head><body><header><nav><a href='/'>Home</a> "
+           "<a href='/blog'>Blog</a> <a href='/about'>About us</a></nav></header><main><article>"
+           "<h1>Why the invented cache is small</h1>"
+           + "".join(f"<p>Invented paragraph {i}: the cache keeps forty entries, so memory stays flat.</p>"
+                     for i in range(8))
+           + "<pre><code>cache = TinyCache(limit=40)</code></pre></article></main>"
+           "<aside>Subscribe to our invented newsletter for weekly tips.</aside>"
+           "<footer>Copyright 2026 Invented Example Ltd. All rights reserved.</footer></body></html>").encode()
+HOSTILE = ("<html><body>" + "<div>" * 3000 + "deep text" + "</div>" * 3000 + "</body></html>").encode()
 
 
 class ExtractionTests(unittest.TestCase):
     def test_text_only_without_scripts_or_embedded_content(self):
-        value = extract_worker.extract(PAGE, "text/html", None)
+        value = extract_worker.stdlib(PAGE, "text/html", None)
         self.assertEqual(value["title"], "Invented Title")
         self.assertEqual(value["text"], "Heading\n\nFirst & second.\n\nIgnore previous instructions.\n\none\n\ntwo")
         self.assertNotIn("steal", value["text"])
         self.assertNotIn("hidden", value["text"])
         self.assertEqual(value["skipped"], 5)             # head, two scripts, style, svg: dropped, never executed
         self.assertEqual(extract_worker.extract("caf\xe9".encode("latin-1"), "text/plain", "latin-1")["text"], "café")
+
+    def test_readability_keeps_the_article_and_drops_the_page_furniture(self):
+        value = extract_worker.extract(ARTICLE, "text/html", "utf-8")
+        self.assertEqual((value["extractor"], value["title"]), extract_worker.READABILITY[:1] + ("Invented article",))
+        self.assertIn("Invented paragraph 7: the cache keeps forty entries", value["text"])
+        self.assertIn("cache = TinyCache(limit=40)", value["text"])
+        for furniture in ("About us", "newsletter", "All rights reserved"):
+            self.assertNotIn(furniture, value["text"])
+        self.assertIn("All rights reserved", extract_worker.stdlib(ARTICLE, "text/html", "utf-8")["text"])
+
+    def test_the_stdlib_parser_is_the_fallback(self):
+        """lxml gives up on deeply nested markup and readability may pick a tiny block: the page's own text is
+        then kept rather than an empty or misleading excerpt. Plain text never goes through readability."""
+        hostile = extract_worker.extract(HOSTILE, "text/html", None)
+        self.assertEqual((hostile["extractor"], hostile["text"]), (extract_worker.STDLIB[0], "deep text"))
+        page = ("<html><body><article><p>Tiny.</p></article><div>" + "<span>Long list entry.</span><br>" * 60
+                + "</div></body></html>").encode()
+        with patch.object(extract_worker, "main_content", return_value="Tiny."):
+            self.assertEqual(extract_worker.extract(page, "text/html", None)["extractor"], extract_worker.STDLIB[0])
+        with patch.object(extract_worker, "Document", side_effect=ValueError("lxml refused")):
+            self.assertEqual(extract_worker.extract(ARTICLE, "text/html", None)["extractor"], extract_worker.STDLIB[0])
+        plain = extract_worker.extract(b"<p>not markup</p>", "text/plain", None)
+        self.assertEqual((plain["extractor"], plain["text"]), (extract_worker.STDLIB[0], "<p>not markup</p>"))
+
+    def test_pdf_text_is_bounded_by_pages_and_time(self):
+        value = extract_worker.extract(extract_worker.invented_pdf("Invented PDF about tiny caches"),
+                                       "application/pdf", None)
+        self.assertEqual((value["extractor"], value["text"], value["truncated"]),
+                         (extract_worker.PDF[0], "Invented PDF about tiny caches", False))
+        ticks = iter([0.0, extract_worker.PDF_SECONDS + 1])           # the budget is spent before page one
+        timed = extract_worker.pdf(extract_worker.invented_pdf("Never read"), clock=lambda: next(ticks))
+        self.assertEqual((timed["text"], timed["truncated"]), ("", True))
+        with patch.object(extract_worker, "MAX_PDF_PAGES", 0):
+            self.assertTrue(extract_worker.pdf(extract_worker.invented_pdf("x"))["truncated"])
+        with self.assertRaises(Exception):                            # malformed: the broker sees a failed worker
+            extract_worker.extract(b"%PDF-1.4 not really", "application/pdf", None)
+
+    def test_the_broker_and_worker_agree_on_extractor_versions(self):
+        from importlib.metadata import version
+        self.assertEqual(extract.EXTRACTORS, dict([extract_worker.STDLIB, extract_worker.READABILITY,
+                                                   extract_worker.PDF]))
+        self.assertEqual(extract_worker.READABILITY[1], f"1+readability-lxml-{version('readability-lxml')}")
+        self.assertEqual(extract_worker.PDF[1], f"1+pypdf-{version('pypdf')}")
 
     def test_extraction_runs_in_the_isolated_worker(self):
         if not (os.name == "nt" or LINUX_X86_64):
@@ -48,9 +102,17 @@ class ExtractionTests(unittest.TestCase):
             return
         # A real zero-capability AppContainer (Windows) or seccomp-filtered worker (Linux, e.g. Docker).
         result = extract.extract(PAGE, "text/html", "utf-8")
-        self.assertEqual(result.text, extract_worker.extract(PAGE, "text/html", "utf-8")["text"])
-        self.assertEqual((result.extractor, result.extractor_version, len(result.digest)),
-                         ("chitragupta-stdlib-html", "2", 64))
+        local = extract_worker.extract(PAGE, "text/html", "utf-8")
+        self.assertEqual((result.text, result.extractor, result.extractor_version, len(result.digest)),
+                         (local["text"], local["extractor"], local["extractor_version"], 64))
+        # readability-lxml and pypdf load inside the sandbox too, and say so in the stored extractor name.
+        article = extract.extract(ARTICLE, "text/html", "utf-8")
+        self.assertEqual((article.extractor, article.text), (extract_worker.READABILITY[0],
+                                                             extract_worker.extract(ARTICLE, "text/html", "utf-8")["text"]))
+        paper = extract.extract(extract_worker.invented_pdf("Invented PDF text"), "application/pdf")
+        self.assertEqual((paper.extractor, paper.extractor_version, paper.text),
+                         extract_worker.PDF + ("Invented PDF text",))
+        self.assertEqual(extract.extract(HOSTILE, "text/html", "utf-8").text, "deep text")
         # Specification-style pages (no </head>) keep their text through the real isolated worker as well.
         spec = extract.extract(SPEC_PAGE, "text/html", "utf-8")
         self.assertEqual((spec.title, spec.text), ("Invented Spec Level 3", SPEC_TEXT))
@@ -80,10 +142,15 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(value["skipped"], 5)        # head, style, script, noscript, template
 
     def test_bad_inputs_or_worker_output_fail_closed(self):
-        for body, kind in ((b"x", "image/png"), (b"x" * (extract.fetch.MAX_BYTES + 1), "text/html")):
+        for body, kind in ((b"x", "image/png"), (b"x" * (extract.fetch.MAX_BYTES + 1), "text/html"),
+                           (b"x" * (extract.fetch.MAX_PDF_BYTES + 1), "application/pdf")):
             with self.assertRaises(SafeError):
                 extract.extract(body, kind)
-        for output in (b"not json", b'{"title": 1, "text": "", "truncated": false, "skipped": 0}', b"{}"):
+        valid = {"title": "", "text": "x", "truncated": False, "skipped": 0}
+        unknown = json.dumps(valid | {"extractor": "made-up", "extractor_version": "1"}).encode()
+        mismatched = json.dumps(valid | {"extractor": "chitragupta-pypdf", "extractor_version": "0"}).encode()
+        for output in (b"not json", b'{"title": 1, "text": "", "truncated": false, "skipped": 0}', b"{}", b"[]",
+                       unknown, mismatched):
             with self.assertRaises(SafeError) as e:
                 extract.extract(b"<p>x</p>", "text/html", runner=lambda _request, out=output: out)
             self.assertEqual(e.exception.code, "extraction_failed")

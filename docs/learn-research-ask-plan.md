@@ -13,6 +13,8 @@
 
 **Status:**
 - Proposal for owner review, revised 2026-11-04 by Claude Code after owner feedback on revision 1.
+  **S1–S7 were implemented on 2026-11-05 (owner-authorized); results in section 17.** The lines below describe
+  the proposal as written.
 - Research, code inspection and documentation only. Nothing was implemented, installed or called: no
   Sarvam, Prism, search-API or GitHub requests, no database access, and no change to the running application.
 - Implementing any stage needs a new owner decision in [decisions-and-progress.md](decisions-and-progress.md).
@@ -949,3 +951,19 @@ The setup is 300 invented items (439 passages) and 40 questions. The lexical leg
 **Ignored artefacts:** `tmp/s0/` (packages, page cache, model cache, ledger, raw outputs, web copy).
 
 **S1 readiness:** S1 has no open technical blocker. The renderer stack is proven under the CSP and the bundle budget. Its prerequisites are the stale UI specs and the date-dependent test. S1 is **not authorized**: the next gate is the owner's decision to approve S1.
+
+## 17. S1–S7 results (2026-11-05, Claude Code; self-review)
+
+Owner-authorized continuous S1–S7 (D-77 decisions; ₹5 for S0–S7). Spend: **₹2.7585 of ₹5** (S0 ₹0.5872, live
+check ₹1.2375, production-path evaluation ₹0.9338), 0 open holds; ledger `tmp/s7/spend.json`. Evidence, commands
+and owner items: "Current handover" in [decisions-and-progress.md](decisions-and-progress.md).
+
+| Stage | Verdict | Evidence | Not met / pending |
+| --- | --- | --- | --- |
+| S1 | PASS | Adversarial fixtures, 0 CSP violations, axe 0, `/` 151.6 KiB ≤ 180, mock suite green | Owner reviews `/gallery` |
+| S2 | PASS | R1 recall@10 0.803; search p95 128.9 ms on 6k items; isolation and erasure tests; backfill 1,300 items at peak 567 MiB ≤ 716.8 MiB | Reranker withdrawn by S0 (16.3) |
+| S3 | FAIL (one criterion) | Caps and missing confirmations refuse before the transport; ledger = usage on fakes; `SARVAM_TRAINING` confirmation; `json_schema` + `reasoning_effort: null` | The four existing runners were not moved onto the shared helper, so the ≥ 30% duplication cut is not met |
+| S4 | PASS | Context precision@5 **0.845** (≥ 0.8); transport-level disclosure test; chips only for sent items (unknown labels removed); Learn suite unchanged and green | Owner: 10 real questions |
+| S5 | FAIL | R2 accuracy **0.70** (≥ 0.7); 0 typing calls without an owner action; restart test; unanswerable said so 2/2 (R1 abstention 6/6) | R2 "unrelated" precision **0.75** < 0.9; Ask ≥ 90% citation **not demonstrated** (2/2 measured) |
+| S6 | BLOCKED (one criterion) | Live run: 4 pages read, 4/4 quotes match their span; provenance only from the app fetcher; caps, restart and erasure tests; G3 0.917 (S0) | R3 source recall needs general web search (O4 open); owner: 3 real questions |
+| S7 | PASS except the soak (waived) | Python 524 run / 521 pass / 3 skip; integrated **115/115**; mock affected specs 353/0 failed after the last web changes (full run 516/0 before them); Prism isolation regression; backup/restore keeps the new tables; docs updated | 2-hour soak with answers waived by the owner (run 1: 120 min, peak 442 MiB, answers refused after the allowance; run 2: 17 min clean) |

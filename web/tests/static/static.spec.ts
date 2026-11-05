@@ -70,6 +70,8 @@ test("V5: every text and UI token pair in use meets WCAG 2.2 AA", () => {
     ["accent-strong", "surface"], ["on-accent", "accent"], ["on-accent", "accent-strong"], ["on-accent", "danger"],
     ["on-accent", "ink"], ["warn", "warn-soft"], ["danger", "danger-soft"], ["danger", "surface"], ["success", "success-soft"],
     ["ink", "danger-soft"],
+    // S1 code highlighting on the subtle code background (globals.css hljs-* rules).
+    ["accent-strong", "subtle"], ["success", "subtle"], ["warn", "subtle"], ["danger", "subtle"],
   ];
   for (const [fg, bg] of text) expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   // Selected segments (workflow view, triage workflow) are accent fills on the subtle track (A11Y-1).

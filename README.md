@@ -164,6 +164,17 @@ Setup, daily use, updates, backup/restore and troubleshooting: [docs/docker.md](
 
 How it works, what Sarvam sees and testing steps: [docs/research.md](docs/research.md).
 
+**Learn, Research and Ask My Library (S1–S7 of [docs/learn-research-ask-plan.md](docs/learn-research-ask-plan.md),
+in progress, 2026-11-05).**
+- **Learn** brings in other saved things that Prism judges relevant, cited as chips.
+- **Research this** runs one approved, capped investigation: scholarly search (arXiv, Crossref, OpenAlex),
+  sandboxed reading including PDFs, and a cited report that starts with a plain summary.
+- **Ask My Library** answers across the whole library and says plainly when nothing saved covers a question.
+- Answers render tables, code and diagrams safely. Per-feature spending limits sit on top of the shared allowance.
+
+Details: [docs/learn.md](docs/learn.md), [docs/research.md](docs/research.md), [docs/ask.md](docs/ask.md). Status and
+evidence: the current handover in [docs/decisions-and-progress.md](docs/decisions-and-progress.md).
+
 **Phase 3 implementation under the approved plan (D-68), offline only; the workflows below use no real provider.**
 
 | Milestone | Status |

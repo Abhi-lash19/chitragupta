@@ -31,6 +31,39 @@ never fetches, approves or saves anything on its own: you approve every page, ev
 5. **Review.** The report is a new version authored by the model. Accept it or request changes. Run it again
    after adding evidence: a new version is added and earlier versions never change.
 
+## Research this: one approval, a whole investigation (S6)
+
+On a research session, **Research this** runs the investigation for you instead of page-by-page approvals
+(decision O3). Before it starts, the dialog shows the caps (searches 0–12, default 6; pages 1–20, default 12;
+rounds 1–3, default 2; and the ₹ cap, default and maximum the research run limit, ₹1.5) and what will be
+shared. Starting it grants, for this run only (purpose `investigation`): sharing the question and search queries,
+fetching and saving the pages the run selects, and saving the report.
+
+The app runs every step; Sarvam only returns structured JSON (reasoning off, `json_schema`, verified in S0):
+
+1. **Plan:** sub-questions, scholarly search queries and pages Sarvam believes hold evidence.
+2. **Search:** the saved post's links, the starred repository's files, and the free official APIs of arXiv,
+   Crossref and OpenAlex. Queries rotate across the three providers. General web search (O4) is not
+   configured.
+3. **Rank:** by local meaning similarity to the question, with small priors for your own saved links.
+4. **Read:** each selected page is fetched by the SSRF-safe fetcher and extracted in the sandbox (below) into
+   immutable evidence; a page already read in the session is reused.
+5. **Extract** learnings with quotes; a quote not found word for word in the saved text is dropped.
+6. **Reflect:** gaps and follow-up queries; another round while rounds, searches, pages and ₹ remain.
+7. **Review (optional):** with *Pause before writing*, the run waits so you can exclude sources.
+8. **Write:** the report starts with **In short** in plain language, then findings that quote evidence.
+9. **Verify:** one Prism request checks each cited quote against its claim and labels primary sources. A
+   disagreement lowers the finding's label and says why. These are model judgements, never "verified".
+
+Every call is reserved on the shared ledger (feature `research`, this run's ₹ cap) and settled once; a
+failure is not retried. **Stop** ends the run before its next step. A restart leaves it `interrupted` (not
+resumed); its evidence stays.
+
+**Live check (2026-11-05, invented question, `scripts/s7/live_check.py`):** 3 searches, 4 pages read
+(arXiv and a page Sarvam proposed), 5 findings (1 supported, 2 qualified, 2 insufficient), 4 of 4 citation
+spans exactly matching their evidence, ₹0.31 for the run. That run predates the provider rotation fix, so
+all 3 searches went to arXiv.
+
 ## What Sarvam sees
 
 | Step | Sent to Sarvam | Needs |
@@ -85,12 +118,25 @@ not independent verification, and a vendor's own claim is not treated as indepen
 ## Reading pages safely
 
 Research reads only exact `https`/`http` addresses you approved, once per fetch. The SSRF-safe fetcher from
-Phase 3C is unchanged: public addresses only, HTML or plain text only, at most 2 MiB. A redirect is never
-followed automatically; its target becomes a new address that needs its own approval. Page text is extracted in an isolated worker, never in the server process:
+Phase 3C is unchanged except for PDFs: public addresses only; HTML or plain text up to 2 MiB, or a PDF up to
+8 MiB. A redirect is never followed automatically; its target becomes a new address that needs its own approval.
+Page text is extracted in an isolated worker, never in the server process:
 
-- **Windows:** a zero-capability AppContainer (unchanged).
+- **HTML:** readability-lxml keeps the main content (S0: every citation quote found, least boilerplate). The
+  standard-library parser is the fallback when readability fails, returns nothing or much less than the page's
+  own text (deeply nested, hostile markup), and for plain text.
+- **PDF:** pypdf, at most 60 pages and about 12 s of extraction; the rest is marked truncated.
+- Evidence records which one produced it (`chitragupta-readability`, `chitragupta-stdlib-html` or
+  `chitragupta-pypdf`, with versions).
+- The packages are hash-locked (`requirements-phase3.lock`, `requirements-docker.lock`) and loaded inside the
+  sandbox only.
+
+Where the worker runs:
+
+- **Windows:** a zero-capability AppContainer. Its image now also carries the extractor packages: pure-Python
+  ones are compiled into one zip, and lxml's run-time files are copied, each hash-compared.
 - **Linux/Docker (x86-64):** a separate `python -I -S -B` process. Before it reads a byte of the page it
-  imports everything it needs, then:
+  imports everything it needs (including the extractors, run once on invented input), then:
   - lowers its own limits: 20 s CPU, 512 MiB memory, 4 MiB output, 32 files, no core dumps;
   - sets `no_new_privs`;
   - installs a seccomp filter that allows only memory, read and signal system calls, lets files open read-only,
@@ -141,7 +187,9 @@ covered four tiny diagnostic requests outside the ledger. The same session was u
 
 - Sarvam's suggestions can be wrong or out of date; that is why they are only proposals. Suggested URLs are
   checked for form and scheme, not for existence, until you fetch them.
-- Reports cover only the pages you fetched and allowed; Chitragupta does no web search of its own.
+- Reports cover only the pages read. **Research this** searches arXiv, Crossref and OpenAlex; there is no
+  general web search (decision O4 is open). OpenAlex may rate-limit anonymous use (seen as HTTP 429 in S0
+  testing); such a search is recorded with its outcome and the run continues.
 - The citation check proves that a quote appears in the source, not that the claim follows from it. That
   judgement is yours when you review.
 - Repository file suggestions need the GitHub Stars token ([github-stars.md](github-stars.md)). Without one,

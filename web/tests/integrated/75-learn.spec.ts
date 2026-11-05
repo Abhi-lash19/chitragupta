@@ -1,5 +1,5 @@
 // Learn against the real loopback FastAPI through the production Next proxy. The only stand-in is the model:
-// tests/integrated_server.py answers as a loopback Sarvam SSE endpoint with an invented key. Everything else
+// tests/integrated_server.py answers as a loopback Sarvam SSE endpoint (and Prism) with an invented key. Everything else
 // (session, CSRF, streaming through the proxy, persistence, cost accounting, the page) is the real stack.
 import { expect, ready, test } from "./support";
 
@@ -36,7 +36,11 @@ test("Learn: one click, streamed answer, follow-up with context, persistence aft
   await ready(page, "ready");
   await expect(learn.locator("li[data-role=user]")).toHaveText(["Explain this post simply", "What did I ask before?"]);
   await expect(answers).toHaveCount(2);
-  await expect(learn.getByTestId("learn-budget")).toHaveText("Learn allowance: ₹0.0264 of ₹100.00 used · 2 of 400 requests");
+  // Two answers at ₹0.0132 each. Since S4 each new question first makes one Prism relevance check (the loopback
+  // stand-in: 300 input tokens = ₹0.0012) once other posts are indexed; the background indexer may reach them at
+  // any point, so 0, 1 or 2 checks are valid, each with its exact total.
+  await expect(learn.getByTestId("learn-budget")).toHaveText(new RegExp("^Learn allowance: (₹0\\.0264 of ₹100\\.00 used · 2 " +
+    "|₹0\\.0276 of ₹100\\.00 used · 3 |₹0\\.0288 of ₹100\\.00 used · 4 )of 400 requests$"));
 
   // A provider error is shown as a failed answer with a retry, never as a successful one.
   await box.fill("Please FAIL this one");
@@ -50,9 +54,11 @@ test("Learn: one click, streamed answer, follow-up with context, persistence aft
   expect(state.messages.map((m: { role: string; state: string }) => `${m.role}:${m.state}`)).toEqual([
     "user:complete", "assistant:complete", "user:complete", "assistant:complete", "user:complete", "assistant:failed"]);
   expect(state.messages[5].usage_source).toBe("worst_case");   // HTTP 500 may have run: charged in full
-  expect(state.budget.requests).toBe(3);
+  const checks = state.budget.requests - 3;            // three answer calls plus 0–3 relevance checks (see above)
+  expect(checks).toBeGreaterThanOrEqual(0);
+  expect(checks).toBeLessThanOrEqual(3);
   expect(state.budget.reserved_micros).toBe(0);
-  expect(state.budget.spent_micros).toBe(26_400 + state.messages[5].cost_micros);
+  expect(state.budget.spent_micros).toBe(26_400 + state.messages[5].cost_micros + checks * 1_200);
 
   // A long answer that hits the per-call limit continues automatically into the same message.
   await box.fill("Give me a LONG answer");

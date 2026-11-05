@@ -98,7 +98,7 @@ export function CheckboxField({ label, ...props }: InputHTMLAttributes<HTMLInput
 }
 
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={`rounded-md bg-subtle ${className}`} />;
+  return <div aria-hidden="true" data-skeleton="" className={`rounded-md bg-subtle ${className}`} />;
 }
 
 export function LiveStatus({ children }: { children: ReactNode }) {

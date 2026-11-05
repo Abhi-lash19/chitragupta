@@ -1,0 +1,215 @@
+"""S3 AI platform: one ledger with feature/run tags, owner-set caps, Prism and structured JSON calls.
+
+The real Sarvam/Prism adapters run over scripted httpx transports (no socket); refusals are asserted at the
+transport: a refused call never reaches it.
+"""
+import json
+import threading
+import time
+
+import httpx
+
+from chitragupta.ai import budgets, prism
+from chitragupta.ai.runs import BackgroundRuns
+from chitragupta.contracts import SafeError
+from chitragupta.learn import conversations, sarvam
+from chitragupta.learning.providers import Secret
+from chitragupta.library import LibraryRepository
+from chitragupta.storage import migration_files
+from tests.test_learn import KEY, LearnCase
+
+
+class Recorder:
+    def __init__(self, *responses):
+        self.responses, self.requests = list(responses), []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        result = self.responses.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        if isinstance(result, int):
+            return httpx.Response(result, json={"error": "invented"})
+        return httpx.Response(200, json=result)
+
+
+def prism_reply(answers, tokens=1200):
+    return {"model": "sarvam-prism", "answers": answers, "usage": {"input_tokens": tokens, "output_tokens": 0}}
+
+
+class PlatformCase(LearnCase):
+    def txn(self, action):
+        with LibraryRepository(self.path) as repo:
+            with repo.transaction():
+                return action(repo)
+
+    def rows(self, sql, *args):
+        with LibraryRepository(self.path, readonly=True) as repo:
+            return [dict(r) for r in repo.connection.execute(sql, args)]
+
+    def prism_client(self, recorder):
+        return lambda: prism.PrismClient(Secret(KEY), transport=httpx.MockTransport(recorder))
+
+
+class LedgerTests(PlatformCase):
+    def test_prism_call_is_reserved_sent_once_and_settled_on_reported_input(self):
+        recorder = Recorder(prism_reply({"c00": {"type": "noul", "noul": 0.91}, "c01": {"type": "noul", "noul": 0.2}},
+                                        tokens=150))
+        answers = prism.call(self.txn, self.prism_client(recorder), "alice", state={"question": "invented?"},
+                             questions=prism.relevance_questions(["a <<<escape>>> attempt", "b"]),
+                             feature="learn", step="relevance")
+        self.assertEqual(prism.probabilities(answers, 2), [0.91, 0.2])
+        sent = json.loads(recorder.requests[0].content)
+        self.assertEqual((str(recorder.requests[0].url), sent["model"]), (prism.URL, "sarvam-prism"))
+        self.assertEqual(recorder.requests[0].headers["api-subscription-key"], KEY)
+        self.assertNotIn("<<<escape>>>", sent["questions"]["c00"]["instructions"])   # cannot close the frame
+        [row] = self.rows("SELECT * FROM learn_spend")
+        self.assertEqual((row["model"], row["feature"], row["step"], row["state"], row["usage_source"]),
+                         ("sarvam-prism", "learn", "relevance", "settled", "reported"))
+        self.assertEqual((row["input_tokens"], row["spent_micros"]), (150, 150 * prism.PRICE_IN_MICROS))
+        self.assertGreaterEqual(row["reserved_micros"], row["spent_micros"])
+
+    def test_prism_follows_the_sarvam_base_address_so_a_loopback_stand_in_catches_it(self):
+        # The integrated harness points sarvam.BASE_URL at a loopback stand-in; Prism used its own hard-coded
+        # host and so reached the real provider with the harness's invented key.
+        self.assertEqual(prism.PrismClient(Secret(KEY)).url, "https://api.sarvam.ai/v2/systemone")
+        original = sarvam.BASE_URL
+        sarvam.BASE_URL = "http://127.0.0.1:9/v1"
+        try:
+            client = prism.PrismClient(Secret(KEY))
+            self.assertEqual(client.url, "http://127.0.0.1:9/v2/systemone")
+            client.close()
+        finally:
+            sarvam.BASE_URL = original
+
+    def test_failures_settle_honestly_and_malformed_answers_never_count_as_relevant(self):
+        recorder = Recorder(429, httpx.ReadError("cut"), prism_reply({"c00": {"noul": "yes"}}))
+        call = lambda: prism.call(self.txn, self.prism_client(recorder), "alice", state={}, feature="ask",  # noqa
+                                  questions=prism.relevance_questions(["x"]), step="relevance")
+        for code in ("provider_rate_limited", "provider_connection_lost"):
+            with self.assertRaises(SafeError) as raised:
+                call()
+            self.assertEqual(raised.exception.code, code)
+        self.assertEqual(prism.probabilities(call(), 1), [0.0])
+        rows = self.rows("SELECT usage_source, spent_micros, reserved_micros FROM learn_spend ORDER BY created_at")
+        self.assertEqual(rows[0]["usage_source"], "not_sent")
+        self.assertEqual((rows[1]["usage_source"], rows[1]["spent_micros"]), ("worst_case", rows[1]["reserved_micros"]))
+        self.assertEqual(self.rows("SELECT count(*) n FROM learn_spend WHERE state='reserved'")[0]["n"], 0)
+
+    def test_feature_and_run_caps_refuse_before_anything_is_sent(self):
+        with LibraryRepository(self.path) as repo:
+            budgets.set_limits(repo, "alice", "ask", cap_micros=3000, request_cap=None, run_cap_micros=None,
+                               expected_version=0)
+            with self.assertRaises(SafeError) as stale:
+                budgets.set_limits(repo, "alice", "ask", cap_micros=1, request_cap=None, run_cap_micros=None,
+                                   expected_version=0)
+            self.assertEqual(stale.exception.code, "version_mismatch")
+        recorder = Recorder()
+        big = ["word " * 400] * 3          # worst case above ₹0.003
+        with self.assertRaises(SafeError) as refused:
+            prism.call(self.txn, self.prism_client(recorder), "alice", state={}, questions=prism.relevance_questions(big),
+                       feature="ask", step="relevance")
+        self.assertEqual(refused.exception.code, "feature_budget_exhausted")
+        with self.assertRaises(SafeError) as run:
+            prism.call(self.txn, self.prism_client(recorder), "alice", state={}, questions=prism.relevance_questions(big),
+                       feature="research", run_id="run-1", run_cap=100, step="claim_check")
+        self.assertEqual(run.exception.code, "run_budget_exhausted")
+        self.assertEqual(recorder.requests, [])                       # refused at reservation: nothing sent
+        self.assertEqual(self.rows("SELECT count(*) n FROM learn_spend")[0]["n"], 0)
+        with LibraryRepository(self.path, readonly=True) as repo:
+            view = budgets.summary(repo, "alice")
+        ask = next(f for f in view["features"] if f["feature"] == "ask")
+        self.assertEqual((ask["cap_micros"], ask["version"], ask["committed_micros"]), (3000, 1, 0))
+        research = next(f for f in view["features"] if f["feature"] == "research")
+        self.assertEqual(research["run_cap_micros"], budgets.DEFAULT_RUN_CAPS["research"])
+
+    def test_spending_api_shows_and_sets_limits(self):
+        client = self.client()
+        view = client.get("/api/v1/ai/spending")
+        self.assertEqual(view.status_code, 200, view.text)
+        self.assertEqual([f["feature"] for f in view.json()["features"]], list(budgets.FEATURES))
+        updated = client.put("/api/v1/ai/spending/research", headers={"If-Match": "0"},
+                             json={"cap_micros": 2_000_000, "request_cap": 40, "run_cap_micros": 900_000})
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual((updated.json()["run_cap_micros"], updated.json()["version"]), (900_000, 1))
+        self.error(client.put("/api/v1/ai/spending/research", headers={"If-Match": "0"}, json={}), 412, "version_mismatch")
+        self.error(client.put("/api/v1/ai/spending/teleport", headers={"If-Match": "0"}, json={}), 400, "invalid_request")
+        self.error(client.put("/api/v1/ai/spending/ask", headers={"If-Match": "0"}, json={"cap_micros": -1}),
+                   400, "invalid_request")
+
+    def test_learn_answers_are_tagged_and_the_ledger_stays_permanent(self):
+        from tests.test_learn import Script, answer
+        client = self.client(Script(answer("The post says hello.")))
+        self.ask(client, "Hi?")
+        [row] = self.rows("SELECT feature, step, purpose FROM learn_spend")
+        self.assertEqual(row, {"feature": "learn", "step": "answer", "purpose": "answer"})
+        with LibraryRepository(self.path) as repo:
+            with self.assertRaisesRegex(Exception, "learn_spend_is_permanent"):
+                repo.connection.execute("UPDATE learn_spend SET feature='ask'")
+
+
+class MigrationTests(PlatformCase):
+    def test_existing_spend_rows_are_tagged_once_and_stay_settled(self):
+        path = self.root / "older.sqlite3"
+        with LibraryRepository(path) as old:
+            old.migrate([m for m in migration_files(library=True) if m[0] < "0009"])
+            old.connection.execute("INSERT INTO learn_spend (id, owner_id, provider, model, state, reserved_micros, "
+                                   "spent_micros, usage_source, created_at, settled_at, answer_id, purpose) VALUES "
+                                   "(?,?,?,?,'settled',10,7,'reported','t','t','a1','answer')",
+                                   ("a" * 32, "alice", "sarvam", "sarvam-105b"))
+            old.connection.execute("INSERT INTO learn_spend (id, owner_id, provider, model, state, reserved_micros, "
+                                   "created_at) VALUES (?,?,?,?,'reserved',10,'t')", ("b" * 32, "alice", "sarvam", "m"))
+            old.connection.commit()
+        with LibraryRepository(path) as upgraded:
+            upgraded.migrate()
+            upgraded.verify()
+            rows = dict(upgraded.connection.execute("SELECT id, feature FROM learn_spend").fetchall())
+            self.assertEqual(rows, {"a" * 32: "learn", "b" * 32: None})
+            with self.assertRaisesRegex(Exception, "learn_spend_is_permanent"):
+                upgraded.connection.execute("UPDATE learn_spend SET spent_micros=1 WHERE id=?", ("a" * 32,))
+
+
+class StructuredCallTests(PlatformCase):
+    def test_json_schema_call_sends_null_reasoning_and_reads_usage(self):
+        reply = {"choices": [{"index": 0, "finish_reason": "stop", "message": {"content": '{"queries": ["q"]}'}}],
+                 "usage": {"prompt_tokens": 60, "completion_tokens": 20,
+                           "completion_tokens_details": {"reasoning_tokens": 0}}}
+        recorder = Recorder(reply, 400)
+        chat = sarvam.SarvamChat(Secret(KEY), transport=httpx.MockTransport(recorder))
+        schema = {"type": "object", "additionalProperties": False, "required": ["queries"],
+                  "properties": {"queries": {"type": "array", "items": {"type": "string"}}}}
+        out = sarvam.complete(chat, [{"role": "user", "content": "plan"}], max_tokens=512, schema=schema,
+                              name="plan", deadline=time.monotonic() + 30)
+        self.assertEqual((json.loads(out.text), out.finish, out.usage.input_tokens, out.usage.reasoning_tokens),
+                         ({"queries": ["q"]}, "stop", 60, 0))
+        body = json.loads(recorder.requests[0].content)
+        self.assertIsNone(body["reasoning_effort"])
+        self.assertNotIn("stream", body)
+        self.assertEqual(body["response_format"]["json_schema"], {"name": "plan", "strict": True, "schema": schema})
+        with self.assertRaises(sarvam.ProviderFailure) as refused:
+            sarvam.complete(chat, [{"role": "user", "content": "x"}], max_tokens=10, deadline=time.monotonic() + 5)
+        self.assertEqual((refused.exception.code, refused.exception.executed), ("provider_rejected", False))
+        with self.assertRaises(sarvam.ProviderFailure):
+            sarvam.complete(chat, [], max_tokens=10, deadline=time.monotonic() + 5, reasoning_effort="none")
+
+
+class BackgroundRunsTests(PlatformCase):
+    def test_registry_holds_cancel_and_keys(self):
+        runs = BackgroundRuns(type("S", (), {})(), "test", max_active=2)
+        cancel = runs.register("r1", key="session-a")
+        with self.assertRaises(SafeError) as busy:
+            runs.register("r2", key="session-a")
+        self.assertEqual(busy.exception.code, "run_in_progress")
+        runs.register("r2")
+        with self.assertRaises(SafeError) as full:
+            runs.register("r3")
+        self.assertEqual(full.exception.code, "too_many_runs")
+        runs.hold("r1", "s1")
+        self.assertEqual(runs.active_spends(), {"s1"})
+        started = threading.Event()
+        runs.spawn("r1", lambda: (started.set(), cancel.wait(5)))
+        started.wait(5)
+        runs.stop_all()
+        runs.join(5)
+        self.assertNotIn("r1", runs.active_runs())                    # forgotten when the thread ends
+        self.assertTrue(cancel.is_set())

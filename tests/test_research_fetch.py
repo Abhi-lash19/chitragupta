@@ -129,6 +129,16 @@ class FetchTests(unittest.TestCase):
                 result = fetch.fetch("http://example.org/", resolve=resolver(PUBLIC), connect=server.connector())
                 self.assertEqual((result.outcome, result.reason, result.body), ("refused", reason, b""))
 
+    def test_pdfs_have_their_own_size_cap(self):
+        """Papers are larger than pages: a PDF may exceed the HTML cap, but not its own."""
+        for size, outcome in ((fetch.MAX_BYTES + 1, "completed"), (fetch.MAX_PDF_BYTES + 1, "refused")):
+            with self.subTest(size=size):
+                server = self.serve(headers={"Content-Type": "application/pdf"}, body=b"%" * size)
+                result = fetch.fetch("http://example.org/paper.pdf", resolve=resolver(PUBLIC),
+                                     connect=server.connector())
+                self.assertEqual((result.outcome, result.content_type, len(result.body)),
+                                 (outcome, "application/pdf", size if outcome == "completed" else 0))
+
     def test_a_connection_to_any_other_peer_sends_nothing(self):
         for claimed in (None, "10.0.0.7"):        # actual loopback peer, or a different private peer
             with self.subTest(claimed=claimed):

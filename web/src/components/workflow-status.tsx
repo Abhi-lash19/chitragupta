@@ -34,7 +34,12 @@ const CODE_TEXT: Record<string, string> = {
   learn_retention_unconfirmed: "In Sarvam's dashboard, set data retention to “No retention”, then add SARVAM_DATA_RETENTION=none to the local key file (see docs/learn.md). Nothing was sent.",
   learn_key_file_invalid: "The local key file could not be read. Check its format (see docs/learn.md). Nothing was sent.",
   provider_error: "Sarvam returned an error. Nothing was saved; the call was charged as reported.",
-};
+  learn_training_unconfirmed: "Confirm that your Sarvam workspace has opted out of training on your data: add SARVAM_TRAINING=opted_out to the local key file (docs/learn.md, setup step 2). Nothing was sent.",
+  feature_budget_exhausted: "Not sent: the spending limit you set for this feature is reached. Change it on the AI spending page.",
+  run_budget_exhausted: "Not sent: this would cross the spending limit for one run. Lower the ₹ cap or change it on the AI spending page.",
+  search_unavailable: "The relevance check could not run right now. Nothing was claimed about your library. Try again later.",
+  nothing_relevant: "Nothing saved in your library covers this.",
+  ai_provider_failed: "Sarvam failed while doing this. Anything it charged is recorded in the allowance. Try again later.",};
 
 export const STALE_TEXT = "This changed since you looked — review and retry. Nothing was overwritten.";
 

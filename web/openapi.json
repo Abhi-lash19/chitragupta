@@ -220,6 +220,442 @@
         "title": "ArchiveResult",
         "type": "object"
       },
+      "AskConversation": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/AskMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "messages"
+        ],
+        "title": "AskConversation",
+        "type": "object"
+      },
+      "AskConversationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AskConversationSummary",
+        "type": "object"
+      },
+      "AskEvent": {
+        "additionalProperties": false,
+        "description": "One streamed line: started (question and empty answer), delta, ping, done (settled answer).",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LearnBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "type": {
+            "enum": [
+              "started",
+              "delta",
+              "ping",
+              "done"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "text",
+          "question",
+          "answer",
+          "budget",
+          "conversation_id"
+        ],
+        "title": "AskEvent",
+        "type": "object"
+      },
+      "AskHome": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/LearnBudget"
+          },
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/AskConversationSummary"
+            },
+            "title": "Conversations",
+            "type": "array"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/LearnSetup"
+          }
+        },
+        "required": [
+          "conversations",
+          "setup",
+          "budget"
+        ],
+        "title": "AskHome",
+        "type": "object"
+      },
+      "AskMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "description": "UTC ISO 8601 timestamp",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "content": {
+            "maxLength": 40000,
+            "title": "Content",
+            "type": "string"
+          },
+          "context": {
+            "default": [],
+            "description": "The saved things this answer was given (L1…)",
+            "items": {
+              "$ref": "#/components/schemas/LearnContextRef"
+            },
+            "title": "Context",
+            "type": "array"
+          },
+          "cost_micros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Micros"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "library",
+                  "general"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "library: from saved things; general: labelled general knowledge the owner asked for",
+            "title": "Mode"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "complete",
+              "streaming",
+              "failed",
+              "interrupted"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "unknown_citations": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Citation labels removed because they named nothing given",
+            "title": "Unknown Citations"
+          },
+          "unverified_quotes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quoted passages not found in the excerpts it was given",
+            "title": "Unverified Quotes"
+          },
+          "usage_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reported",
+                  "worst_case",
+                  "not_sent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage Source"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "content",
+          "state",
+          "reason",
+          "created_at",
+          "completed_at",
+          "mode",
+          "provider",
+          "model",
+          "input_tokens",
+          "output_tokens",
+          "reasoning_tokens",
+          "cost_micros",
+          "usage_source",
+          "unverified_quotes",
+          "unknown_citations",
+          "calls",
+          "context"
+        ],
+        "title": "AskMessage",
+        "type": "object"
+      },
+      "AskQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "general": {
+            "default": false,
+            "description": "Answer from general knowledge (after nothing saved matched)",
+            "title": "General",
+            "type": "boolean"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "AskQuestion",
+        "type": "object"
+      },
       "Assessment": {
         "additionalProperties": false,
         "properties": {
@@ -1660,6 +2096,34 @@
         "title": "ConnectionReason",
         "type": "object"
       },
+      "Connections": {
+        "additionalProperties": false,
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ItemConnection"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "embeddings_ready": {
+            "title": "Embeddings Ready",
+            "type": "boolean"
+          },
+          "item_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Item Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "connections",
+          "embeddings_ready"
+        ],
+        "title": "Connections",
+        "type": "object"
+      },
       "Coverage": {
         "additionalProperties": false,
         "properties": {
@@ -2489,7 +2953,13 @@
               "embedding_model_mismatch",
               "github_unavailable",
               "github_token_missing",
-              "github_token_file_invalid"
+              "github_token_file_invalid",
+              "learn_training_unconfirmed",
+              "feature_budget_exhausted",
+              "run_budget_exhausted",
+              "nothing_relevant",
+              "search_unavailable",
+              "ai_provider_failed"
             ],
             "title": "Code",
             "type": "string"
@@ -2625,6 +3095,81 @@
           "extractor"
         ],
         "title": "EvidenceSummary",
+        "type": "object"
+      },
+      "FeatureSpending": {
+        "additionalProperties": false,
+        "properties": {
+          "cap_micros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Owner's limit for this feature; null: only the shared allowance",
+            "title": "Cap Micros"
+          },
+          "committed_micros": {
+            "description": "Settled charges plus open reservations for this feature",
+            "title": "Committed Micros",
+            "type": "integer"
+          },
+          "feature": {
+            "enum": [
+              "learn",
+              "ask",
+              "research",
+              "organize",
+              "connections"
+            ],
+            "title": "Feature",
+            "type": "string"
+          },
+          "request_cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Cap"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "run_cap_micros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Limit for one run (a research run, an Ask answer)",
+            "title": "Run Cap Micros"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "feature",
+          "committed_micros",
+          "requests",
+          "cap_micros",
+          "request_cap",
+          "run_cap_micros",
+          "version"
+        ],
+        "title": "FeatureSpending",
         "type": "object"
       },
       "Fetch": {
@@ -3455,6 +4000,483 @@
         "title": "ImportRunPage",
         "type": "object"
       },
+      "Investigation": {
+        "additionalProperties": false,
+        "properties": {
+          "caps": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Caps",
+            "type": "object"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "description": "UTC ISO 8601 timestamp",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "learnings": {
+            "title": "Learnings",
+            "type": "integer"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "progress": {
+            "additionalProperties": true,
+            "description": "Counts: pages read, learnings, searches, calls by step, gaps",
+            "title": "Progress",
+            "type": "object"
+          },
+          "queries": {
+            "items": {
+              "$ref": "#/components/schemas/InvestigationQuery"
+            },
+            "title": "Queries",
+            "type": "array"
+          },
+          "report_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Number"
+          },
+          "review_sources": {
+            "title": "Review Sources",
+            "type": "boolean"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/InvestigationSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "spent_micros": {
+            "description": "Settled charges plus open holds of this run",
+            "title": "Spent Micros",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "plan",
+              "search",
+              "read",
+              "extract",
+              "reflect",
+              "review",
+              "write",
+              "verify",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "waiting_approval",
+              "done",
+              "failed",
+              "interrupted",
+              "stopped"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "stage",
+          "round",
+          "error",
+          "review_sources",
+          "caps",
+          "progress",
+          "plan",
+          "report_number",
+          "spent_micros",
+          "learnings",
+          "created_at",
+          "finished_at",
+          "queries",
+          "sources"
+        ],
+        "title": "Investigation",
+        "type": "object"
+      },
+      "InvestigationCaps": {
+        "additionalProperties": false,
+        "properties": {
+          "micros": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 50000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "₹ cap for this run; default and maximum: the research run limit",
+            "title": "Micros"
+          },
+          "pages": {
+            "default": 12,
+            "description": "Pages read at most",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Pages",
+            "type": "integer"
+          },
+          "rounds": {
+            "default": 2,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Rounds",
+            "type": "integer"
+          },
+          "searches": {
+            "default": 6,
+            "description": "Scholarly searches at most",
+            "maximum": 12.0,
+            "minimum": 0.0,
+            "title": "Searches",
+            "type": "integer"
+          }
+        },
+        "title": "InvestigationCaps",
+        "type": "object"
+      },
+      "InvestigationQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "openalex",
+              "arxiv",
+              "crossref"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "results": {
+            "title": "Results",
+            "type": "integer"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "query",
+          "outcome",
+          "results",
+          "round"
+        ],
+        "title": "InvestigationQuery",
+        "type": "object"
+      },
+      "InvestigationReview": {
+        "additionalProperties": false,
+        "properties": {
+          "exclude": {
+            "items": {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Exclude",
+            "type": "array"
+          },
+          "proceed": {
+            "default": true,
+            "title": "Proceed",
+            "type": "boolean"
+          }
+        },
+        "title": "InvestigationReview",
+        "type": "object"
+      },
+      "InvestigationSource": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "saved_link",
+              "github_file",
+              "openalex",
+              "arxiv",
+              "crossref",
+              "sarvam"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "primary_source": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prism's probability that this is a primary source (a model judgement)",
+            "title": "Primary Source"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Local meaning similarity to the question (ranking)",
+            "title": "Score"
+          },
+          "status": {
+            "enum": [
+              "found",
+              "read",
+              "failed",
+              "skipped",
+              "excluded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "title",
+          "origin",
+          "round",
+          "score",
+          "primary_source",
+          "status",
+          "reason",
+          "evidence_id"
+        ],
+        "title": "InvestigationSource",
+        "type": "object"
+      },
+      "InvestigationStart": {
+        "additionalProperties": false,
+        "properties": {
+          "caps": {
+            "$ref": "#/components/schemas/InvestigationCaps"
+          },
+          "review_sources": {
+            "default": false,
+            "description": "Pause before writing so sources can be excluded",
+            "title": "Review Sources",
+            "type": "boolean"
+          }
+        },
+        "title": "InvestigationStart",
+        "type": "object"
+      },
+      "ItemConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sarvam's short explanation (generated text), when requested",
+            "title": "Explanation"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemSummary"
+          },
+          "outdated": {
+            "description": "An item changed since the relation or explanation was made",
+            "title": "Outdated",
+            "type": "boolean"
+          },
+          "reasons": {
+            "description": "meaning, shared_topic, same_author",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "builds_on",
+                  "alternative_to",
+                  "contradicts",
+                  "same_idea",
+                  "uses",
+                  "unrelated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prism's relationship type (a model judgement), when requested",
+            "title": "Relation"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cosine similarity of the two items' meaning vectors (0–1)",
+            "title": "Similarity"
+          }
+        },
+        "required": [
+          "item",
+          "similarity",
+          "reasons",
+          "relation",
+          "confidence",
+          "explanation",
+          "outdated"
+        ],
+        "title": "ItemConnection",
+        "type": "object"
+      },
       "ItemDetail": {
         "additionalProperties": false,
         "properties": {
@@ -4014,6 +5036,75 @@
         "title": "LearnBudget",
         "type": "object"
       },
+      "LearnContextRef": {
+        "additionalProperties": false,
+        "description": "Another saved thing this answer was given (cited in the text as [L1], [L2], …).",
+        "properties": {
+          "item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The saved post or repository it came from, if any",
+            "title": "Item Id"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "readme",
+              "evidence",
+              "report",
+              "learn_answer",
+              "library_answer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "pattern": "^L[1-9][0-9]{0,2}$",
+            "title": "Label",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The research session it came from, if any",
+            "title": "Session Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "label",
+          "kind",
+          "item_id",
+          "session_id",
+          "title"
+        ],
+        "title": "LearnContextRef",
+        "type": "object"
+      },
       "LearnConversation": {
         "additionalProperties": false,
         "properties": {
@@ -4172,6 +5263,15 @@
             "maxLength": 40000,
             "title": "Content",
             "type": "string"
+          },
+          "context": {
+            "default": [],
+            "description": "Other saved things given to the model for this answer, with the labels it may cite; empty when none were relevant",
+            "items": {
+              "$ref": "#/components/schemas/LearnContextRef"
+            },
+            "title": "Context",
+            "type": "array"
           },
           "cost_micros": {
             "anyOf": [
@@ -4351,7 +5451,8 @@
           "usage_source",
           "unverified_quotes",
           "calls",
-          "sources"
+          "sources",
+          "context"
         ],
         "title": "LearnMessage",
         "type": "object"
@@ -4382,7 +5483,8 @@
                   "learn_disabled",
                   "learn_key_missing",
                   "learn_retention_unconfirmed",
-                  "learn_key_file_invalid"
+                  "learn_key_file_invalid",
+                  "learn_training_unconfirmed"
                 ],
                 "type": "string"
               },
@@ -4953,6 +6055,52 @@
         "title": "LibraryMap",
         "type": "object"
       },
+      "LimitsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "cap_micros": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap Micros"
+          },
+          "request_cap": {
+            "anyOf": [
+              {
+                "maximum": 400.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Cap"
+          },
+          "run_cap_micros": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Cap Micros"
+          }
+        },
+        "title": "LimitsUpdate",
+        "type": "object"
+      },
       "Link": {
         "additionalProperties": false,
         "properties": {
@@ -5083,6 +6231,14 @@
             "title": "Query",
             "type": "string"
           },
+          "research": {
+            "description": "Matching research evidence and accepted reports",
+            "items": {
+              "$ref": "#/components/schemas/SearchResearch"
+            },
+            "title": "Research",
+            "type": "array"
+          },
           "topics": {
             "items": {
               "$ref": "#/components/schemas/SearchTopic"
@@ -5095,7 +6251,8 @@
           "query",
           "topics",
           "meaning_used",
-          "items"
+          "items",
+          "research"
         ],
         "title": "MapSearch",
         "type": "object"
@@ -8839,13 +9996,109 @@
             },
             "title": "Matched",
             "type": "array"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchPassage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The best matching paragraph inside this item (a README section or an earlier Learn answer), when it adds to the excerpt"
           }
         },
         "required": [
           "item",
-          "matched"
+          "matched",
+          "passage"
         ],
         "title": "SearchItem",
+        "type": "object"
+      },
+      "SearchPassage": {
+        "additionalProperties": false,
+        "properties": {
+          "excerpt": {
+            "description": "The matching paragraph (shortened around the first query word)",
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "readme",
+              "evidence",
+              "report",
+              "learn_answer",
+              "library_answer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "heading",
+          "excerpt"
+        ],
+        "title": "SearchPassage",
+        "type": "object"
+      },
+      "SearchResearch": {
+        "additionalProperties": false,
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "readme",
+              "evidence",
+              "report",
+              "learn_answer",
+              "library_answer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "session_id",
+          "kind",
+          "title",
+          "excerpt"
+        ],
+        "title": "SearchResearch",
         "type": "object"
       },
       "SearchTopic": {
@@ -9011,6 +10264,17 @@
             "title": "Id",
             "type": "string"
           },
+          "investigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Investigation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest Research-this run"
+          },
           "permission_version": {
             "description": "If-Match for permission updates",
             "minimum": 0.0,
@@ -9087,7 +10351,8 @@
           "evidence",
           "anchor",
           "runs",
-          "suggestions"
+          "suggestions",
+          "investigation"
         ],
         "title": "Session",
         "type": "object"
@@ -9281,6 +10546,38 @@
           "holds_micros"
         ],
         "title": "Spend",
+        "type": "object"
+      },
+      "Spending": {
+        "additionalProperties": false,
+        "properties": {
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureSpending"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "other_micros": {
+            "description": "Older charges recorded before features were tagged",
+            "title": "Other Micros",
+            "type": "integer"
+          },
+          "other_requests": {
+            "title": "Other Requests",
+            "type": "integer"
+          },
+          "shared": {
+            "$ref": "#/components/schemas/LearnBudget"
+          }
+        },
+        "required": [
+          "shared",
+          "features",
+          "other_micros",
+          "other_requests"
+        ],
+        "title": "Spending",
         "type": "object"
       },
       "Step": {
@@ -9922,6 +11219,887 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/ai/spending": {
+      "get": {
+        "operationId": "getAiSpending",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Spending"
+      }
+    },
+    "/api/v1/ai/spending/{feature}": {
+      "put": {
+        "operationId": "setAiLimits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature",
+            "required": true,
+            "schema": {
+              "enum": [
+                "learn",
+                "ask",
+                "research",
+                "organize",
+                "connections"
+              ],
+              "title": "Feature",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "pattern": "^(?:\"(?:0|[1-9][0-9]{0,8})\"|(?:0|[1-9][0-9]{0,8}))$",
+              "title": "If-Match",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureSpending"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Set Limits"
+      }
+    },
+    "/api/v1/ask": {
+      "get": {
+        "operationId": "getAsk",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskHome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Ask"
+      }
+    },
+    "/api/v1/ask/conversations/{conversation_id}": {
+      "delete": {
+        "operationId": "deleteAskConversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Delete Conversation"
+      },
+      "get": {
+        "operationId": "getAskConversation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskConversation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Conversation"
+      }
+    },
+    "/api/v1/ask/messages": {
+      "post": {
+        "operationId": "askLibrary",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskEvent"
+                }
+              }
+            },
+            "description": "Newline-delimited JSON; one AskEvent per line"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Ask Library"
+      }
+    },
+    "/api/v1/ask/messages/{answer_id}/continue": {
+      "post": {
+        "operationId": "continueAskAnswer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "answer_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Answer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskEvent"
+                }
+              }
+            },
+            "description": "Newline-delimited JSON; one AskEvent per line"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Continue Answer"
+      }
+    },
+    "/api/v1/ask/messages/{answer_id}/stop": {
+      "post": {
+        "operationId": "stopAskAnswer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "answer_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Answer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Stop Answer"
+      }
+    },
+    "/api/v1/ask/messages/{answer_id}/stream": {
+      "get": {
+        "operationId": "followAskAnswer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "answer_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Answer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskEvent"
+                }
+              }
+            },
+            "description": "Newline-delimited JSON; one AskEvent per line"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Follow Answer"
+      }
+    },
     "/api/v1/brainstorms": {
       "get": {
         "operationId": "listBrainstorms",
@@ -12947,6 +15125,360 @@
           }
         },
         "summary": "Set Item Categories"
+      }
+    },
+    "/api/v1/items/{item_id}/connections": {
+      "get": {
+        "operationId": "getConnections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connections"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Get Connections"
+      }
+    },
+    "/api/v1/items/{item_id}/connections/classify": {
+      "post": {
+        "description": "One Prism request types up to 8 connections (owner action, charged to the shared allowance).",
+        "operationId": "classifyConnections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connections"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Classify Connections"
+      }
+    },
+    "/api/v1/items/{item_id}/connections/{other_id}/explain": {
+      "post": {
+        "description": "One short Sarvam call explains how two saved items relate (owner action).",
+        "operationId": "explainConnection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "other_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Other Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connections"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Explain Connection"
       }
     },
     "/api/v1/items/{item_id}/current-revision": {
@@ -21247,6 +23779,411 @@
           }
         },
         "summary": "Fetch Research Resources"
+      }
+    },
+    "/api/v1/research/{session_id}/investigations": {
+      "post": {
+        "description": "Research this: one approval for a bounded investigation (searches, pages, rounds, ₹ shown first). The app\nplans, searches scholarly sources, reads pages through the safe fetcher, and writes a cited report.",
+        "operationId": "startInvestigation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Start Investigation"
+      }
+    },
+    "/api/v1/research/{session_id}/investigations/{run_id}/review": {
+      "post": {
+        "description": "While a run waits for review: exclude sources from the report, then write it.",
+        "operationId": "reviewInvestigation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Review Investigation"
+      }
+    },
+    "/api/v1/research/{session_id}/investigations/{run_id}/stop": {
+      "post": {
+        "operationId": "stopInvestigation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Stop Investigation"
       }
     },
     "/api/v1/research/{session_id}/permissions": {

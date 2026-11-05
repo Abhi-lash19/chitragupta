@@ -4,6 +4,8 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from .ai_routes import router as ai_router
+from .ask_routes import router as ask_router
 from .draft_routes import router as draft_router
 from .errors import install_handlers
 from .github_routes import router as github_router
@@ -49,6 +51,8 @@ def create_app(service: Any = None, *, settings=None, start_background=False) ->
     install_handlers(app)
     app.include_router(router)
     app.include_router(learn_router)
+    app.include_router(ai_router)
+    app.include_router(ask_router)
     app.include_router(learning_router)
     app.include_router(library_map_router)
     app.include_router(organization_router)
@@ -72,6 +76,8 @@ def contract_schema(app: FastAPI) -> dict:
         schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
         from .learn_routes import add_event_schema
         add_event_schema(schema)
+        from .ask_routes import add_event_schema as add_ask_event_schema
+        add_ask_event_schema(schema)
         for path in schema.get("paths", {}).values():
             for operation in path.values():
                 if _is_default_422(operation):

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { BackIcon } from "@/components/icons";
 import { Monogram } from "@/components/item-row";
-import { MarkdownText } from "@/components/markdown-text";
+import { RichText } from "@/components/rich-text-lazy";
 import { StartResearch } from "@/components/research-assist";
 import { ErrorState } from "@/components/states";
 import { Badge, Button, Card, LiveStatus, SectionTitle, Skeleton } from "@/components/ui";
@@ -17,6 +17,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 
 const LearnPanel = dynamic(() => import("@/components/learn-panel"), { ssr: false, loading: () => <Skeleton className="h-40" /> });
 const ItemPlacementsPanel = dynamic(() => import("@/components/item-placements"), { ssr: false });
+const ItemConnections = dynamic(() => import("@/components/item-connections"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 
 function Facts({ repo }: { repo: GitHubRepo }) {
   const facts = [
@@ -94,7 +95,7 @@ export default function GitHubRepoPage() {
               </div>
               {repo.readme.state === "present" ? (
                 <>
-                  <MarkdownText text={repo.readme.text} />
+                  <RichText text={repo.readme.text} />
                   {repo.readme.truncated ? <p className="text-sm text-warn">This README is very long; only its first part was saved.</p> : null}
                 </>
               ) : (
@@ -106,6 +107,7 @@ export default function GitHubRepoPage() {
 
             <LearnPanel key={repo.id} item={{ id: repo.id }} kind="repo" repoUrl={repo.html_url} />
             <StartResearch key={`research-${repo.id}`} itemId={repo.id} subject="repository" />
+            <ItemConnections key={`connections-${repo.id}`} itemId={repo.id} />
           </article>
           <aside aria-label="Topics and details" className="flex min-w-0 flex-col gap-6">
             <ItemPlacementsPanel key={`map-${repo.id}`} itemId={repo.id} />

@@ -239,6 +239,7 @@ class SecurityMiddleware:
                                                   or path.startswith("/api/v1/learning/batches/") and path.endswith("/control")
                                                   or path.startswith("/api/v1/items/") and path.endswith("/learning")
                                                   or path.startswith("/api/v1/items/") and path.endswith("/learn/messages")
+                                                  or path == "/api/v1/ask/messages"
                                                   or path.startswith("/api/v1/items/") and path.endswith("/placements")
                                                   or path in ("/api/v1/library-map/decide", "/api/v1/library-map/nodes")
                                                   or path == "/api/v1/organization/topics"
@@ -254,7 +255,8 @@ class SecurityMiddleware:
                                                   or path == "/api/v1/research"
                                                   or path.startswith("/api/v1/research/")
                                                   and path.endswith(("/resources", "/fetches", "/assessments",
-                                                                     "/report/versions", "/review"))))
+                                                                     "/report/versions", "/review",
+                                                                     "/investigations"))))
             if json_body and (one(headers, "content-type") or "").split(";", 1)[0].strip().lower() != "application/json":
                 raise ApiError("unsupported_media_type")
             if one(headers, "content-encoding") not in (None, "identity"):

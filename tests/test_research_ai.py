@@ -228,7 +228,7 @@ class ReportTests(ResearchAICase):
         self.key_file.write_text(f"SARVAM_API_KEY={'x' * 20}\n")              # retention not confirmed
         self.error(client.post(f"{base}/suggestions"), 409, "learn_retention_unconfirmed")
         self.assertEqual((self.script.requests, self.spend()), ([], []))
-        self.key_file.write_text(f"SARVAM_API_KEY={'x' * 20}\nSARVAM_DATA_RETENTION=none\n")
+        self.key_file.write_text(f"SARVAM_API_KEY={'x' * 20}\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\n")
         self.error(self.research_client(owner="bob").post(f"{base}/suggestions"), 404, "not_found")
 
     def test_failures_and_cut_off_answers_save_nothing_and_settle_honestly(self):

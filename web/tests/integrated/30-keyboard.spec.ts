@@ -18,9 +18,10 @@ test("keyboard-only: re-import conflicts, find them, pin a revision and save tri
   await page.keyboard.press("Enter");
   await ready(page, "completed");
 
-  await tabTo(page, page.getByRole("link", { name: "Library" }).last());
+  // All posts (/library) is the filterable list since D-72; .last() is the phone bottom bar.
+  await tabTo(page, page.getByRole("link", { name: "All posts" }).last());
   await page.keyboard.press("Enter");
-  await page.waitForURL((url) => url.pathname === "/");
+  await page.waitForURL((url) => url.pathname === "/library");
   await ready(page, "ready");
   await tabTo(page, page.getByRole("button", { name: /^Filters/ }));
   await page.keyboard.press("Enter");
@@ -38,6 +39,11 @@ test("keyboard-only: re-import conflicts, find them, pin a revision and save tri
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/items\/[0-9a-f]{32}$/);
   await ready(page, "ready");
+  // The item page loads Learn, research, related items, connections and provenance after "ready"; under real latency
+  // and load they grow under the focus walk (the mock answers instantly). Every stop is still checked, once no
+  // loading placeholder is left and the network is quiet.
+  await expect(page.locator("main [data-skeleton]")).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
   const itemId = new URL(page.url()).pathname.split("/").pop()!;
   // Reading order on a phone: triage first, then the revision choice below it.
   await tabTo(page, page.getByRole("combobox", { name: "Intent" }));

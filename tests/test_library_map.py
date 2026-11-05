@@ -414,7 +414,7 @@ class SarvamDecisionTests(MapCase):
         self.assertEqual((status["job"]["state"], status["job"]["error"], status["job"]["calls"]),
                          ("done", "job_budget_reached", 0))
         self.assertEqual(self.spend_rows(), [])
-        self.key_file.write_text("SARVAM_DATA_RETENTION=none\n")
+        self.key_file.write_text("SARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\n")
         self.error(client.post("/api/v1/library-map/decide", json={"item_limit": 5, "max_micros": 1000}),
                    409, "learn_key_missing")
 

@@ -17,9 +17,12 @@ import { formatDate, formatDateTime } from "@/lib/format";
 
 // Large Phase 3 panels load in their own chunks after the item itself (plan section 9.2).
 const KnowledgeCardPanel = dynamic(() => import("@/components/knowledge-card"), { ssr: false, loading: () => <Skeleton className="h-48" /> });
-const LearnPanel = dynamic(() => import("@/components/learn-panel"), { ssr: false, loading: () => <Skeleton className="h-40" /> });
+// The placeholder matches the panel's own loading state (about 380 px; loaded it is about 480 px at 768 px and wider),
+// so loading Learn does not push the cards below it far (V9).
+const LearnPanel = dynamic(() => import("@/components/learn-panel"), { ssr: false, loading: () => <Skeleton className="h-96" /> });
 const RelatedItems = dynamic(() => import("@/components/related-items"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 const ItemPlacementsPanel = dynamic(() => import("@/components/item-placements"), { ssr: false });
+const ItemConnections = dynamic(() => import("@/components/item-connections"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 
 export default function ItemPage() {
   const params = useParams<{ id: string }>();
@@ -94,6 +97,7 @@ export default function ItemPage() {
             <LinksAndMedia item={item} />
             <CapturedDetails item={item} />
             <RelatedItems itemId={item.id} />
+            {!item.removed ? <ItemConnections key={`connections-${item.id}`} itemId={item.id} /> : null}
             <ProvenancePanel itemId={item.id} />
           </article>
           <aside aria-label="Your triage and actions" className="flex min-w-0 flex-col gap-6">

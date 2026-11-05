@@ -164,9 +164,27 @@ class SearchTopic(Response):
     depth: int = Field(ge=0, le=2)
 
 
+PassageKind = Literal["post", "readme", "evidence", "report", "learn_answer", "library_answer"]
+
+
+class SearchPassage(Response):
+    kind: PassageKind
+    heading: str | None
+    excerpt: str = Field(description="The matching paragraph (shortened around the first query word)")
+
+
 class SearchItem(Response):
     item: ItemSummary
     matched: list[Literal["words", "meaning"]]
+    passage: SearchPassage | None = Field(default=None, description="The best matching paragraph inside this item "
+                                          "(a README section or an earlier Learn answer), when it adds to the excerpt")
+
+
+class SearchResearch(Response):
+    session_id: str
+    kind: PassageKind
+    title: str | None
+    excerpt: str
 
 
 class MapSearch(Response):
@@ -174,6 +192,8 @@ class MapSearch(Response):
     topics: list[SearchTopic]
     meaning_used: bool = Field(description="False when the local embedding model is not set up (words only)")
     items: list[SearchItem]
+    research: list[SearchResearch] = Field(default_factory=list,
+                                           description="Matching research evidence and accepted reports")
 
 
 class OrganizeSetup(Response):

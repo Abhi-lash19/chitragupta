@@ -6,7 +6,9 @@ test.use({ allowedConsole: [/status of 401/] });   // the library request after 
 test("erasure removes the whole library, and ending the session revokes API access", async ({ page }) => {
   await page.goto("/data-controls");
   await ready(page, "ready");
-  await expect(page.getByRole("region", { name: "Erase the whole library" }).getByText("620", { exact: true })).toBeVisible();
+  // 620 synthetic posts plus the 3 starred repositories 79-github imports earlier in the chain.
+  await expect(page.getByRole("region", { name: "Erase the whole library" }).getByText("Items", { exact: true })
+    .locator("xpath=following-sibling::dd[1]")).toHaveText("623");
   await page.getByRole("button", { name: "Erase library…" }).click();
   const confirm = page.getByRole("button", { name: "Erase everything" });
   await expect(page.getByRole("textbox", { name: /to confirm/ })).toBeFocused();
@@ -15,7 +17,7 @@ test("erasure removes the whole library, and ending the session revokes API acce
   await page.getByRole("textbox", { name: /to confirm/ }).fill("erase my library");
   await confirm.click();
   await ready(page, "completed");
-  await expect(page.getByText(/Erased 620 items, \d+ revisions and \d+ import runs\./)).toBeVisible();
+  await expect(page.getByText(/Erased 623 items, \d+ revisions and \d+ import runs\./)).toBeVisible();
 
   await page.goto("/");
   await ready(page, "empty");

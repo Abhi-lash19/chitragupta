@@ -1,9 +1,10 @@
 """Linux isolation for untrusted page extraction (the Docker counterpart of the Windows AppContainer worker).
 
-Run by ``extract.py`` as ``python -I -S -B sandbox_linux.py`` with the request on stdin. Before it reads a byte of
-the untrusted page it:
+Run by ``extract.py`` as ``python -I -S -B sandbox_linux.py [site-packages]`` with the request on stdin. Before it
+reads a byte of the untrusted page it:
 
-1. imports everything it will need (nothing is imported afterwards);
+1. imports everything it will need, including the extractors (readability-lxml, pypdf) from the given
+   hash-installed site-packages directory, and runs them once on invented input (nothing is imported later);
 2. lowers its own resource limits: CPU 20 s, 512 MiB address space, 4 MiB output files, 32 descriptors, no core;
 3. installs a seccomp filter (no_new_privs, x86-64 only, x32 calls kill the process) that allows only the
    memory/IO/signal calls a running Python needs, lets ``open``/``openat`` through only for reading, and makes
@@ -11,8 +12,8 @@ the untrusted page it:
    file creation, writing, renaming or deletion;
 4. proves the filter works (a socket and a write-open must both be refused) and reports that evidence.
 
-Then it parses with the same standard-library ``extract_worker.extract`` the Windows worker uses. Any failure
-to set up the sandbox exits non-zero, which the broker turns into a fixed refusal; there is no fallback.
+Then it parses with the same ``extract_worker.extract`` the Windows worker uses. Any failure to set up the
+sandbox exits non-zero, which the broker turns into a fixed refusal; there is no fallback.
 """
 import ctypes
 import errno
@@ -26,11 +27,18 @@ import socket
 import struct
 import sys
 
-# Loaded now: after the filter, no new module may be imported (it would open files we could still read, but
-# keeping the post-filter surface minimal is the point).
-_spec = importlib.util.spec_from_file_location("extract_worker", Path(__file__).with_name("extract_worker.py"))
-worker = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(worker)
+
+
+def load(site: str | None):
+    """The extraction worker, with its third-party extractors imported and warmed up (before arming: after the
+    filter no new module should be imported, and directory listings are refused)."""
+    if site:
+        sys.path.append(site)
+    spec = importlib.util.spec_from_file_location("extract_worker", Path(__file__).with_name("extract_worker.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.warm_up()
+    return module
 
 AUDIT_ARCH_X86_64 = 0xC000003E
 X32_BIT = 0x40000000
@@ -112,6 +120,7 @@ def evidence() -> dict:
 
 
 def main():
+    worker = load(sys.argv[1] if len(sys.argv) > 1 else None)
     try:
         install()
         proof = evidence()

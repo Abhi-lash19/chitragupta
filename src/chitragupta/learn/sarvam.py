@@ -9,17 +9,22 @@ Verified against Sarvam's documentation on 2026-11-01:
   Business 128000.
 - ``reasoning_effort`` was documented as ``none``, ``low``, ``high`` and ``max``. Live (2026-11-03) this
   account rejected ``none`` with HTTP 400 ("Input should be 'low', 'medium' or 'high'"), and omitting it still
-  reasons; Learn already falls back to ``low`` when ``none`` is refused. Reasoning tokens are billed as
+  reasons. Live (S0, 2026-11-04) JSON ``null`` is accepted and uses **0 reasoning tokens**: continuations and
+  the structured JSON steps send ``null``; a refusal falls back to ``low``. Reasoning tokens are billed as
   output tokens and count toward ``max_tokens``. The finish reason ``length`` means ``max_tokens`` was
   reached.
+- Structured output (S0 live): V1 with ``response_format: {"type": "json_schema", ...}`` and reasoning ``null``
+  returned schema-conforming JSON about 6× cheaper than with reasoning (``complete``).
 - Price: ₹15 per million input tokens and ₹60 per million output tokens. Cached input is ₹5, but it is
   charged here at the full input rate.
 - Privacy: workspace retention is indefinite until an Owner sets it. "No retention" is supported for
   Model APIs (Settings → Workspace → Data retention). Learn refuses to send until the owner records in the
-  key file that this is done.
+  key file that this is done. Sarvam's privacy policy (2026-07-29) may use content for training "unless you
+  explicitly opt-out": the owner opted out (D-77 O7) and records it as ``SARVAM_TRAINING=opted_out``; without
+  that line nothing is sent (plan S3).
 
 Nothing here runs at import. The key is read from the existing Git-ignored ``.env.chitragupta-ai-local``
-(only ``SARVAM_API_KEY`` and ``SARVAM_DATA_RETENTION``), held in a ``Secret`` and never logged or returned.
+(only ``SARVAM_API_KEY``, ``SARVAM_DATA_RETENTION``, ``SARVAM_TRAINING`` and ``SARVAM_PLAN``), held in a ``Secret`` and never logged or returned.
 Any non-2xx status or broken stream yields a fixed reason code, never provider text.
 """
 from __future__ import annotations
@@ -50,8 +55,9 @@ DEFAULT_PLAN = "starter"
 # Normal explanations: light reasoning keeps answers considered while leaving most of each call's tokens for
 # visible text. Continuations only extend text already written, so they spend nothing on reasoning.
 REASONING_EFFORT = "low"
-CONTINUATION_EFFORT = "none"
-KEY, RETENTION, PLAN = "SARVAM_API_KEY", "SARVAM_DATA_RETENTION", "SARVAM_PLAN"
+CONTINUATION_EFFORT = None            # JSON null: no reasoning (S0 live: 0 reasoning tokens)
+EFFORTS = (None, "low", "medium", "high")
+KEY, RETENTION, PLAN, TRAINING = "SARVAM_API_KEY", "SARVAM_DATA_RETENTION", "SARVAM_PLAN", "SARVAM_TRAINING"
 # Other keys the shared local key file may hold. They are tolerated and never read into a Secret here.
 OTHER_KEYS = frozenset({"OPENROUTER_API_KEY", "GROQ_API_KEY"})
 # Runaway-stream guard. Sarvam sends one SSE line per token, reasoning included: measured live at ~380 bytes per
@@ -85,11 +91,11 @@ def _values(path: Path) -> dict[str, str]:
             continue
         key, sep, value = line.partition("=")
         key, value = key.strip(), value.strip()
-        if not sep or key not in OTHER_KEYS | {KEY, RETENTION, PLAN} or key in values:
+        if not sep or key not in OTHER_KEYS | {KEY, RETENTION, PLAN, TRAINING} or key in values:
             raise SafeError("learn_key_file_invalid")
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
-        if key in (KEY, RETENTION, PLAN):
+        if key in (KEY, RETENTION, PLAN, TRAINING):
             values[key] = value
     return values
 
@@ -103,7 +109,7 @@ def call_limit(path: Path = AI_ENV) -> int:
 
 
 def load_secret(path: Path = AI_ENV) -> Secret:
-    """The Sarvam key, only after the owner has recorded zero retention. Fixed error codes only."""
+    """The Sarvam key, only after the owner has recorded zero retention and the training opt-out."""
     values = _values(path)
     key = values.pop(KEY, "")
     retention = values.pop(RETENTION, "")
@@ -111,6 +117,8 @@ def load_secret(path: Path = AI_ENV) -> Secret:
         raise SafeError("learn_key_missing")
     if retention.lower() != "none":
         raise SafeError("learn_retention_unconfirmed")
+    if values.pop(TRAINING, "").strip().lower() != "opted_out":
+        raise SafeError("learn_training_unconfirmed")
     if not (key.isascii() and key.isprintable()):
         raise SafeError("learn_key_file_invalid")    # an HTTP header cannot carry it
     try:
@@ -177,9 +185,9 @@ class SarvamChat:
         self._client.close()
 
     def stream(self, messages: list[dict], *, max_tokens: int, cancel: threading.Event, deadline: float,
-               reasoning_effort: str = REASONING_EFFORT) -> Iterator[tuple[str, object]]:
+               reasoning_effort: str | None = REASONING_EFFORT) -> Iterator[tuple[str, object]]:
         httpx = self._httpx
-        if reasoning_effort not in ("none", "low", "high", "max"):   # the documented values only
+        if reasoning_effort not in EFFORTS:      # the values this account accepts
             raise ProviderFailure("provider_rejected", False)
         body = {"model": MODEL, "messages": messages, "stream": True, "max_tokens": max_tokens,
                 "reasoning_effort": reasoning_effort}
@@ -239,3 +247,50 @@ class SarvamChat:
             raise ProviderFailure("provider_connection_lost", None) from None
         finally:
             response.close()
+
+
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    finish: str | None
+    usage: Usage | None
+
+
+def complete(chat: SarvamChat, messages: list[dict], *, max_tokens: int, deadline: float,
+             schema: dict | None = None, name: str = "reply", reasoning_effort: str | None = None) -> Reply:
+    """One non-streamed call, optionally constrained to a JSON schema (``strict``), reasoning off by default.
+    Raises ``ProviderFailure`` like ``stream``; a 200 reply without usage is returned with ``usage=None`` (the
+    caller then charges the full reservation)."""
+    httpx = chat._httpx
+    if reasoning_effort not in EFFORTS:
+        raise ProviderFailure("provider_rejected", False)
+    body = {"model": MODEL, "messages": messages, "max_tokens": max_tokens, "reasoning_effort": reasoning_effort}
+    if schema is not None:
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
+    headers = {"Content-Type": "application/json", "Accept": "application/json",
+               "api-subscription-key": chat._secret.reveal(), "Authorization": "Bearer " + chat._secret.reveal()}
+    timeout = max(1.0, deadline - time.monotonic())
+    try:
+        response = chat._client.post(chat.base_url.rstrip("/") + "/chat/completions", headers=headers,
+                                     content=json.dumps(body).encode(), timeout=httpx.Timeout(timeout, connect=10.0))
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        raise ProviderFailure("provider_unreachable", False) from None
+    except (UnicodeError, ValueError):
+        raise ProviderFailure("provider_rejected", False) from None
+    except httpx.HTTPError:
+        raise ProviderFailure("provider_connection_lost", None) from None
+    if response.status_code != 200:
+        code = NOT_EXECUTED.get(response.status_code)
+        raise ProviderFailure(code or "provider_error", False if code else None)
+    if len(response.content) > MAX_STREAM_BYTES:
+        raise ProviderFailure("provider_bad_response", None)
+    try:
+        data = response.json()
+        choice = data["choices"][0]
+        text = choice["message"].get("content") or ""
+        finish = choice.get("finish_reason")
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        raise ProviderFailure("provider_bad_response", None) from None
+    if not isinstance(text, str):
+        raise ProviderFailure("provider_bad_response", None)
+    return Reply(text, finish if isinstance(finish, str) else None, _usage(data.get("usage")))

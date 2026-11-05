@@ -240,7 +240,11 @@ def _repo_words(repo, owner, q) -> list[str]:
 
 def search(repo, owner, q, *, embed_query, model, summaries) -> dict:
     """Topics whose name or keywords match, and posts ranked by fusing exact words (FTS5) with meaning."""
-    expression = literal_query(q)          # validates the query (length, control characters, ≤ 8 terms)
+    # Validates the query (length, control characters). Exact all-words matching is used for up to 8 words; a
+    # longer, natural-language question is answered by the any-word passage index and meaning instead.
+    if not isinstance(q, str) or len(q) > 256:
+        raise SafeError("invalid_search_query")
+    expression = literal_query(q) if len(q.split()) <= 8 else (literal_query(" ".join(q.split()[:8])) and None)
     needle = " ".join(q.split()).casefold()
     tree_view = tree(repo, owner)
     flat = []
@@ -258,33 +262,56 @@ def search(repo, owner, q, *, embed_query, model, summaries) -> dict:
     words = [r[0] for r in repo._batch([(
         "SELECT e.item_id FROM items_fts f JOIN library_entries e ON e.fts_rowid=f.rowid AND e.owner_id=f.owner_id "
         "AND e.item_id=f.item_id WHERE f.owner_id=? AND items_fts MATCH ? ORDER BY bm25(items_fts) LIMIT ?",
-        (owner, expression, SEARCH_POOL))])[0] if r[0] in live]
-    words = _repo_words(repo, owner, q) + words
+        (owner, expression, SEARCH_POOL))])[0] if r[0] in live] if expression else []
+    words = (_repo_words(repo, owner, q) if expression else []) + words
     meaning: list[str] = []
     meaning_used = False
     query_vector = embed_query(q) if embed_query else None
     if query_vector is not None:
         import numpy as np
-        from .embedder import from_blob
         from .classifier import FLOOR
         meaning_used = True
-        rows = [r for r in repo._batch([("SELECT item_id, vector FROM item_vectors WHERE owner_id=? AND model=?",
-                                         (owner, model))])[0] if r[0] in live]
-        if rows:
-            matrix = np.stack([from_blob(r[1]) for r in rows])
+        from ..knowledge.retrieve import item_matrix
+        ids, matrix = item_matrix(repo, owner, model)          # cached until the organizer writes a vector
+        if matrix is not None:
             sims = matrix @ query_vector
-            order = np.argsort(-sims)[:SEARCH_POOL]
-            meaning = [rows[i][0] for i in order if sims[i] >= FLOOR]
+            order = np.argsort(-sims)[:SEARCH_POOL * 2]
+            meaning = [ids[i] for i in order if sims[i] >= FLOOR and ids[i] in live][:SEARCH_POOL]
+    # Passages (S2): any-word and meaning hits inside posts, READMEs, earlier answers and research.
+    from ..knowledge import retrieve
+    hits = retrieve.search(repo, owner, q, query_vector=query_vector, model=model if query_vector is not None else None,
+                           live=set(live), item_ranking=meaning)
+    best: dict[str, retrieve.Hit] = {}
+    passage_items: list[str] = []
+    research: list[dict] = []
+    for hit in hits:
+        if hit.item_id is not None:
+            if hit.item_id not in best:
+                best[hit.item_id] = hit
+                passage_items.append(hit.item_id)
+        elif hit.session_id is not None and len(research) < 6 and all(r["session_id"] != hit.session_id for r in research):
+            research.append({"session_id": hit.session_id, "kind": hit.kind, "title": hit.title,
+                             "excerpt": retrieve.excerpt(hit.text, q)})
     fused: dict[str, float] = {}
-    for ranking in (words, meaning):
+    for ranking in (words, meaning, passage_items):
         for rank, item in enumerate(ranking):
             fused[item] = fused.get(item, 0.0) + 1.0 / (RRF_K + rank + 1)
     ranked = sorted(fused, key=lambda i: (-fused[i], i))[:SEARCH_ITEMS]
     found = summaries(ranked)
     word_set, meaning_set = set(words), set(meaning)
+
+    def passage(item_id):
+        hit = best.get(item_id)
+        if hit is None or (hit.kind in ("post",) and hit.start == 0 and hit.end >= len(hit.text) and len(hit.text) <= 280):
+            return None              # a short post's excerpt already shows the whole text
+        return {"kind": hit.kind, "heading": hit.heading, "excerpt": retrieve.excerpt(hit.text, q)}
+
     return {"query": " ".join(q.split()), "topics": flat[:12], "meaning_used": meaning_used,
-            "items": [{"item": found[i], "matched": [m for m, s in (("words", word_set), ("meaning", meaning_set))
-                                                      if i in s]} for i in ranked if i in found]}
+            "items": [{"item": found[i], "passage": passage(i),
+                       "matched": [m for m, s in (("words", word_set | {k for k, h in best.items() if "words" in h.legs}),
+                                                  ("meaning", meaning_set)) if i in s]}
+                      for i in ranked if i in found],
+            "research": research}
 
 
 def candidates_of(row) -> list[tuple[str, float]]:

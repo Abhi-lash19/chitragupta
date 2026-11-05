@@ -126,6 +126,66 @@ class Session(Response):
     runs: list["ResearchRun"] = Field(default_factory=list, description="Recent Sarvam steps, newest first")
     suggestions: list["ResearchSuggestion"] = Field(default_factory=list,
                                             description="Proposed sources (not evidence; each needs its own approval)")
+    investigation: "Investigation | None" = Field(default=None, description="The latest Research-this run")
+
+
+class InvestigationCaps(Request):
+    searches: int = Field(default=6, ge=0, le=12, description="Scholarly searches at most")
+    pages: int = Field(default=12, ge=1, le=20, description="Pages read at most")
+    rounds: int = Field(default=2, ge=1, le=3)
+    micros: int | None = Field(default=None, ge=50_000, le=100_000_000,
+                               description="₹ cap for this run; default and maximum: the research run limit")
+
+
+class InvestigationStart(Request):
+    caps: InvestigationCaps = Field(default_factory=InvestigationCaps)
+    review_sources: bool = Field(default=False, description="Pause before writing so sources can be excluded")
+
+
+class InvestigationReview(Request):
+    exclude: list[ItemId] = Field(default_factory=list, max_length=40)
+    proceed: bool = True
+
+
+class InvestigationQuery(Response):
+    provider: Literal["openalex", "arxiv", "crossref"]
+    query: str
+    outcome: str
+    results: int
+    round: int
+
+
+class InvestigationSource(Response):
+    id: ItemId
+    url: str
+    title: str | None
+    origin: Literal["saved_link", "github_file", "openalex", "arxiv", "crossref", "sarvam"]
+    round: int
+    score: float | None = Field(description="Local meaning similarity to the question (ranking)")
+    primary_source: float | None = Field(description="Prism's probability that this is a primary source "
+                                         "(a model judgement)")
+    status: Literal["found", "read", "failed", "skipped", "excluded"]
+    reason: str | None
+    evidence_id: ItemId | None
+
+
+class Investigation(Response):
+    id: ItemId
+    state: Literal["running", "waiting_approval", "done", "failed", "interrupted", "stopped"]
+    stage: Literal["plan", "search", "read", "extract", "reflect", "review", "write", "verify", "done"]
+    round: int
+    error: str | None
+    review_sources: bool
+    caps: dict[str, int]
+    progress: dict[str, object] = Field(description="Counts: pages read, learnings, searches, calls by step, gaps")
+    plan: dict[str, list[str]] | None
+    report_number: int | None
+    spent_micros: int = Field(description="Settled charges plus open holds of this run")
+    learnings: int
+    created_at: Timestamp
+    finished_at: Timestamp | None
+    queries: list[InvestigationQuery]
+    sources: list[InvestigationSource]
 
 
 class ResearchAnchor(Response):

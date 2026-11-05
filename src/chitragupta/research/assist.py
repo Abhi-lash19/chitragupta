@@ -489,7 +489,8 @@ class ResearchAI:
             self.service.learn.recover(repo)       # orphan holds only; live ones (ours too) are kept
             with repo.transaction():
                 spend_id, reserved = conversations.reserve_call(repo, owner, None, None, messages, limit,
-                                                                register=lambda s: self._hold(run_id, s))
+                                                                register=lambda s: self._hold(run_id, s),
+                                                                feature="research", run_id=run_id, step="research_step")
                 repo._batch([("UPDATE research_runs SET spend_id=? WHERE owner_id=? AND id=?",
                               (spend_id, owner, run_id))])
                 return spend_id, reserved

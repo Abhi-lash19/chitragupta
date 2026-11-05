@@ -30,7 +30,7 @@ BASE_URL = "https://openrouter.ai/api/v1"
 AI_ENV = configured(AI_ENV_VARIABLE, REPO_ROOT / ".env.chitragupta-ai-local")
 KEY = "OPENROUTER_API_KEY"
 # Tolerated in the shared file, never read here (Sarvam's key and retention confirmation belong to Learn).
-DISABLED_KEYS = frozenset({"GROQ_API_KEY", "SARVAM_API_KEY", "SARVAM_DATA_RETENTION", "SARVAM_PLAN"})
+DISABLED_KEYS = frozenset({"GROQ_API_KEY", "SARVAM_API_KEY", "SARVAM_DATA_RETENTION", "SARVAM_PLAN", "SARVAM_TRAINING"})
 MAX_ENV_BYTES = 4096
 MAX_CATALOG_BYTES = 512 * 1024
 EVIDENCE_HOURS = 24

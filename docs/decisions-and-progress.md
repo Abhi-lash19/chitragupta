@@ -95,6 +95,114 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 
 ### Current handover (2026-11-02)
 
+- **S1–S7 in progress (2026-11-05, Claude Code; owner-authorized continuous S1–S7 of
+  [learn-research-ask-plan.md](learn-research-ask-plan.md), ₹5 total S0–S7).** Branch
+  `feat/learn-research-ask-s1-s7` from clean `main` @ `217cc07`; everything unstaged. Self-review only.
+  - **Stage verdicts (2026-11-05, self-review; details below and in the plan's section 17):** S1 PASS (owner
+    gallery check pending); S2 PASS; S3 **FAIL** on one criterion (the four existing runners were not moved onto
+    the shared run helper, so the ≥ 30% duplication cut is not met; every other S3 check passes); S4 PASS (owner's
+    10 real questions pending); S5 **FAIL** (R2 "unrelated" precision 0.75 < 0.9; Ask ≥ 90% citation not
+    demonstrated, 2 answers measured); S6 **BLOCKED** on R3 source recall (needs general web search, O4 open; the
+    other S6 checks pass); S7 PASS except the 2-hour soak, which the owner waived (Python 524/521/3 skip,
+    integrated 115/115, mock affected specs green). Integrated verdict: **working, with the S3/S5/S6 gaps above
+    open for owner decision**.
+  - **Frontend (S2/S4/S5/S6 UI + AI spending, subagent, reviewed here):** `/ask` (main nav tab), item
+    Connections, Learn follow-ups and *Research this*, the investigation dialog/progress/review, Home search
+    passages and research results, `/ai-spending` (If-Match, 412 handled), human messages for every new code.
+    Agent's clean mock run: **516 pass / 237 skip / 0 fail** (753), 15 baselines regenerated for the Ask tab and
+    the Connections section only; `/` first-load **151.6 KiB** (≤ 180). Re-checked here: `tsc` and lint clean;
+    every client route matches a backend route. After that run two web changes were made here (a
+    `data-skeleton` attribute on the loading placeholder; a richer focus-failure message in the keyboard helper):
+    the full mock suite has **not** been rerun since.
+  - **Integrated suite (`npm run test:integrated`):** it had not been green since D-72 changed the navigation on
+    `main`. Stale specs repaired (not product defects): `/` → `/library` for the posts list (30-keyboard,
+    40-matrix, as S1 did for the mock specs); the shelves check waits for shelves; the nav-order assertion gains
+    Ask; the retired "Teach me" button is replaced by creating the lesson through the real API (the rest of the
+    lesson test is unchanged). The phone keyboard walk failed intermittently: lazy item-page panels grew under
+    the focused control on a loaded machine (the focused "Start research" button ended 57 px below the
+    viewport). The spec now waits for no loading placeholder plus network quiet before tabbing; every stop is
+    still checked. Later repairs: the Learn spec's request and ₹ totals now allow S4's relevance checks (each
+    count paired with its exact total); the erase spec counts 623 items (620 posts + the 3 starred repositories
+    79-github imports; stale since the GitHub Stars feature on `main`). Best complete run: **114 passed / 1
+    failed of 115** (the erase locator, since fixed); the final run had 64/64 passing when Claude Code stopped it
+    for low memory. **Final run (foreground, after all fixes): 115 passed / 0 failed (9.6 min).**
+  - **Prism isolation regression (`tests/test_integrated_harness.py`, new):** with the integrated harness's
+    stand-in started, chat and Prism both point at loopback, and a Prism request is answered locally while any
+    non-loopback name resolution fails the test. Both tests fail under the pre-fix hard-coded address and pass
+    with the fix; with `tests.test_ai_platform`, 11/11.
+  - **Mock UI after the last web changes:** the affected specs (keyboard + the screenshot matrix) **353 passed /
+    22 skipped / 0 failed**. The full mock suite was not rerun: the agent's clean full run (516/237/0) predates
+    only an invisible attribute and a test-message change, both covered by the affected specs.
+  - **Defect found by the integrated run (fixed, failing test first):** `PrismClient` used a hard-coded
+    `https://api.sarvam.ai/v2/systemone`, so a harness that redirects `sarvam.BASE_URL` to a loopback stand-in
+    (tests/integrated_server.py) did not catch Prism. In one integrated run (2026-11-05) the two Learn
+    relevance checks went to the real Sarvam host with the harness's invented key and synthetic-620 text; both
+    settled at ₹0 (refused), no real credential or private data was involved, and the answers continued without
+    context. Earlier runs did not reach that step with an index ready (their ledgers show 2 requests). Fix:
+    Prism's address now derives from `sarvam.BASE_URL` (production URL unchanged); the integrated stand-in
+    answers `/v2/systemone` locally; the Learn spec accepts exactly the two valid totals (with or without the
+    two ₹0.0012 relevance checks, depending on whether the background index has reached other posts).
+  - **Soak (`scripts/s7/soak_check.py`, ₹0 stand-ins):** run 1 (120 min, 2,113 cycles): peak **442.4 MiB**
+    (target ≤ 1 GiB), threads 3 → 3, 0 open holds, no crash, but after about 6 minutes every Learn/Ask call was
+    correctly refused (`budget_exhausted`, 4,025 × 409): the shared allowance is **400 requests in total**
+    (D-71) and the harness used it up. Harness fixed (allowance lifted in that process only; error codes now
+    recorded). Run 2: **17 min, 300 cycles, 0 errors**, peak 443.6 MiB, 0 holds, threads 3, then stopped by
+    Claude Code for low system memory (not restarted, per its rule). The 2-hour target is therefore **not met
+    as specified**.
+  - **Full offline Python suite (after all backend changes, including the Prism address fix):** **524 run /
+    521 pass / 3 skip / 0 fail / 0 error** (`.venv` Python 3.12.0).
+  - **Backend built (S2–S6):** migrations `0008`–`0012` (passage index, AI platform/budgets, Learn context,
+    Ask/connections, research investigations); `knowledge/`, `ai/`, `ask/`, `research/search.py`,
+    `research/investigate.py`; APIs `/ai/spending`, `/ask/*`, item connections, `/research/{id}/investigations`.
+    S6 extraction: readability-lxml primary + stdlib fallback + bounded pypdf (PDF cap 8 MiB) inside both
+    sandboxes; pins added to `requirements-phase3.lock`/`requirements-docker.lock` (no existing pin moved).
+  - **Verified so far:** S2 R1 recall@10 0.803, p95 128.9 ms on 6k items; focused suites green (knowledge
+    index 8, AI platform 8, Learn context 3, Ask 7, investigations 7, research 27, extraction/fetch/isolation
+    26 with 2 Linux-only skips; the 10 extraction tests also pass in the hardened Linux image).
+  - **Live (invented content, `scripts/s7/live_check.py`):** ₹1.2375 charged, cumulative **₹1.8247 of ₹5**
+    (`tmp/s7/spend.json`), 0 open holds. Learn/Ask answered with context chips and a Markdown table; Ask said
+    "nothing saved" at ₹0; relation typing 6/7 related pairs correct, 5/5 unrelated correct; one investigation
+    finished with 4 pages read and 4/4 exact citation spans.
+  - **Production-path evaluation (`scripts/s7/eval_check.py`, invented R1/R2 sets):** ₹0.9338, cumulative
+    **₹2.7585 of ₹5**, 0 open holds. R1 context precision@5 **0.845** (S4 target ≥ 0.8 met), recall 0.64,
+    unanswerable kept nothing **6/6**, answerable with no context 0/34. Ask answers: **only 2 measured**
+    (2/2 cited a relevant item; 2/2 unanswerable said so at ₹0); 6 were refused by the run's own ₹0.9 Ask
+    cap (₹0.18–0.26 per answer), so the ≥ 90% target is **not demonstrated**. R2 (30 pairs): accuracy
+    **0.70** (target ≥ 0.7 met); unrelated precision **0.75: FAILS** the ≥ 0.9 target (one unrelated pair
+    typed `alternative_to` at confidence 0.499). Not tuned on the same set.
+  - **S7 checks:** full offline suite **522 run / 519 pass / 3 skip / 0 fail / 0 error** (before the Learn
+    label fix; Learn 32/32 and Learn-context + Ask 11/11 rerun after it). Backup/restore keeps the passage index
+    (FTS5), spending limits and Ask data (new test; container suite 14/14). Backfill memory
+    (`scripts/s7/memory_check.py`, Windows, ₹0): 1,300 items, 2,452 passages, **peak 567 MiB** for the whole
+    backend process (S2 target ≤ 0.7 GiB met). The first run reported 0 MiB because the probe passed the
+    process handle untyped; fixed, and the same latent defect fixed in `scripts/s0/retrieval_eval.py`, whose
+    unpublished 0 MiB artefact no document cites.
+  - **Defects found and fixed (failing test first):** connection explain/classify provider failure was a bare
+    500 → `ai_provider_failed` (502); research searches all went to arXiv → provider rotation
+    (`search_plan`); Learn answers kept labels they were never given (`[L0]`) → removed, one cleaner shared
+    with Ask; the new `Connection` schema renamed an existing one in the contract → `ItemConnection` (no
+    existing schema name changed against `main`).
+  - **2-hour soak waived by the owner for this acceptance round (2026-11-05).** Its evidence stays the 120-minute
+    run 1 (stable memory, but answers refused after the allowance) and the 17-minute run 2 above. Next: owner UI
+    review of the actual product, then functional gaps. Spend stays **₹2.7585 of ₹5**; the rest was deliberately not spent (a meaningful Ask
+    ≥ 90% sample would use almost all of it at today's reasoning cost).
+  - **Owner items:**
+    1. add `SARVAM_TRAINING=opted_out` to the key file (the app refuses Learn/Ask/research without it; live
+       checks supplied D-77's confirmation in-process only);
+    2. Learn/Ask reasoning cost: `low` reasoning gives 3,793–4,096 output tokens per answer (≈ ₹0.16–0.26);
+    3. the 400-request testing allowance now covers about 200 Learn answers (each also makes one Prism relevance
+       request);
+    4. R2 "unrelated" precision 0.75 < 0.9 (S5 FAIL) and Ask ≥ 90% not demonstrated;
+    5. O4 general web search (blocks the R3 source-recall check);
+    6. S3 runner consolidation not done (accept as is, or schedule it);
+    7. the seeded `/gallery` (S1) and the 10 / 3 real-question checks (S4, S6);
+    8. default run caps;
+    9. OpenAlex polite-pool rate limits;
+    10. disposable scratch folders in ignored `tmp/s7/` (deleting them needs confirmation);
+    11. Docker image tag `chitragupta-backend:s6-test`;
+    12. a `next start` on port 3377 started at 15:52 by an earlier helper process was left running (not stopped
+        here, because its owner is unclear).
+
 - **PR #20 repairs (2026-11-05, Claude Code; self-review), on branch `docs/learn-research-ask-s0`.** These
   are owner-requested fixes only; S1–S7 have not started.
   - **CI failure (= the date-dependent test).**

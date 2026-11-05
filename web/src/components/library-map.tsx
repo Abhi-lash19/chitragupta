@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { ApiError } from "@/lib/api/client";
-import type { LibraryMap, MapNode, MapSearch, MapStatus } from "@/lib/api/types";
+import type { LibraryMap, MapNode, MapSearch, MapStatus, SearchPassage } from "@/lib/api/types";
 import { formatCount, plural } from "@/lib/format";
 import { usePolling } from "@/lib/polling";
 import { InboxIcon, SearchIcon } from "./icons";
@@ -22,6 +22,7 @@ export const ISSUE_TEXT: Record<string, string> = {
   learn_key_missing: "Add your Sarvam API key to the local key file (see docs/learn.md).",
   learn_retention_unconfirmed: "Confirm Sarvam's zero data retention in the local key file (see docs/learn.md).",
   learn_key_file_invalid: "The local key file could not be read (see docs/learn.md).",
+  learn_training_unconfirmed: "Add SARVAM_TRAINING=opted_out to the local key file to confirm the training opt-out (see docs/learn.md, step 2).",
   budget_exhausted: "The shared Sarvam allowance has no room left for this.",
   job_budget_reached: "Stopped at the spending limit you set.",
 };
@@ -103,6 +104,21 @@ function OrganizingNote({ status, paused, onRefresh }: { status: MapStatus; paus
   return null;
 }
 
+const PASSAGE_KIND: Record<string, string> = {
+  post: "Matching paragraph", readme: "In the README", evidence: "From research evidence", report: "From an accepted research report",
+  learn_answer: "From an earlier Learn answer", library_answer: "From an earlier Ask answer",
+};
+
+/** The best matching paragraph inside an item (S2): a README section or an earlier answer, with its heading. */
+function Passage({ passage }: { passage: SearchPassage }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-md bg-subtle p-3" data-testid="search-passage">
+      <p className="text-sm text-ink-3">{PASSAGE_KIND[passage.kind] ?? passage.kind}{passage.heading ? ` · ${passage.heading}` : ""}</p>
+      <p dir="auto" className="bidi-isolate line-clamp-4 text-base text-ink-2 wrap-anywhere">{passage.excerpt}</p>
+    </div>
+  );
+}
+
 function SearchResults({ result }: { result: MapSearch }) {
   return (
     <section aria-labelledby="map-search-heading" className="flex flex-col gap-3" data-testid="map-search-results">
@@ -123,9 +139,26 @@ function SearchResults({ result }: { result: MapSearch }) {
       ) : null}
       {result.items.length ? (
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {result.items.map((entry) => <ItemRow key={entry.item.id} item={entry.item} />)}
+          {result.items.map((entry) => <ItemRow key={entry.item.id} item={entry.item} passage={entry.passage ? <Passage passage={entry.passage} /> : undefined} />)}
         </ul>
       ) : <p className="text-base text-ink-2">No posts match.</p>}
+      {result.research?.length ? (
+        <div className="flex flex-col gap-2">
+          <h3 className="font-serif text-lg font-semibold text-ink">Research</h3>
+          <ul aria-label="Matching research" className="flex flex-col gap-2" data-testid="map-search-research">
+            {result.research.map((hit, n) => (
+              <li key={`${hit.session_id}-${n}`} className="flex flex-col gap-1 rounded-md border border-line bg-surface p-3">
+                <Link href={`/research/${hit.session_id}`} prefetch={false}
+                  className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2 wrap-anywhere">
+                  {hit.title || (hit.kind === "report" ? "Accepted research report" : "Research evidence")}
+                </Link>
+                <p className="text-sm text-ink-3">{PASSAGE_KIND[hit.kind] ?? hit.kind}</p>
+                <p dir="auto" className="bidi-isolate line-clamp-3 text-base text-ink-2 wrap-anywhere">{hit.excerpt}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

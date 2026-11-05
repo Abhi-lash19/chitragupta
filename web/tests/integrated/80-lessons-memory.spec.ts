@@ -3,23 +3,23 @@
 // version and tutor questions stay queued; everything persisted here is checked against the real backend.
 import { ORIGIN_HEADERS, csrf, expect, ready, test } from "./support";
 
-test("a lesson from an explicitly selected item: authored version, persisted progress, queued regeneration, tutor history and deletion", async ({ page }) => {
+test("a lesson from an explicitly selected item: authored version, persisted progress, queued regeneration, tutor history and deletion", async ({ page, baseURL }) => {
   const list = await (await page.request.get("/api/v1/items?body_state=text_present&limit=1")).json();
   const item = await (await page.request.get(`/api/v1/items/${list.items[0].id}`)).json();
   await page.goto("/lessons");
   await ready(page, "empty");
 
-  await page.goto(`/items/${item.id}`);
+  // D-72 retired the "Teach me" entry points on items and topics (the mock spec dropped them too); existing lessons
+  // stay usable, so the lesson is made through the real API with the body the old dialog sent, then used in the UI.
+  const headers = { ...ORIGIN_HEADERS(baseURL!), "X-CSRF-Token": await csrf(page.request) };
+  const made = await page.request.post("/api/v1/lessons", { headers, data: {
+    title: "Integrated synthetic lesson", objective: "The main idea of one synthetic post.", depth: "standard",
+    sources: [{ item_id: item.id, revision_id: item.current_revision_id }], client_operation_id: "integrated-lesson-1",
+  } });
+  expect(made.status()).toBe(200);
+  const id = (await made.json()).id as string;
+  await page.goto(`/lessons/${id}`);
   await ready(page, "ready");
-  await page.getByRole("button", { name: "Teach me from this item…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Teach me" });
-  await expect(dialog.getByTestId("source-count")).toHaveText("1 of 8 selected");
-  await dialog.getByRole("textbox", { name: "Lesson title" }).fill("Integrated synthetic lesson");
-  await dialog.getByRole("textbox", { name: "What do you want to learn?" }).fill("The main idea of one synthetic post.");
-  await dialog.getByRole("button", { name: "Create lesson" }).click();
-  await expect(page).toHaveURL(/\/lessons\/[0-9a-f]{32}$/);
-  await ready(page, "ready");
-  const id = new URL(page.url()).pathname.split("/").pop()!;
   await expect(page.getByTestId("lesson-pending")).toContainText("No version yet.");
   const created = await (await page.request.get(`/api/v1/lessons/${id}`)).json();
   expect(created.sources).toEqual([{ ordinal: 1, item_id: item.id, revision_id: item.current_revision_id, stale: false }]);

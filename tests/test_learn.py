@@ -77,7 +77,7 @@ class LearnCase(LearningDatabaseCase):
     def setUp(self):
         super().setUp()
         self.key_file = self.root / "ai-keys.local"
-        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nOPENROUTER_API_KEY=other-key-1\n")
+        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\nOPENROUTER_API_KEY=other-key-1\n")
         with LibraryRepository(self.path) as repo:
             self.text_item = next(i for i in self.items if repo.get_item("alice", i)["text"])
             self.post_text = repo.get_item("alice", self.text_item)["text"]
@@ -211,9 +211,13 @@ class LearnFlowTests(LearnCase):
         self.assertEqual(self.state(client)["setup"], {"provider": "sarvam", "model": "sarvam-105b", "ready": False,
                                                        "issue": "learn_retention_unconfirmed"})
         self.error(self.ask(client, "Hello?")[0], 409, "learn_retention_unconfirmed")
+        # Plan S3 / D-77 O7: zero retention alone is not enough; the training opt-out must be recorded too.
+        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=allowed\n")
+        self.assertEqual(self.state(client)["setup"]["issue"], "learn_training_unconfirmed")
+        self.error(self.ask(client, "Hello?")[0], 409, "learn_training_unconfirmed")
         self.key_file.unlink()
         self.error(self.ask(client, "Hello?")[0], 409, "learn_key_missing")
-        self.key_file.write_text("SARVAM_API_KEY=a b\nSARVAM_DATA_RETENTION=none\n")
+        self.key_file.write_text("SARVAM_API_KEY=a b\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\n")
         self.error(self.ask(client, "Hello?")[0], 409, "learn_key_file_invalid")
         disabled = self.client(script, provider="disabled")
         self.error(self.ask(disabled, "Hello?")[0], 409, "learn_disabled")
@@ -431,14 +435,14 @@ class LearnBoundaryTests(LearnCase):
 
     def test_key_file_tolerates_other_provider_keys_but_rejects_unknown_lines(self):
         self.assertEqual(sarvam.load_secret(self.key_file).reveal(), KEY)
-        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nUNRELATED=1\n")
+        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\nUNRELATED=1\n")
         with self.assertRaises(Exception) as caught:
             sarvam.load_secret(self.key_file)
         self.assertEqual(caught.exception.code, "learn_key_file_invalid")
         self.assertNotIn(KEY, repr(sarvam.SarvamChat(Secret(KEY)).__dict__))
 
     def test_non_ascii_key_is_a_setup_problem_not_a_charged_request(self):
-        self.key_file.write_text("SARVAM_API_KEY=sk_invented_kéy_123\nSARVAM_DATA_RETENTION=none\n", encoding="utf-8")
+        self.key_file.write_text("SARVAM_API_KEY=sk_invented_kéy_123\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\n", encoding="utf-8")
         script = Script()
         client = self.client(script)
         self.assertEqual(self.state(client)["setup"]["issue"], "learn_key_file_invalid")
@@ -504,11 +508,11 @@ class LearnBoundaryTests(LearnCase):
         self.assertEqual(refused.exception.code, "provider_bad_response")
 
     def test_stated_plan_sets_the_per_call_limit_and_an_unknown_plan_is_refused(self):
-        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_PLAN=pro\n")
+        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\nSARVAM_PLAN=pro\n")
         script = Script(answer("Pro plan answer."))
         self.ask(self.client(script), "Question")
         self.assertEqual(script.body()["max_tokens"], 16384)
-        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_PLAN=platinum\n")
+        self.key_file.write_text(f"SARVAM_API_KEY={KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\nSARVAM_PLAN=platinum\n")
         self.assertEqual(sarvam.setup_issue(self.key_file), "learn_key_file_invalid")
         self.assertLessEqual(learn_runner.CALL_SECONDS * conversations.MAX_CALLS, 4 * learn_runner.ANSWER_SECONDS)
 
@@ -540,7 +544,7 @@ class LearnContinuationTests(LearnCase):
                           ("continuation", final["id"], expected[1], "reported"),
                           ("continuation", final["id"], expected[2], "reported")])
         first, second = script.body(0), script.body(1)
-        self.assertEqual((first["reasoning_effort"], second["reasoning_effort"], second["max_tokens"]), ("low", "none", 4096))
+        self.assertEqual((first["reasoning_effort"], second["reasoning_effort"], second["max_tokens"]), ("low", None, 4096))
         self.assertEqual(second["messages"][-2:], [{"role": "assistant", "content": PART_ONE},
                                                    {"role": "user", "content": conversations.CONTINUE_INSTRUCTION}])
         self.assertEqual(second["messages"][:-2], first["messages"])  # same grounding: post and question
@@ -647,6 +651,6 @@ class LearnContinuationTests(LearnCase):
         client = self.client(script)
         final = self.ask(client, "Long answer")[1][-1]["answer"]
         self.assertEqual((final["state"], final["content"]), ("complete", PART_ONE + PART_TWO))
-        self.assertEqual([script.body(n)["reasoning_effort"] for n in range(3)], ["low", "none", "low"])
+        self.assertEqual([script.body(n)["reasoning_effort"] for n in range(3)], ["low", None, "low"])
         self.assertEqual([r["usage_source"] for r in self.spend_rows()], ["reported", "not_sent", "reported"])
         self.assertFalse(client.app.state.service.learn.none_supported)

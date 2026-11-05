@@ -17,7 +17,14 @@ import { Status, failure, type Message } from "./workflow-status";
 
 const LINK = "inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2";
 
-const RUN_ERRORS: Record<string, string> = {
+export const RUN_ERRORS: Record<string, string> = {
+  stopped_by_you: "You stopped it. What was already read stays as evidence.",
+  run_budget_exhausted: "It reached the ₹ cap for this run before finishing. What was already read stays as evidence.",
+  feature_budget_exhausted: "It reached the spending limit you set for Research. What was already read stays as evidence.",
+  learn_training_unconfirmed: "Add SARVAM_TRAINING=opted_out to the local key file (docs/learn.md, setup step 2). Nothing was sent.",
+  search_unavailable: "The scholarly search could not run. Nothing was saved from it.",
+  ai_provider_failed: "Sarvam failed during this step. Anything it charged is recorded in the allowance.",
+  research_fetch_disabled: "Fetching is turned off on this server, so no page could be read.",
   app_restarted: "Chitragupta restarted while this was running. Nothing from it was saved; start it again.",
   answer_cut_off: "Sarvam's answer was cut off before it finished. Nothing was saved.",
   model_output_invalid: "Sarvam's answer was not in the expected form. Nothing was saved.",

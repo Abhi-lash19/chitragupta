@@ -17,7 +17,7 @@ const cls = (page: Page) => page.evaluate(() => (window as unknown as { __cls: n
 
 test("V9: cumulative layout shift stays at or below 0.05 on load and load more", async ({ page }) => {
   await observeShifts(page);
-  await page.goto("/");
+  await page.goto("/library");   // the paged list of every post (All posts) since D-72
   await ready(page, "ready");
   await page.getByRole("button", { name: "Load more" }).click();
   await expect(page.locator("main ul > li")).toHaveCount(50);

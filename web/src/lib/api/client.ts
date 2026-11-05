@@ -13,6 +13,8 @@ import type {
   ResearchSession, ResourceCreate, StepStatus, LearnConversation, LearnEvent,
   ArchiveResult, ItemPlacements, LibraryMap, MapSearch, MapSort, MapStatus, NodeCreate, NodePage, NodeUpdate, NodeView,
   PlacementAction, ReviewPage, GitHubRepo, GitHubStatus,
+  AiFeature, AskConversation, AskEvent, AskHome, AskQuestion, Connections, FeatureSpending, InvestigationReview,
+  InvestigationStart, LimitsUpdate, Spending,
 } from "./types";
 
 export interface ApiClient {
@@ -181,6 +183,29 @@ export interface ApiClient {
   getGitHubStatus(): Promise<GitHubStatus>;
   syncGitHub(): Promise<GitHubStatus>;
   getGitHubRepo(itemId: string): Promise<GitHubRepo>;
+
+  // Ask My Library (S5): one question across everything saved, answered on the server and streamed like Learn.
+  getAsk(): Promise<AskHome>;
+  getAskConversation(id: string): Promise<AskConversation>;
+  /** The first event carries the conversation id (a new one when `conversation_id` is absent). */
+  askLibrary(body: AskQuestion, onEvent: (event: AskEvent) => void, signal?: AbortSignal): Promise<boolean>;
+  followAskAnswer(answerId: string, onEvent: (event: AskEvent) => void, signal?: AbortSignal): Promise<boolean>;
+  continueAsk(answerId: string, onEvent: (event: AskEvent) => void, signal?: AbortSignal): Promise<boolean>;
+  stopAskAnswer(answerId: string): Promise<void>;
+  deleteAskConversation(id: string): Promise<void>;
+  /** Reading connections is free; typing and explaining them are owner actions charged to the allowance. */
+  getItemConnections(itemId: string): Promise<Connections>;
+  classifyConnections(itemId: string): Promise<Connections>;
+  explainConnection(itemId: string, otherId: string): Promise<Connections>;
+
+  // Research this (S6): one approval for a bounded investigation; progress is read from `getResearch`.
+  startInvestigation(sessionId: string, body: InvestigationStart): Promise<ResearchSession>;
+  stopInvestigation(sessionId: string, runId: string): Promise<ResearchSession>;
+  reviewInvestigation(sessionId: string, runId: string, body: InvestigationReview): Promise<ResearchSession>;
+
+  // AI spending: the shared allowance and owner-set limits per feature; `expectedVersion` is the feature's `version`.
+  getAiSpending(): Promise<Spending>;
+  setAiLimits(feature: AiFeature, body: LimitsUpdate, expectedVersion: number): Promise<FeatureSpending>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {
@@ -195,6 +220,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   learn_disabled: 409, learn_key_missing: 409, learn_retention_unconfirmed: 409, learn_key_file_invalid: 409,
   answer_in_progress: 409, library_map_unavailable: 409, embeddings_unavailable: 409, embedding_model_missing: 409,
   embedding_model_mismatch: 409, github_unavailable: 409, github_token_missing: 409, github_token_file_invalid: 409,
+  learn_training_unconfirmed: 409, feature_budget_exhausted: 409, run_budget_exhausted: 409, nothing_relevant: 409,
+  search_unavailable: 409, ai_provider_failed: 502,
 };
 
 export class ApiError extends Error {

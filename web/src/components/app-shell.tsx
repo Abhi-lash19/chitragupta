@@ -1,13 +1,14 @@
 "use client";
 // Responsive shell. One navigation is visible per breakpoint so tab order always matches the
 // visual order: bottom bar after the content on phones, header tabs on tablets, a 240 px sidebar on desktop.
-// Home (topics), All posts and Review are primary; Research, Import and Data are secondary (header links on phones, a
-// separate group on larger screens), so the phone bar never holds more than three destinations. Learning
-// happens inside each post (Learn); the retired offline learning pages are not in the navigation.
+// Home (topics), All posts, Review and Ask are primary; Research, Import and Data are secondary (header links on
+// phones, a separate group on larger screens), so the phone bar never holds more than four destinations (the
+// four-tab mobile navigation of phase2-plan amendment A1). Learning happens inside each post (Learn); the retired offline
+// learning pages are not in the navigation. AI spending is reached from Data controls.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { DataIcon, HomeIcon, ImportIcon, InboxIcon, LibraryIcon, SearchIcon } from "./icons";
+import { DataIcon, HomeIcon, ImportIcon, InboxIcon, LibraryIcon, SearchIcon, SparkIcon } from "./icons";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => ReactNode };
 
@@ -15,6 +16,7 @@ const PRIMARY: NavLink[] = [
   { href: "/", label: "Home", Icon: HomeIcon },
   { href: "/library", label: "All posts", Icon: LibraryIcon },
   { href: "/home/review", label: "Review", Icon: InboxIcon },
+  { href: "/ask", label: "Ask", Icon: SparkIcon },
 ];
 const SECONDARY: NavLink[] = [
   { href: "/research", label: "Research", Icon: SearchIcon },
@@ -24,6 +26,7 @@ const SECONDARY: NavLink[] = [
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/" || pathname.startsWith("/home/map") || pathname.startsWith("/topics/");
+  if (href === "/data-controls") return pathname.startsWith(href) || pathname.startsWith("/ai-spending");
   if (href === "/library") return pathname.startsWith("/library") || pathname.startsWith("/items/");
   return pathname.startsWith(href);
 }
@@ -33,7 +36,7 @@ function Brand() {
     <Link href="/" prefetch={false} className="inline-flex min-h-11 items-center gap-2.5 rounded-md text-ink">
       <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-accent font-serif text-base font-semibold text-on-accent">C</span>
       {/* Below 360 px the phone header needs the room for its three links: only the mark shows, the name stays readable to assistive technology. */}
-      <span className="font-serif text-lg font-semibold max-[359px]:sr-only">Chitragupta</span>
+      <span className="font-serif text-lg font-semibold max-xs:sr-only">Chitragupta</span>
     </Link>
   );
 }
@@ -42,7 +45,8 @@ function NavLinks({ layout, links, labelledBy }: { layout: "sidebar" | "tabs" | 
   const pathname = usePathname();
   const base = {
     sidebar: "flex min-h-11 items-center gap-3 rounded-md px-3 text-base font-medium",
-    tabs: "flex min-h-11 items-center gap-2 rounded-md px-3 text-base font-medium",
+    // Seven tabs share one row at 768 px: tighter padding, and a label never wraps onto a second line.
+    tabs: "flex min-h-11 items-center gap-2 whitespace-nowrap rounded-md px-2 text-base font-medium",
     bar: "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-sm font-medium",
     // Phone header: three text links must fit beside the brand at 320 px; spacing stays 8 px (V4) and each
     // target at least 44 px, so the width comes from the links' own padding.
@@ -112,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
       </div>
-      {/* Persistent three-tab bar on phones: fixed on every route, clear of the home indicator. */}
+      {/* Persistent four-tab bar on phones: fixed on every route, clear of the home indicator. */}
       <nav aria-label="Primary" className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface px-2 pt-1 shadow-md md:hidden">
         <NavLinks layout="bar" links={PRIMARY} />
       </nav>

@@ -20,7 +20,7 @@ export async function focusProblems(page: Page): Promise<string | null> {
     const x = Math.min(Math.max(rect.left + rect.width / 2, 0), window.innerWidth - 1);
     const y = Math.min(Math.max(rect.top + Math.min(rect.height / 2, 20), 0), window.innerHeight - 1);
     const top = document.elementFromPoint(x, y);
-    if (!top || !(target.contains(top) || top.contains(target))) return `${element.tagName} "${(element.textContent ?? "").trim().slice(0, 30)}" is obscured`;
+    if (!top || !(target.contains(top) || top.contains(target))) return `${element.tagName}[type=${element.getAttribute("type")} name=${element.getAttribute("name")} id=${element.id} label=${(element.closest("label")?.textContent ?? element.getAttribute("aria-label") ?? "").trim().slice(0, 40)} rect=${Math.round(rect.top)}+${Math.round(rect.height)} vh=${window.innerHeight} scrollY=${Math.round(window.scrollY)}] "${(element.textContent ?? "").trim().slice(0, 30)}" is obscured by ${top ? `${top.tagName}.${String(top.className).slice(0, 60)} "${(top.textContent ?? "").trim().slice(0, 30)}"` : "nothing (off screen)"}`;
     return null;
   });
 }

@@ -2,7 +2,7 @@
 // the Python suites and the integrated run). Every generated version and tutor answer here is visibly fake.
 import type { Page } from "@playwright/test";
 import { hexId } from "../../src/mocks/mock-knowledge";
-import { DATA, FROZEN_NOW, ITEMS, expect, ready, test } from "./support";
+import { DATA, FROZEN_NOW, expect, ready, test } from "./support";
 
 test.beforeEach(({}, info) => {
   test.skip(!["mobile-360", "desktop-1024"].includes(info.project.name), "lesson flows run at 360 and 1024 px");
@@ -12,41 +12,8 @@ const SEEDED = `/lessons/${hexId("lesson", "seed-1")}`;
 const CHANGED = `/lessons/${hexId("lesson", "seed-2")}`;
 const conversation = (page: Page) => page.getByRole("list", { name: "Conversation" }).locator(":scope > li");
 
-test("Teach me on a topic: sources are chosen explicitly, at most eight, and the new lesson waits honestly", async ({ page }) => {
-  await page.goto(`/topics/${hexId("topic", "databases")}`);
-  await ready(page, "ready");
-  await page.getByRole("button", { name: "Teach me from this topic…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Teach me" });
-  await expect(dialog.getByTestId("source-count")).toHaveText("0 of 8 selected");
-  await expect(dialog.getByText("Only the sources you tick are used: the AI cannot add others.", { exact: false })).toBeVisible();
-  const boxes = dialog.getByRole("checkbox");
-  expect(await boxes.count()).toBeGreaterThan(8);
-  for (let i = 0; i < 8; i++) await boxes.nth(i).check();
-  await expect(dialog.getByTestId("source-count")).toHaveText("8 of 8 selected. Untick one to choose another.");
-  await expect(boxes.nth(8)).toBeDisabled();
-  for (let i = 2; i < 8; i++) await boxes.nth(i).uncheck();
-  await expect(dialog.getByTestId("source-count")).toHaveText("2 of 8 selected");
-  await dialog.getByRole("textbox", { name: "What do you want to learn?" }).fill("How these synthetic posts describe databases.");
-  await dialog.getByRole("button", { name: "Create lesson" }).click();
-  await expect(page).toHaveURL(/\/lessons\/[0-9a-f]{32}$/);
-  await ready(page, "ready");
-  await expect(page.getByRole("heading", { level: 1, name: "Learn: databases" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Selected sources" }).getByRole("link")).toHaveCount(2);
-  await expect(page.getByTestId("lesson-pending")).toContainText("No version yet.");
-  await expect(page.getByText("Fake test output")).toHaveCount(0);
-});
-
-test("Teach me on an item preselects only that item, and without a policy nothing is created", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}?scenario=learning-off`);
-  await ready(page, "ready");
-  await page.getByRole("button", { name: "Teach me from this item…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Teach me" });
-  await expect(dialog.getByTestId("source-count")).toHaveText("1 of 8 selected");
-  await dialog.getByRole("textbox", { name: "What do you want to learn?" }).fill("The main idea.");
-  await dialog.getByRole("button", { name: "Create lesson" }).click();
-  await expect(dialog.getByText("Nothing was created: lessons need an active learning policy.", { exact: false })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/items/${ITEMS.typical}`));
-});
+// The two "Teach me" source-selection tests were removed: D-72 retired the Teach me entry points on topics and items.
+// Existing lessons stay readable and are covered below.
 
 test("the reader labels sections, keeps older versions readable, cites exact passages and marks progress explicitly", async ({ page }) => {
   await page.goto("/lessons");

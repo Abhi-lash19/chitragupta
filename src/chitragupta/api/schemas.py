@@ -36,6 +36,8 @@ ErrorCode = Literal[
     "answer_in_progress",
     "library_map_unavailable", "embeddings_unavailable", "embedding_model_missing", "embedding_model_mismatch",
     "github_unavailable", "github_token_missing", "github_token_file_invalid",
+    "learn_training_unconfirmed", "feature_budget_exhausted", "run_budget_exhausted", "nothing_relevant",
+    "search_unavailable", "ai_provider_failed",
 ]
 
 

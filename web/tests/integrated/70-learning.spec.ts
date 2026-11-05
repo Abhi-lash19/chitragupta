@@ -69,6 +69,7 @@ test("Home shows only shelves the real library supports", async ({ page }) => {
   await page.goto("/home");
   await ready(page, "ready");
   const shelves = page.locator("[data-shelf]");
+  await expect(shelves.first()).toBeVisible();   // shelves load below the topic map after "ready" (D-72)
   expect(await shelves.count()).toBeGreaterThanOrEqual(1);
   for (const shelf of await shelves.all()) expect(await shelf.locator("a").count()).toBeGreaterThan(0);
 });
