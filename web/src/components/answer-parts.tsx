@@ -1,0 +1,125 @@
+"use client";
+// What Learn and Ask My Library answers share: fixed texts for every server reason and refusal code, the context
+// chips (saved things an answer was given, cited as [L1]…), and one answer's header, text, state and details.
+import type { ReactNode } from "react";
+import type { LearnContextRef, LearnMessage } from "@/lib/api/types";
+import { formatMicros } from "@/lib/format";
+import { RichText, type Citation } from "./rich-text-lazy";
+import { Badge, Button, Skeleton } from "./ui";
+
+/** Why an answer is not complete. Every reason is a fixed server code. */
+export const REASONS: Record<string, string> = {
+  output_limit: "This answer reached its maximum length for now. Continue to get the rest.",
+  budget_exhausted: "The Sarvam allowance ran out while answering. The part shown arrived.",
+  feature_budget_exhausted: "The spending limit you set for this feature was reached while answering. The part shown arrived.",
+  run_budget_exhausted: "The spending limit for one answer was reached. The part shown arrived.",
+  stopped_by_you: "You stopped this answer.",
+  timed_out: "This answer took too long and was stopped.",
+  app_restarted: "Chitragupta stopped before this answer finished.",
+  incomplete_stream: "The connection to Sarvam ended before the answer finished.",
+  content_filtered: "Sarvam's content filter stopped this answer.",
+  provider_error: "Sarvam returned an error.",
+  provider_auth_failed: "Sarvam rejected the API key. Nothing was charged.",
+  provider_rate_limited: "Sarvam's rate limit or account quota was reached. Nothing was charged.",
+  provider_rejected: "Sarvam refused the request. Nothing was charged.",
+  provider_unreachable: "Sarvam could not be reached. Nothing was charged.",
+  provider_connection_lost: "The connection to Sarvam was lost.",
+  provider_bad_response: "Sarvam sent a response Chitragupta could not read.",
+  empty_answer: "Sarvam returned an empty answer.",
+  internal_error: "Something went wrong in Chitragupta.",
+};
+
+/** Setup problems: nothing is sent to Sarvam while any applies (docs/learn.md, one-time setup). */
+export const SETUP: Record<string, string> = {
+  learn_disabled: "Sarvam is turned off on this server. Start it without “--learn disabled”.",
+  learn_key_missing: "Add your Sarvam API key to the local key file (see docs/learn.md). No restart is needed.",
+  learn_retention_unconfirmed: "In Sarvam's dashboard, set data retention to “No retention” for Model APIs. Then add SARVAM_DATA_RETENTION=none to the local key file (see docs/learn.md).",
+  learn_training_unconfirmed: "Confirm that your Sarvam workspace has opted out of training on your data: add the line SARVAM_TRAINING=opted_out to the local key file (docs/learn.md, setup step 2). No restart is needed.",
+  learn_key_file_invalid: "The local key file could not be read. Check its format (see docs/learn.md).",
+};
+
+/** Refusals before anything was sent. */
+export const REFUSALS: Record<string, string> = {
+  ...SETUP,
+  budget_exhausted: "Not sent: the shared Sarvam allowance (₹100 or 400 requests) is used up.",
+  feature_budget_exhausted: "Not sent: the spending limit you set for this feature is reached. Change it on the AI spending page.",
+  run_budget_exhausted: "Not sent: this would cross the limit for one answer or run. Change it on the AI spending page.",
+  search_unavailable: "Not sent: the relevance check of your library could not run right now, so Chitragupta cannot tell what you saved about this. Try again later.",
+  nothing_relevant: "Nothing saved in your library covers this.",
+  ai_provider_failed: "Sarvam failed while doing this. Anything it charged is recorded in the allowance. Try again later.",
+  invalid_state: "Only the last unfinished answer can be continued.",
+  stale_input: "The post changed since this answer. Ask again to use the current version.",
+  answer_in_progress: "Not sent: wait for the current answer to finish, or stop it first.",
+  context_too_large: "Not sent: this conversation is too long. Start a new one.",
+  invalid_request: "Not sent: write a question of up to 2,000 characters.",
+  not_found: "This is no longer available.",
+  rate_limited: "Not sent: too many requests in a minute. Wait a moment.",
+};
+
+export type Notice = { tone: "ok" | "warn" | "error"; text: string };
+export const TONE = { ok: "text-success", warn: "text-warn", error: "text-danger" } as const;
+
+export function rupees(micros: number): string {
+  return `₹${formatMicros(micros, null)}`;
+}
+
+/** Where a cited context entry opens: its post, its repository (README), or its research session. */
+export function contextHref(ref: LearnContextRef): string | null {
+  const id = (value: string | null) => (value && /^[0-9a-f]{32}$/.test(value) ? value : null);
+  if ((ref.kind === "post" || ref.kind === "learn_answer" || ref.kind === "library_answer") && id(ref.item_id)) return `/items/${ref.item_id}`;
+  if (ref.kind === "readme" && id(ref.item_id)) return `/github/${ref.item_id}`;
+  if ((ref.kind === "evidence" || ref.kind === "report") && id(ref.session_id)) return `/research/${ref.session_id}`;
+  return null;   // unknown kinds and missing ids stay plain `[L1]` text
+}
+
+/** Saved things the answer was given, cited as `[L1]`…. Older answers have none. */
+export function answerCitations(context: LearnContextRef[] | undefined): Record<string, Citation> | undefined {
+  const citations: Record<string, Citation> = {};
+  for (const ref of Array.isArray(context) ? context : []) {
+    const href = contextHref(ref);
+    if (href) citations[ref.label] = { href, title: ref.title?.trim() || ref.label };
+  }
+  return Object.keys(citations).length ? citations : undefined;
+}
+
+export type AnswerFields = Pick<LearnMessage, "content" | "state" | "reason" | "model" | "input_tokens" | "output_tokens" | "calls"
+  | "cost_micros" | "usage_source" | "unverified_quotes" | "context">;
+
+/** One answer: header with its state, the text with chips, why it stopped (Continue, Ask again) and its cost. */
+export function AnswerView({ message: m, badges, quotes, question, busy, continuable, onRetry, onContinue, children }: {
+  message: AnswerFields; badges?: ReactNode; quotes: string; question: string | null; busy: boolean; continuable: boolean;
+  onRetry: (question: string) => void; onContinue: () => void; children?: ReactNode;
+}) {
+  const tokens = m.input_tokens !== null && m.output_tokens !== null ? `${m.input_tokens + m.output_tokens} tokens` : null;
+  const parts = m.calls && m.calls > 1 ? ` · ${m.calls} parts` : "";
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
+        <span className="font-semibold text-ink">Sarvam</span>
+        {m.state === "streaming" ? <Badge tone="accent">{m.content ? "Answering…" : "Thinking…"}</Badge> : null}
+        {m.state === "failed" ? <Badge tone="danger">Failed</Badge> : null}
+        {m.state === "interrupted" ? <Badge tone="warn">Incomplete</Badge> : null}
+        {badges}
+        {m.unverified_quotes ? <Badge tone="warn">{m.unverified_quotes === 1 ? "1 quote" : `${m.unverified_quotes} quotes`} {quotes}</Badge> : null}
+      </div>
+      {m.content ? <RichText text={m.content} citations={answerCitations(m.context)} /> : m.state === "streaming" ? <Skeleton className="h-6 w-2/3" /> : null}
+      {children}
+      {m.state === "failed" || m.state === "interrupted" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-warn">{REASONS[m.reason ?? ""] ?? "This answer did not finish."}{m.content && m.reason !== "budget_exhausted" ? " Only the part shown arrived." : ""}</p>
+          {continuable ? <Button variant="secondary" busy={busy} onClick={onContinue}>Continue</Button> : null}
+          {question ? <Button variant="ghost" busy={busy} onClick={() => onRetry(question)}>Ask again</Button> : null}
+        </div>
+      ) : null}
+      {m.state !== "streaming" && m.cost_micros !== null ? (
+        <details className="text-sm text-ink-3" data-testid="answer-details">
+          <summary className="w-fit cursor-pointer py-3 font-medium text-ink-2">Details</summary>
+          <p>
+            {m.model ?? "No model call"}{tokens ? ` · ${tokens}` : ""}{parts} · {rupees(m.cost_micros)}
+            {m.usage_source === "worst_case" ? " (charged at the maximum: actual usage unknown)" : m.usage_source === "not_sent" ? " (not charged)" : ""}
+          </p>
+        </details>
+      ) : null}
+    </>
+  );
+}

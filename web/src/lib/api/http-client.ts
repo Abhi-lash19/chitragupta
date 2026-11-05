@@ -32,7 +32,7 @@ export class HttpApiClient implements ApiClient {
   }
 
   /** NDJSON answer stream: every line is one event; a refusal before streaming is a normal ApiError. */
-  private async stream(method: Method, path: string, json: unknown, onEvent: (event: LearnEvent) => void, signal?: AbortSignal): Promise<boolean> {
+  private async stream<E extends { type: LearnEvent["type"] }>(method: Method, path: string, json: unknown, onEvent: (event: E) => void, signal?: AbortSignal): Promise<boolean> {
     const headers: Record<string, string> = { Accept: "application/x-ndjson" };
     if (method !== "GET") headers["X-CSRF-Token"] = await this.csrf();
     if (json !== undefined) headers["Content-Type"] = "application/json";
@@ -61,7 +61,7 @@ export class HttpApiClient implements ApiClient {
           const line = buffer.slice(0, end).trim();
           buffer = buffer.slice(end + 1);
           if (!line) continue;
-          const event = JSON.parse(line) as LearnEvent;
+          const event = JSON.parse(line) as E;
           if (event.type === "done") finished = true;
           onEvent(event);
         }
@@ -257,6 +257,31 @@ export class HttpApiClient implements ApiClient {
   getItemPlacements: ApiClient["getItemPlacements"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/placements`);
   setItemPlacement: ApiClient["setItemPlacement"] = (itemId, nodeId, action) =>
     this.request("POST", `/items/${segment(itemId)}/placements`, { json: { node_id: nodeId, action } });
+
+  getAsk: ApiClient["getAsk"] = () => this.request("GET", "/ask");
+  getAskConversation: ApiClient["getAskConversation"] = (id) => this.request("GET", `/ask/conversations/${segment(id)}`);
+  askLibrary: ApiClient["askLibrary"] = (body, onEvent, signal) => this.stream("POST", "/ask/messages", body, onEvent, signal);
+  followAskAnswer: ApiClient["followAskAnswer"] = (answerId, onEvent, signal) =>
+    this.stream("GET", `/ask/messages/${segment(answerId)}/stream`, undefined, onEvent, signal);
+  continueAsk: ApiClient["continueAsk"] = (answerId, onEvent, signal) =>
+    this.stream("POST", `/ask/messages/${segment(answerId)}/continue`, undefined, onEvent, signal);
+  stopAskAnswer: ApiClient["stopAskAnswer"] = (answerId) => this.request("POST", `/ask/messages/${segment(answerId)}/stop`);
+  deleteAskConversation: ApiClient["deleteAskConversation"] = (id) => this.request("DELETE", `/ask/conversations/${segment(id)}`);
+  getItemConnections: ApiClient["getItemConnections"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/connections`);
+  classifyConnections: ApiClient["classifyConnections"] = (itemId) => this.request("POST", `/items/${segment(itemId)}/connections/classify`);
+  explainConnection: ApiClient["explainConnection"] = (itemId, otherId) =>
+    this.request("POST", `/items/${segment(itemId)}/connections/${segment(otherId)}/explain`);
+
+  startInvestigation: ApiClient["startInvestigation"] = (sessionId, body) =>
+    this.request("POST", `/research/${segment(sessionId)}/investigations`, { json: body });
+  stopInvestigation: ApiClient["stopInvestigation"] = (sessionId, runId) =>
+    this.request("POST", `/research/${segment(sessionId)}/investigations/${segment(runId)}/stop`);
+  reviewInvestigation: ApiClient["reviewInvestigation"] = (sessionId, runId, body) =>
+    this.request("POST", `/research/${segment(sessionId)}/investigations/${segment(runId)}/review`, { json: body });
+
+  getAiSpending: ApiClient["getAiSpending"] = () => this.request("GET", "/ai/spending");
+  setAiLimits: ApiClient["setAiLimits"] = (feature, body, expectedVersion) =>
+    this.request("PUT", `/ai/spending/${segment(feature)}`, { json: body, headers: ifMatch(expectedVersion) });
 }
 
 function ifMatch(version: number): Record<string, string> {

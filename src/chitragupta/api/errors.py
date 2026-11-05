@@ -31,6 +31,11 @@ STATUS = {
     "embedding_model_mismatch": 409,
     # GitHub Stars: setup problems name the fix; nothing is requested from GitHub while any applies.
     "github_unavailable": 409, "github_token_missing": 409, "github_token_file_invalid": 409,
+    # Learn/Research/Ask platform (S3–S6): the training opt-out must be recorded; owner-set limits refuse first.
+    # A Sarvam/Prism failure during a synchronous owner action (typing or explaining a connection).
+    "ai_provider_failed": 502,
+    "learn_training_unconfirmed": 409, "feature_budget_exhausted": 409, "run_budget_exhausted": 409,
+    "nothing_relevant": 409, "search_unavailable": 409,
 }
 
 

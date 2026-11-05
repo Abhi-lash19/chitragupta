@@ -177,6 +177,13 @@ def active_permission(repo, owner, session, action, resource=None, *, at):
 def run_fetch(repo, owner, session_id, resource_id, *, fetcher=fetching.fetch, extractor=extraction.extract,
               clock=utcnow) -> dict:
     """One approved fetch: check → dispatch outside the transaction → recheck and record."""
+    prepared = fetch_prepare(repo, owner, session_id, resource_id, clock=clock)
+    outcome = fetch_dispatch(prepared, fetcher=fetcher, extractor=extractor)
+    return fetch_record(repo, owner, prepared, outcome, clock=clock)
+
+
+def fetch_prepare(repo, owner, session_id, resource_id, *, clock=utcnow) -> dict:
+    """Phase 1 (one short transaction): permission check and the 'dispatching' record."""
     at = clock()
     with repo.transaction():
         session = _session(repo, owner, session_id, at=at, open_only=True)
@@ -188,18 +195,30 @@ def run_fetch(repo, owner, session_id, resource_id, *, fetcher=fetching.fetch, e
         repo._batch([("INSERT INTO research_fetches VALUES (?,?,?,?,?,'dispatching','dispatching',NULL,NULL,NULL,NULL,?,NULL)",
                       (owner, fetch_id, session["id"], resource["id"], permission["id"], iso(at)))])
         wants_text = active_permission(repo, owner, session, "save_evidence", resource, at=at) is not None
+    return {"session": dict(session), "resource": dict(resource), "fetch_id": fetch_id, "wants_text": wants_text}
+
+
+def fetch_dispatch(prepared: dict, *, fetcher=fetching.fetch, extractor=extraction.extract):
+    """Phase 2 (no database access, no lock needed): the network fetch and the sandboxed extraction."""
     try:
-        result = fetcher(resource["url"])
+        result = fetcher(prepared["resource"]["url"])
     except SafeError as error:
         result = fetching.FetchResult("refused", error.code)
     except Exception:   # never leave a dispatch looking clean if anything unexpected happened after sending
         result = fetching.FetchResult("uncertain", "unexpected_error")
     extracted, reason = None, result.reason
-    if result.outcome == "completed" and wants_text:
+    if result.outcome == "completed" and prepared["wants_text"]:
         try:
             extracted = extractor(result.body, result.content_type, result.charset)
         except SafeError as error:
             reason = error.code
+    return result, extracted, reason
+
+
+def fetch_record(repo, owner, prepared: dict, outcome, *, clock=utcnow) -> dict:
+    """Phase 3 (one short transaction): recheck permissions and record the fetch (and its evidence)."""
+    session, resource, fetch_id = prepared["session"], prepared["resource"], prepared["fetch_id"]
+    result, extracted, reason = outcome
     done = clock()
     with repo.transaction():
         session = _session(repo, owner, session["id"])
@@ -334,6 +353,8 @@ def delete_evidence(repo, owner, session_id, evidence_id):
             repo._erasure_owner = None
         if not deleted:
             raise SafeError("not_found")
+        from ..knowledge import index
+        index.forget(repo, owner, "evidence", [deleted[0][0]])      # its indexed passages go with it
 
 
 def delete_session(repo, owner, session_id):
@@ -341,6 +362,12 @@ def delete_session(repo, owner, session_id):
     with repo.transaction():
         session = _session(repo, owner, session_id)
         sid = session["id"]
+        from ..knowledge import index
+        index.forget_session(repo, owner, sid)                       # indexed evidence and reports first
+        runs = "IN (SELECT id FROM research_investigations WHERE owner_id=? AND session_id=?)"
+        repo._batch([(f"DELETE FROM {table} WHERE owner_id=? AND run_id {runs}", (owner, owner, sid))
+                     for table in ("research_learnings", "research_candidates", "research_queries")]
+                    + [("DELETE FROM research_investigations WHERE owner_id=? AND session_id=?", (owner, sid))])
         in_session = "IN (SELECT id FROM research_assessments WHERE owner_id=? AND session_id=?)"
         versions = ("IN (SELECT v.id FROM report_versions v JOIN research_reports r ON r.owner_id=v.owner_id "
                     "AND r.id=v.report_id WHERE v.owner_id=? AND r.session_id=?)")
@@ -365,7 +392,9 @@ def delete_session(repo, owner, session_id):
 def erase(repo, owner) -> tuple[str, ...]:
     """Owner erasure of every research row (caller arms the erasure capability)."""
     from .reports import ERASE_TABLES
-    tables = (*ERASE_TABLES, "research_suggestions", "research_runs", "research_evidence", "research_fetches",
+    from .investigate import erase_tables
+    tables = (*ERASE_TABLES, *erase_tables(), "research_suggestions", "research_runs", "research_evidence",
+              "research_fetches",
               "research_permissions", "research_resources", "research_sessions")
     repo._batch([(f"DELETE FROM {table} WHERE owner_id=?", (owner,)) for table in tables])
     return tables

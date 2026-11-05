@@ -163,6 +163,7 @@ export type PlanDraftBody = Schemas["PlanDraftBody"];
 // Learn: a real model answers natural questions about one saved post, streamed and saved per post.
 export type LearnConversation = Schemas["LearnConversation"];
 export type LearnMessage = Schemas["LearnMessage"];
+export type LearnContextRef = Schemas["LearnContextRef"];
 export type LearnBudget = Schemas["LearnBudget"];
 export type LearnSetup = Schemas["LearnSetup"];
 export type LearnEvent = Schemas["LearnEvent"];
@@ -193,3 +194,32 @@ export type GitHubRun = Schemas["GitHubRun"];
 export type GitHubRepo = Schemas["GitHubRepo"];
 export type RepoBrief = Schemas["RepoBrief"];
 export type LearnSourceRef = Schemas["LearnSourceRef"];
+
+// Home search (S2): the best matching paragraph inside an item, and matching research evidence and reports.
+export type SearchItem = Schemas["SearchItem"];
+export type SearchPassage = Schemas["SearchPassage"];
+export type SearchResearch = Schemas["SearchResearch"];
+
+// Ask My Library (S5): one question across everything saved, streamed like Learn; connections on item pages.
+export type AskHome = Schemas["AskHome"];
+export type AskConversation = Schemas["AskConversation"];
+export type AskConversationSummary = Schemas["AskConversationSummary"];
+export type AskMessage = Schemas["AskMessage"];
+export type AskEvent = Schemas["AskEvent"];
+export type AskQuestion = Schemas["AskQuestion"];
+export type Connections = Schemas["Connections"];
+export type ItemConnection = Schemas["ItemConnection"];
+export type Relation = NonNullable<ItemConnection["relation"]>;
+
+// Research this (S6): one approval for a bounded investigation.
+export type Investigation = Schemas["Investigation"];
+export type InvestigationSource = Schemas["InvestigationSource"];
+export type InvestigationQuery = Schemas["InvestigationQuery"];
+export type InvestigationStart = Schemas["InvestigationStart"];
+export type InvestigationReview = Schemas["InvestigationReview"];
+
+// AI spending: the shared allowance and owner-set limits per feature (S3).
+export type Spending = Schemas["Spending"];
+export type FeatureSpending = Schemas["FeatureSpending"];
+export type AiFeature = FeatureSpending["feature"];
+export type LimitsUpdate = Schemas["LimitsUpdate"];

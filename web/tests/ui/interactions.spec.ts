@@ -7,8 +7,9 @@ test.beforeEach(({}, info) => {
   test.skip(!["mobile-360", "desktop-1024"].includes(info.project.name), "interaction flows run at 360 and 1024 px");
 });
 
+// All posts (/library) holds the paged, filterable list since D-72; Home (/) is the topic map.
 test("load more pages to the 200-item cap, then asks to refine", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   const rows = page.locator("main ul > li");
   for (let shown = 25; shown < 200; shown += 25) {
@@ -20,7 +21,7 @@ test("load more pages to the 200-item cap, then asks to refine", async ({ page }
 });
 
 test("filters narrow results and reset restores them", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await page.getByRole("button", { name: /^Filters/ }).click();   // below 1280 px filters live in a sheet
   await page.getByRole("combobox", { name: "Content" }).selectOption("metadata_only");
@@ -141,7 +142,7 @@ test("library cards show eligible images and nothing for other media", async ({ 
 });
 
 test("unlock explains a rejected token, exchanges the launch token, and end session returns to unlock", async ({ page }) => {
-  await page.goto("/?scenario=unauthenticated");
+  await page.goto("/library?scenario=unauthenticated");
   await ready(page, "error");
   await page.getByRole("link", { name: "Unlock" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your library" })).toBeVisible();
@@ -151,12 +152,12 @@ test("unlock explains a rejected token, exchanges the launch token, and end sess
   await expect(page.getByText("That token was not accepted.")).toBeVisible();
   await page.getByLabel("Launch token", { exact: true }).fill(MOCK_LAUNCH_TOKEN);
   await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();   // unlocking lands on Home
   await ready(page, "ready");
   await page.getByRole("link", { name: "Data" }).first().click();
   await page.getByRole("button", { name: "End session" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your library" })).toBeVisible();
-  await page.getByRole("link", { name: "Library" }).first().click();   // the ended session no longer reads data
+  await page.getByRole("link", { name: "All posts" }).first().click();   // the ended session no longer reads data
   await expect(page.getByRole("heading", { name: "Your session has ended" })).toBeVisible();
 });
 

@@ -7,7 +7,8 @@ from .schemas import ItemId, Request, Response, Timestamp
 
 LearnState = Literal["complete", "streaming", "failed", "interrupted"]
 UsageSource = Literal["reported", "worst_case", "not_sent"]
-SetupIssue = Literal["learn_disabled", "learn_key_missing", "learn_retention_unconfirmed", "learn_key_file_invalid"]
+SetupIssue = Literal["learn_disabled", "learn_key_missing", "learn_retention_unconfirmed", "learn_key_file_invalid",
+                     "learn_training_unconfirmed"]
 
 
 class LearnQuestion(Request):
@@ -20,6 +21,15 @@ class LearnSourceRef(Response):
     path: str | None = Field(description="README or file path in the repository")
     ref: str = Field(description="readme: the saved README revision id; file: the exact commit sha")
     blob_sha: str | None = Field(description="Git blob sha of the README or file that was read")
+
+
+class LearnContextRef(Response):
+    """Another saved thing this answer was given (cited in the text as [L1], [L2], …)."""
+    label: str = Field(pattern=r"^L[1-9][0-9]{0,2}$")
+    kind: Literal["post", "readme", "evidence", "report", "learn_answer", "library_answer"]
+    item_id: ItemId | None = Field(description="The saved post or repository it came from, if any")
+    session_id: ItemId | None = Field(description="The research session it came from, if any")
+    title: str | None
 
 
 class LearnMessage(Response):
@@ -43,6 +53,8 @@ class LearnMessage(Response):
     calls: int | None = Field(description="Provider calls this answer used (continuations included)")
     sources: list[LearnSourceRef] = Field(default=[], description="Repository answers: the README revision and "
                                           "source files (path, commit, blob) given to the model; empty for posts")
+    context: list[LearnContextRef] = Field(default=[], description="Other saved things given to the model for this "
+                                           "answer, with the labels it may cite; empty when none were relevant")
 
 
 class LearnBudget(Response):

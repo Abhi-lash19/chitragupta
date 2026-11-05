@@ -105,6 +105,34 @@ class ImportAndRestoreTests(ContainerToolsCase):
         self.assertEqual(sha(kept), changed)                                # nothing deleted
         self.assertEqual(self.items(kept), {"x": 4})
 
+    def test_backup_and_restore_keep_the_s2_to_s6_data(self):
+        """The passage index (FTS5 included), spending limits and Ask data survive a backup and restore."""
+        from chitragupta.ai import budgets
+        from chitragupta.knowledge import index
+        container.import_existing(self.source, self.database)
+        with LibraryRepository(self.database) as repo:
+            with repo.transaction():
+                refs, _ = index.plan(repo, "local", None)
+                written = index.write(repo, "local", index.read_texts(repo, "local", refs), None, None)
+            budgets.set_limits(repo, "local", "ask", cap_micros=500_000, request_cap=None, run_cap_micros=None,
+                               expected_version=0)
+            with repo.transaction():
+                repo._batch([("INSERT INTO library_conversations (owner_id, id, title, created_at, updated_at) "
+                              "VALUES ('local', ?, 'invented', '2026-11-05T00:00:00Z', '2026-11-05T00:00:00Z')",
+                              ("c" * 32,))])
+        self.assertEqual(written, 3)
+        saved = container.backup(self.database, self.backups)
+        self.assertEqual(saved["check"]["integrity"], "ok")
+        with LibraryRepository(self.database) as repo, repo.transaction():   # the library changes afterwards
+            index.erase(repo, "local")
+        container.restore(saved["backup"], self.database, self.backups)
+        with LibraryRepository(self.database, readonly=True) as repo:
+            hits = repo.connection.execute("SELECT count(*) FROM knowledge_fts WHERE knowledge_fts MATCH 'invented'"
+                                           ).fetchone()[0]
+            self.assertEqual(hits, 3)                                       # the restored FTS index answers
+            self.assertEqual(budgets.limits(repo, "local", "ask")["cap_micros"], 500_000)
+            self.assertEqual(repo.connection.execute("SELECT count(*) FROM library_conversations").fetchone()[0], 1)
+
     def test_restore_accepts_only_a_file_name_inside_the_backups_folder(self):
         for name in ("../existing.sqlite3", str(self.source), "nothing.sqlite3", "notes.txt"):
             with self.assertRaises(SafeError):

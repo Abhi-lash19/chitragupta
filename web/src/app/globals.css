@@ -45,6 +45,9 @@
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 1.2667;
 
+  /* The phone header shows only the brand mark below this width (app-shell.tsx, D-75). */
+  --breakpoint-xs: 22.5rem;
+
   --radius-*: initial;
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -104,6 +107,16 @@
   .pb-safe {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
+}
+
+/* Code highlighting in answers (rich-text.tsx): lowlight emits hljs-* classes only, never style attributes.
+   Colours are text tokens that keep AA contrast on the subtle code background (checked by the V5 static test). */
+@layer components {
+  .hljs-comment, .hljs-quote { color: var(--color-ink-3); font-style: italic; }
+  .hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-literal { color: var(--color-accent-strong); font-weight: 600; }
+  .hljs-string, .hljs-regexp, .hljs-symbol, .hljs-template-variable, .hljs-addition { color: var(--color-success); }
+  .hljs-number, .hljs-variable, .hljs-attr, .hljs-attribute, .hljs-params { color: var(--color-warn); }
+  .hljs-title, .hljs-function, .hljs-section, .hljs-name, .hljs-meta, .hljs-deletion { color: var(--color-danger); }
 }
 
 @media (prefers-reduced-motion: reduce) {

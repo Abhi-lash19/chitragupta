@@ -494,8 +494,12 @@ class LibraryRepository(Repository):
                 from .learn.conversations import erase as erase_learn
                 from .organize.store import erase as erase_library_map
                 from .github.store import erase as erase_github
-                learning_tables = erase_library_map(self, owner)      # placements/vectors reference items
+                from .knowledge.index import erase as erase_knowledge
+                learning_tables = erase_knowledge(self, owner)        # derived passages of every source first
+                learning_tables += erase_library_map(self, owner)     # placements/vectors reference items
                 learning_tables += erase_learn(self, owner)           # Learn conversations reference items
+                from .ask.store import erase as erase_ask
+                learning_tables += erase_ask(self, owner)             # Ask conversations and connection judgements
                 learning_tables += erase_github(self, owner)          # after Learn (answer sources name its files)
                 learning_tables += erase_assist(self, owner)          # drafts reference policies and budgets
                 learning_tables += erase_plans(self, owner)           # 3D rows reference items by ID

@@ -1,6 +1,7 @@
 // Phase 3 M2 item card, labels, topics, filters and Home in mock mode (UI evidence only). Every card in the
 // mock is visibly fake fixture output; nothing here is evidence of real generation quality (E5).
 import { MockApiClient } from "../../src/mocks/mock-client";
+import { hexId } from "../../src/mocks/mock-knowledge";
 import { DATA, ITEMS, expect, ready, test } from "./support";
 
 test.beforeEach(({}, info) => {
@@ -33,7 +34,7 @@ test("a card labels every claim, never as checked, and its evidence highlights t
   await expect(opener).toBeFocused();
 });
 
-test("regenerating queues a new card without hiding the current one, and needs an active policy", async ({ page }) => {
+test("regenerating queues a new card without hiding the current one; an item without a card offers none", async ({ page }) => {
   await page.goto(`/items/${ITEMS.typical}`);
   await ready(page, "ready");
   const card = page.getByRole("region", { name: "Knowledge card" });
@@ -43,13 +44,13 @@ test("regenerating queues a new card without hiding the current one, and needs a
   await expect(card.getByRole("button", { name: "Card queued" })).toBeVisible();
   await expect(card.getByRole("heading", { level: 3 })).toHaveText(title);
 
+  // D-72 retired the offline card workflow: existing cards stay readable, but an item without one shows no card
+  // panel and offers no "Generate card" (Learn on the post is the way to ask about it).
   await page.goto(`/items/${ITEMS.typical}?scenario=learning-off`);
   await ready(page, "ready");
-  const off = page.getByRole("region", { name: "Knowledge card" });
-  await expect(off.getByTestId("learning-state")).toHaveText("Learning is not enabled. Nothing has been sent or generated for this item.");
-  await expect(off.getByText("Fake test output")).toHaveCount(0);
-  await off.getByRole("button", { name: "Generate card" }).click();
-  await expect(off.getByText("Nothing was queued: learning needs an active policy.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Learn" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Knowledge card" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Generate card" })).toHaveCount(0);
 });
 
 test("a metadata-only item shows an honest limited card with no cited claims", async ({ page }) => {
@@ -103,10 +104,11 @@ test("related items list at most ten, each with its exact reason", async ({ page
   }
 });
 
+// Home has no topic shelf since D-72 (topics are browsed through the topic map), so topic pages are opened directly.
+const TOPIC = `/topics/${hexId("topic", "databases")}`;
+
 test("topics: rename, merge with a previewed count, and remove with a previewed count", async ({ page }) => {
-  await page.goto("/home");
-  await ready(page, "ready");
-  await page.locator("[data-shelf=shelf-topics] a").first().click();
+  await page.goto(TOPIC);
   await ready(page, "ready");
   await page.getByRole("textbox", { name: "Topic name" }).fill("Renamed synthetic topic");
   await page.getByRole("button", { name: "Rename" }).click();
@@ -131,9 +133,7 @@ test("topics: rename, merge with a previewed count, and remove with a previewed 
   await ready(page, "deleted");
   await expect(page.getByRole("heading", { name: "Topic removed" })).toBeVisible();
 
-  await page.goto("/home?scenario=topic-conflict");
-  await ready(page, "ready");
-  await page.locator("[data-shelf=shelf-topics] a").first().click();
+  await page.goto(`${TOPIC}?scenario=topic-conflict`);
   await ready(page, "ready");
   await page.getByRole("textbox", { name: "Topic name" }).fill("Another synthetic name");
   await page.getByRole("button", { name: "Rename" }).click();
@@ -144,7 +144,7 @@ test("topics: rename, merge with a previewed count, and remove with a previewed 
 test("library filters by category membership and label origin, matching the mock contract", async ({ page }) => {
   const expected = (await new MockApiClient(DATA).listItems({ category: "technology", label_origin: "suggested", limit: 1 })).total;
   expect(expected).toBeGreaterThan(0);
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await page.getByRole("button", { name: /^Filters/ }).click();   // below 1280 px filters live in a sheet
   await page.getByRole("combobox", { name: "Category" }).selectOption("technology");
@@ -156,20 +156,17 @@ test("library filters by category membership and label origin, matching the mock
   await expect(chips.getByRole("button", { name: /^Labels from AI suggestions/ })).toBeVisible();
 });
 
-test("Home shows only shelves with data, links a category into the library, and has no shelves when empty", async ({ page }) => {
-  await page.goto("/home");
+// D-72: Home (/) keeps only the supporting shelves (Recently added, Continue) below the topic map; categories and
+// topics are filters under All posts (covered above).
+test("Home shows only shelves with data, each with posts, and has no shelves when empty", async ({ page }) => {
+  await page.goto("/");
   await ready(page, "ready");
   const shelves = page.locator("[data-shelf]");
-  expect(await shelves.count()).toBeGreaterThanOrEqual(3);
+  expect(await shelves.count()).toBeGreaterThanOrEqual(1);
   for (const shelf of await shelves.all()) expect(await shelf.locator("a").count(), await shelf.getAttribute("data-shelf") ?? "").toBeGreaterThan(0);
-  const category = page.locator("[data-shelf=shelf-categories] a").first();
-  const name = (await category.locator("span").first().innerText()).trim();
-  await category.click();
-  await ready(page, "ready");
-  await expect(page.getByRole("group", { name: "Active filters" }).getByRole("button", { name: new RegExp(`^Category: ${name}`) })).toBeVisible();
 
-  await page.goto("/home?scenario=empty");
+  await page.goto("/?scenario=empty");
   await ready(page, "empty");
   await expect(page.locator("[data-shelf]")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Nothing to show yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
 });

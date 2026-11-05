@@ -35,7 +35,7 @@ test("library map: automatic topics, browse, correct, review, Sarvam decisions, 
   await expect(page.getByRole("button", { name: /organize/i })).toHaveCount(0);
   await expect(page.getByTestId("map-job")).toHaveCount(0);           // nothing left to sort, nothing to say
   const nav = page.getByRole("navigation", { name: "Primary" });
-  await expect(nav.getByRole("link")).toHaveText([/Chitragupta$/, "Home", "All posts", "Review", "Research", "Import", "Data"]);
+  await expect(nav.getByRole("link")).toHaveText([/Chitragupta$/, "Home", "All posts", "Review", "Ask", "Research", "Import", "Data"]);
   await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Learning", exact: true })).toHaveCount(0);
   await expect(page.locator("[data-shelf='shelf-recent']")).toBeVisible();   // supporting section below topics

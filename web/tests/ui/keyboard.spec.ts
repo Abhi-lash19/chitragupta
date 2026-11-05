@@ -1,4 +1,5 @@
 // V6: keyboard and focus at 390 and 1440 px, including a keyboard-only import -> search -> detail -> triage flow.
+// The searchable, filterable list of every post is All posts (/library) since D-72; Home (/) is the topic map.
 import { focusProblems, tabTo } from "../keyboard-helpers";
 import { ITEMS, expect, ready, test } from "./support";
 
@@ -8,7 +9,7 @@ test.beforeEach(({}, info) => {
 
 
 test("first stop is the skip link, and the first 30 stops show visible, unobscured focus", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
@@ -29,7 +30,7 @@ test("keyboard-only flow: import, search, open an item and save triage", async (
   await page.keyboard.press("Enter");
   await ready(page, "completed");
 
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await tabTo(page, page.getByRole("searchbox", { name: "Search your library" }));
   await page.keyboard.type("zephyrquill");
@@ -72,7 +73,7 @@ test("open dialogs hold focus: Tab and Shift+Tab wrap inside the sheet and the c
     }
   };
   if (info.project.name === "mobile-390") {   // the filter sheet exists below 1280 px
-    await page.goto("/");
+    await page.goto("/library");
     await ready(page, "ready");
     await tabTo(page, page.getByRole("button", { name: /^Filters/ }));
     await page.keyboard.press("Enter");
@@ -89,7 +90,7 @@ test("open dialogs hold focus: Tab and Shift+Tab wrap inside the sheet and the c
 
 test("removing filter chips keeps keyboard focus on the next chip, then the search box", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1440", "the persistent filter rail sets filters directly at 1440 px");
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   const rail = page.getByRole("complementary", { name: "Filters" });
   await rail.getByRole("combobox", { name: "Intent" }).selectOption("learn");
@@ -104,7 +105,7 @@ test("removing filter chips keeps keyboard focus on the next chip, then the sear
 });
 
 test("Load more keeps keyboard focus while the next page is appended", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   const more = page.getByRole("button", { name: "Load more" });
   await tabTo(page, more, 200);

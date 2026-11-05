@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Dialog } from "@/components/dialog";
@@ -127,6 +128,11 @@ export default function DataControlsPage() {
       )}
 
       {preview.status === "ready" ? <SessionCard /> : null}
+      <Card aria-labelledby="ai-spending-heading" className="flex flex-col gap-3">
+        <SectionTitle id="ai-spending-heading">AI spending</SectionTitle>
+        <p className="reading-measure text-base text-ink-2">What Learn, Ask, Research, the organizer and connections have spent from the shared Sarvam allowance, and the limits you set for each.</p>
+        <Link href="/ai-spending" prefetch={false} className="inline-flex min-h-11 items-center self-start font-medium text-accent-strong underline underline-offset-2">Open AI spending</Link>
+      </Card>
 
       <Dialog open={open} onClose={close} title="Erase the whole library?"
         description="This permanently deletes everything listed. It cannot be undone." initialFocus={input}>

@@ -40,7 +40,7 @@ def reimport_variant(payload: dict, count: int = 3) -> dict:
 
 
 class MockSarvam(BaseHTTPRequestHandler):
-    """Loopback stand-in for Sarvam's streamed chat completions (test-only, invented answers).
+    """Loopback stand-in for Sarvam's streamed chat completions and Prism (test-only, invented answers).
 
     A question containing "FAIL" gets HTTP 500. Otherwise the answer is streamed in pieces with short pauses
     and states how many earlier questions the request carried, so a browser test can prove follow-ups keep
@@ -53,6 +53,18 @@ class MockSarvam(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/v2/systemone" and self.headers.get("api-subscription-key") == MOCK_KEY:
+            # Prism (relevance and other typed questions): every candidate judged unrelated, so answers stay
+            # context-free and deterministic; the saved-context path itself is covered by the Python suites.
+            reply = {"answers": {key: {"type": "noul", "noul": 0.04} for key in body["questions"]},
+                     "usage": {"input_tokens": 300, "output_tokens": 0}}
+            data = json.dumps(reply).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         MockSarvam.calls += 1
         if self.path != "/v1/chat/completions" or self.headers.get("api-subscription-key") != MOCK_KEY:
             self.send_response(401)
@@ -124,7 +136,7 @@ def start_mock_sarvam(root: Path):
     server = ThreadingHTTPServer(("127.0.0.1", 0), MockSarvam)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     keys = root / "e2e-ai-keys.local"
-    keys.write_text(f"SARVAM_API_KEY={MOCK_KEY}\nSARVAM_DATA_RETENTION=none\n", encoding="utf-8")
+    keys.write_text(f"SARVAM_API_KEY={MOCK_KEY}\nSARVAM_DATA_RETENTION=none\nSARVAM_TRAINING=opted_out\n", encoding="utf-8")
     sarvam.BASE_URL = f"http://127.0.0.1:{server.server_address[1]}/v1"
     runner.AI_ENV = keys
 

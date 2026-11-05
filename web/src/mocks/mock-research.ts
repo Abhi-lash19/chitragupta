@@ -10,11 +10,12 @@ import type {
   DraftKind, DraftRun, EvidenceSummary, PermissionAction, PermissionUpdate, Plan, PlanAction, PlanBody, PlanBodyOut,
   PlanCreate, PlanSummary, PlanVersion, Report, ReportReviewIn, ReportVersion, ResearchCreate, ResearchEvidence,
   ResearchFetch, ResearchPermission, ResearchResource, ResearchRun, ResearchSession, ResearchSuggestion, ResearchSummary,
-  ResourceCreate, StepStatus,
+  ResourceCreate, StepStatus, InvestigationReview, InvestigationSource, InvestigationStart,
 } from "@/lib/api/types";
 import type { MockEntry } from "./mock-client";
+import type { MockAi } from "./mock-ai";
 import { hexId } from "./mock-knowledge";
-import type { Scenario } from "./scenarios";
+import { aiIssue, type Scenario } from "./scenarios";
 
 const SEEDED = "2026-10-19T09:00:00Z";
 const EXPIRES = "2026-10-20T09:00:00Z";
@@ -34,6 +35,7 @@ interface MockSession {
   resources: ResearchResource[]; permissions: ResearchPermission[]; fetches: ResearchFetch[];
   evidence: (ResearchEvidence & { fetch_id: string })[]; assessments: Assessment[]; report: ReportVersion[];
   runs: ResearchRun[]; suggestions: Omit<ResearchSuggestion, "added">[];
+  investigation?: ResearchSession["investigation"];
 }
 interface MockBrainstorm { id: string; question: string; created_at: string; items: string[]; operation: string; versions: Brainstorm["versions"] }
 interface MockPlan {
@@ -66,8 +68,10 @@ export class MockResearch {
   private connections: Connection[] = [];
   private counter = 0;
   private staleOnce = false;
+  private readonly ticks = new Map<string, number>();
 
-  constructor(private readonly entries: Map<string, MockEntry>, private readonly scenario: Scenario, private readonly canQueue: () => boolean) {
+  constructor(private readonly entries: Map<string, MockEntry>, private readonly scenario: Scenario, private readonly canQueue: () => boolean,
+              private readonly ai?: MockAi) {
     if (scenario === "empty") return;
     this.seed();
   }
@@ -201,6 +205,7 @@ export class MockResearch {
       suggestions: session.suggestions.map((s) => ({ ...s, added: session.resources.some((r) => r.url === s.url) })),
       permissions: session.permissions.map((p) => ({ ...p, active: open && p.revoked_at === null && p.expires_at > at
         && p.question_version === session.question_version })),
+      investigation: session.investigation ?? null,
     });
   }
 
@@ -251,6 +256,123 @@ export class MockResearch {
     throw new ApiError("learn_disabled");
   }
 
+  // ---- Research this (S6): a bounded investigation that advances one step per status read ----------------
+
+  startInvestigation(id: string, body: InvestigationStart): ResearchSession {
+    const session = this.session(id, true);
+    const issue = aiIssue(this.scenario);
+    if (issue) throw new ApiError(issue);
+    if (this.scenario === "research-fetch-off") throw new ApiError("research_fetch_disabled");
+    const current = session.investigation;
+    if (current && (current.state === "running" || current.state === "waiting_approval")) throw new ApiError("run_in_progress");
+    const caps = body.caps ?? { searches: 6, pages: 12, rounds: 2 };
+    const top = this.ai?.runCap("research") ?? 1_500_000;
+    const bounded = (value: unknown, low: number, high: number, fallback: number) => {
+      const v = value === undefined || value === null ? fallback : value;
+      if (typeof v !== "number" || !Number.isInteger(v) || v < low || v > high) throw new ApiError("invalid_request");
+      return v;
+    };
+    const limits = { searches: bounded(caps.searches, 0, 12, 6), pages: bounded(caps.pages, 1, 20, 12), rounds: bounded(caps.rounds, 1, 3, 2),
+      micros: bounded(caps.micros, 50_000, Math.max(top, 50_000), Math.min(top, 1_500_000)) };
+    const at = now();
+    session.investigation = { id: this.next("investigation"), state: "running", stage: "plan", round: 0, error: null,
+      review_sources: Boolean(body.review_sources), caps: limits, progress: {}, plan: null, report_number: null, spent_micros: 0,
+      learnings: 0, created_at: at, finished_at: null, queries: [], sources: [] };
+    this.ticks.set(session.id, 0);
+    // The single approval: share the question and save the report, for this session (purpose "investigation").
+    this.permit(session, "disclose_search_query", null, at, "investigation");
+    this.permit(session, "save_report", null, at, "investigation");
+    Object.assign(session, { permission_version: session.permission_version + 1, updated_at: at });
+    return this.outSession(session);
+  }
+
+  private advance(session: MockSession) {
+    const run = session.investigation;
+    if (!run || run.state !== "running") return;
+    const tick = (this.ticks.get(session.id) ?? 0) + 1;
+    this.ticks.set(session.id, tick);
+    if (run.stage === "write") { this.finishInvestigation(session, run); return; }
+    const at = now();
+    if (tick === 1) {
+      const found: [InvestigationSource["origin"], string, string | null][] = [
+        ["arxiv", "https://example.org/synthetic/arxiv-cache-survey", "Invented survey of caching (mock)"],
+        ["crossref", "https://example.org/synthetic/memoization-paper", "Invented paper on memoization (mock)"],
+        ["openalex", "https://example.org/synthetic/unreachable", null]];
+      Object.assign(run, { stage: "search", round: 1, spent_micros: 20_000, progress: { searches: 2 },
+        plan: { sub_questions: ["What does a cache keep?"], queries: ["cache invalidation survey", "memoization trade-offs"], urls: [] },
+        queries: [{ provider: "arxiv", query: "cache invalidation survey", outcome: "ok", results: 3, round: 1 },
+          { provider: "crossref", query: "memoization trade-offs", outcome: "ok", results: 2, round: 1 }],
+        sources: found.map(([origin, url, title], n): InvestigationSource => ({ id: hexId("candidate", run.id, String(n)), url, title, origin,
+          round: 1, score: [0.81, 0.74, 0.52][n]!, primary_source: null, status: "found", reason: null, evidence_id: null })) });
+      return;
+    }
+    if (tick === 2) {
+      if (this.scenario === "ai-failing") {
+        Object.assign(run, { state: "failed", error: "run_budget_exhausted", finished_at: at });
+        return;
+      }
+      run.sources.forEach((source, n) => {
+        if (n === 2) { Object.assign(source, { status: "failed", reason: "http_status" }); return; }
+        const resource = this.resource(session, source.url, at);
+        const fetchId = hexId("fetch", run.id, String(n));
+        session.fetches.push({ id: fetchId, resource_id: resource.id, outcome: "completed", reason: "ok", status: 200, content_type: "text/html",
+          body_digest: "a".repeat(64), started_at: at, finished_at: at });
+        const evidence = this.addEvidence(session, resource, fetchId, at);
+        Object.assign(source, { status: "read", evidence_id: evidence.id, primary_source: [0.78, 0.35][n]! });
+      });
+      Object.assign(run, { stage: "extract", learnings: 3, spent_micros: 140_000, progress: { searches: 2, pages_read: 2, learnings: 3 } });
+      return;
+    }
+    if (run.review_sources) Object.assign(run, { state: "waiting_approval", stage: "review" });
+    else this.finishInvestigation(session, run);
+  }
+
+  private finishInvestigation(session: MockSession, run: NonNullable<MockSession["investigation"]>) {
+    const used = run.sources.filter((s) => s.status === "read");
+    if (!used.length) {
+      Object.assign(run, { state: "failed", error: "no_shareable_evidence", finished_at: now() });
+      return;
+    }
+    const body = ["## In short", "", "Invented mock summary (offline test output): the pages read say a cache keeps recent results close, "
+      + "which is faster but uses memory.", "", "## Answer", "", "Caching trades memory for speed.", "", "## Findings", "",
+      "### 1. Caches trade memory for speed.", "", "**Supported** · Sources: S1", "", "> “They cost extra writes and storage.”", "> — S1, invented page", "",
+      "## Limitations", "", "- Only invented pages were read.", "", "## Sources examined", "",
+      ...used.map((s, n) => `- **S${n + 1}** ${s.title ?? s.url} — ${s.url}`), "", "---", "",
+      `Written by the offline mock from ${used.length} source(s). Not real model output.`].join("\n");
+    this.saveReport(session.id, body, session.report.length, "model", true);
+    try { this.ai?.charge("research", 310_000); } catch { /* the mock ledger only feeds the spending page */ }
+    Object.assign(run, { state: "done", stage: "done", report_number: session.report.length, spent_micros: 310_000, finished_at: now(),
+      progress: { ...run.progress, findings: 1, supported: 1 } });
+  }
+
+  private investigation(session: MockSession, runId: string) {
+    const run = session.investigation;
+    if (!run || run.id !== runId) throw new ApiError("not_found");
+    return run;
+  }
+
+  stopInvestigation(id: string, runId: string): ResearchSession {
+    const session = this.session(id);
+    const run = this.investigation(session, runId);
+    if (run.state === "running" || run.state === "waiting_approval") {
+      Object.assign(run, { state: "stopped", error: "stopped_by_you", finished_at: now() });
+    }
+    return this.outSession(session);
+  }
+
+  reviewInvestigation(id: string, runId: string, body: InvestigationReview): ResearchSession {
+    const session = this.session(id, true);
+    const run = this.investigation(session, runId);
+    if (run.state !== "waiting_approval") throw new ApiError("invalid_state");
+    const exclude = body.exclude ?? [];
+    if (!Array.isArray(exclude) || exclude.length > 40) throw new ApiError("invalid_request");
+    for (const source of run.sources) {
+      if (exclude.includes(source.id) && source.status === "read") Object.assign(source, { status: "excluded", reason: "excluded_by_you" });
+    }
+    if (body.proceed) Object.assign(run, { state: "running", stage: "write" });
+    return this.outSession(session);
+  }
+
   createResearch(body: ResearchCreate): ResearchSession {
     const question = text(body.question, 1000);
     if (!OPERATION.test(body.client_operation_id)) throw new ApiError("invalid_request");
@@ -267,8 +389,11 @@ export class MockResearch {
     return this.outSession(session);
   }
 
-  getResearch(id: string): ResearchSession {
-    return this.outSession(this.session(id));
+  /** `advance`: a status read moves a running investigation one step on, standing in for the server thread. */
+  getResearch(id: string, advance = false): ResearchSession {
+    const session = this.session(id);
+    if (advance) this.advance(session);
+    return this.outSession(session);
   }
 
   updateQuestion(id: string, question: string, expected: number): ResearchSession {

@@ -18,6 +18,7 @@ from typing import Callable, Iterator
 
 from ..contracts import SafeError
 from ..learning.openrouter import AI_ENV
+from ..ai import prism
 from . import conversations, sarvam
 
 MAX_ACTIVE = 2              # concurrent answers in this process (one per conversation)
@@ -27,6 +28,7 @@ PING_SECONDS = 5
 SAVE_ATTEMPTS = 3
 CHECKPOINT_SECONDS = 3
 HEAD_CHARS = 600            # continuation text held back until any overlap with written text is removed
+BUDGET_CODES = ("budget_exhausted", "feature_budget_exhausted", "run_budget_exhausted")
 
 FINISH_STATES = {
     "stop": ("complete", None), "length": ("interrupted", "output_limit"),
@@ -96,14 +98,21 @@ class Live:
 
 
 class LearnRunner:
+    """Learn answers (one conversation per saved item). ``store`` is the conversation module: Learn's own, or
+    Ask My Library's (``ask.store``), which share every streaming, continuation, checkpoint and recovery rule."""
+    store = conversations
+    feature = "learn"
+
     def __init__(self, service):
         self.service = service
         self.lock = threading.Lock()
         self.active: dict[str, Live] = {}
         self.key_path = AI_ENV
-        self.none_supported = True          # cleared if the account refuses reasoning_effort "none"
+        self.none_supported = True          # cleared if the account refuses reasoning_effort null
         # Tests substitute a provider over a mocked HTTP transport; production reads the key per question.
         self.provider_factory: Callable[[], object] = lambda: sarvam.SarvamChat(sarvam.load_secret(self.key_path))
+        self.prism_factory: Callable[[], object] = lambda: prism.PrismClient(sarvam.load_secret(self.key_path))
+        self.side_spends: set[str] = set()   # open holds of relevance checks made before an answer is accepted
 
     # --- configuration ---------------------------------------------------------------------------------
     def setup_issue(self) -> str | None:
@@ -146,23 +155,85 @@ class LearnRunner:
         with self.lock:
             self.active.pop(answer_id, None)
 
+    def active_spends(self) -> set[str]:
+        with self.lock:
+            return {spend for live in self.active.values() for spend in live.spends} | set(self.side_spends)
+
+    # --- saved context (S4): outside the write lock, before the question is accepted -------------------------
+    def saved_context(self, owner: str, item_id: str, text: str, *, feature: str = "learn", max_selected: int = 5,
+                      total_chars: int = 6000) -> list:
+        """Other saved things Prism judges relevant to this question (labelled L1…), or [] when there are none,
+        the question continues an answer, the index or model is not ready, or the check could not run. The check
+        is one Prism call on the shared ledger; a refusal by a cap simply means no saved context."""
+        from ..knowledge import context
+        if self.setup_issue() is not None or not isinstance(text, str) or conversations.CONTINUE_INTENT.match(text):
+            return []
+        try:
+            anchor, (indexed, vectors) = self._read(lambda repo: (
+                conversations.learn_source(repo, owner, item_id).shown[:400], context.available(repo, owner, {item_id})))
+            if not indexed:
+                return []                       # nothing else is indexed yet: no model load, no Prism call
+            query = text + " " + anchor[:300]
+            vector = None
+            embedder = self.service.organizer.embedder
+            if vectors and embedder.issue() is None:
+                try:
+                    vector = embedder.query(query)
+                except Exception:
+                    vector = None
+            hits, notes = self._read(lambda repo: self._candidates(repo, owner, query, vector, item_id))
+            if not hits:
+                return []
+            answers = prism.call(self._txn, self.prism_factory, owner, state=context.gate_state(text, anchor),
+                                 questions=prism.relevance_questions([context.prism_text(h) for h in hits]),
+                                 feature=feature, step="relevance", hold=self._side_hold, release=self._side_release)
+            return context.select(hits, prism.probabilities(answers, len(hits)), max_selected=max_selected,
+                                  total_chars=total_chars, note_by_item=notes)
+        except Exception:
+            return []          # never blocks the answer itself; the reader simply sees no context chips
+
+    @staticmethod
+    def _candidates(repo, owner, query, vector, item_id):
+        from ..knowledge import context
+        from ..organize.embedder import TAG
+        hits = context.candidates(repo, owner, query, query_vector=vector, model=TAG if vector is not None else None,
+                                  exclude_items={item_id})
+        return hits, context.notes(repo, owner, [h.item_id for h in hits])
+
+    def _side_hold(self, spend_id):
+        with self.lock:
+            self.side_spends.add(spend_id)
+
+    def _side_release(self, spend_id):
+        with self.lock:
+            self.side_spends.discard(spend_id)
+
+    def _read(self, action):
+        from ..dev_database import open_library
+        with open_library(self.service.settings, readonly=True) as repo:
+            with repo.snapshot():
+                return action(repo)
+
+    def _txn(self, action):
+        def run(repo):
+            with repo.transaction():
+                return action(repo)
+        return self._write(run, attempts=1)
+
     def recover(self, repo):
+        """Orphaned answers become interrupted; open holds that no live run of any runner owns are charged."""
         with self.lock:
             answers = set(self.active)
-            spends = {spend for live in self.active.values() for spend in live.spends}
-        organizer = getattr(self.service, "organizer", None)   # library-map decisions share the allowance
-        if organizer is not None:
-            spends |= organizer.active_spends()
-        research = getattr(self.service, "research_ai", None)   # so do Research suggestions and reports
-        if research is not None:
-            spends |= research.active_spends()
-        conversations.recover(repo, answers, spends)
+        live = getattr(self.service, "live_spends", None)      # every runner shares the one allowance
+        spends = live() if live is not None else self.active_spends()
+        self.store.recover(repo, answers, spends | self.active_spends())
 
     # --- operations (called by the service under its write lock) ---------------------------------------
-    def send(self, repo, owner: str, item_id: str, text: str, files: list[str] | None = None) -> Live:
+    def send(self, repo, owner: str, item_id: str, text: str, files: list[str] | None = None,
+             context: list | None = None) -> Live:
         return self._begin(repo, lambda limit, provider, register: conversations.prepare(
             repo, owner, item_id, text, provider=provider.name, model=provider.model, call_limit=limit,
-            register=register, files=files))
+            register=register, files=files, context=context))
 
     def continue_answer(self, repo, owner: str, answer_id: str) -> Live:
         return self._begin(repo, lambda limit, provider, register: conversations.prepare_continue(
@@ -230,7 +301,7 @@ class LearnRunner:
                 self._settle(spend_id, reserved, result)
                 if (result.failure == "provider_rejected" and result.executed is False and not result.produced
                         and effort == sarvam.CONTINUATION_EFFORT):
-                    self.none_supported = False      # refused "none": continue with light reasoning instead
+                    self.none_supported = False      # refused null: continue with light reasoning instead
                     effort = sarvam.REASONING_EFFORT
                 elif not (result.failure is None and result.reason == "length"):
                     break
@@ -242,7 +313,7 @@ class LearnRunner:
                 try:
                     spend_id, reserved, messages = self._next_call(live)
                 except SafeError as error:
-                    stopped = error.code if error.code == "budget_exhausted" else "internal_error"
+                    stopped = error.code if error.code in BUDGET_CODES else "internal_error"
                     break
         except Exception:
             stopped = "internal_error"
@@ -263,7 +334,7 @@ class LearnRunner:
             why = "stopped_by_you"
         final = self._save(turn, content, state, why)
         live.close(final)
-        self._forget(turn.answer_id)
+        self._forget(turn.answer_id)       # the next Home read indexes the new answer (S2)
 
     def _call(self, live: Live, provider, messages, effort, max_tokens, continuing, deadline) -> CallResult:
         reason = usage = final_usage = failure = None
@@ -331,7 +402,7 @@ class LearnRunner:
                 with self.service.write_lock, open_library(self.service.settings) as repo:
                     return action(repo)
             except SafeError as error:
-                if error.code in ("budget_exhausted", "context_too_large"):
+                if error.code in BUDGET_CODES or error.code == "context_too_large":
                     raise
             except Exception:
                 pass
@@ -346,21 +417,22 @@ class LearnRunner:
 
     def _checkpoint(self, live: Live):
         try:
-            self._write(lambda repo: conversations.checkpoint(repo, live.turn.owner, live.turn.answer_id, live.content),
+            self._write(lambda repo: self.store.checkpoint(repo, live.turn.owner, live.turn.answer_id, live.content),
                         attempts=1)
         except SafeError:
             pass
 
     def _next_call(self, live: Live):
-        return self._write(lambda repo: conversations.next_call(repo, live.turn, live.content, live.spends.add))
+        return self._write(lambda repo: self.store.next_call(repo, live.turn, live.content, live.spends.add))
 
     def _save(self, turn, content, state, reason) -> dict:
         def save(repo):
-            conversations.finish(repo, turn, content=content, state=state, reason=reason)
+            self.store.finish(repo, turn, content=content, state=state, reason=reason)
             with repo.snapshot():
-                refs = conversations.sources_of(repo, turn.owner, [turn.answer_id]).get(turn.answer_id)
-                return {"answer": conversations.message_view(conversations.answer_row(repo, turn.owner, turn.answer_id),
-                                                             {"content": content}, refs),
+                refs = self.store.sources_of(repo, turn.owner, [turn.answer_id]).get(turn.answer_id)
+                return {"answer": self.store.message_view(self.store.answer_row(repo, turn.owner, turn.answer_id),
+                                                             {"content": content}, refs,
+                                                             [c.ref() for c in turn.context]),
                         "budget": conversations.budget(repo)}
         try:
             return self._write(save)

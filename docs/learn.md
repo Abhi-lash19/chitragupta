@@ -17,16 +17,19 @@ In Docker Desktop the same key file is used: it is mounted read-only into the ba
    - Open **Settings → Workspace → Data retention** and turn on the **Model APIs** override.
    - Set it to **No retention**. Only a workspace Owner can change this setting.
    - Until it is set, Sarvam keeps workspace data indefinitely.
-2. **Add two lines to the Git-ignored key file** `C:\task\chitragupta\.env.chitragupta-ai-local`. Create the
-   file if it does not exist. Any existing `OPENROUTER_API_KEY` or `GROQ_API_KEY` lines may stay.
+2. **Add three lines to the Git-ignored key file** `C:\task\chitragupta\.env.chitragupta-ai-local`. Create
+   the file if it does not exist. Any existing `OPENROUTER_API_KEY` or `GROQ_API_KEY` lines may stay.
 
    ```text
    SARVAM_API_KEY=sk_your_key_here
    SARVAM_DATA_RETENTION=none
+   SARVAM_TRAINING=opted_out
    ```
 
-   - `SARVAM_DATA_RETENTION=none` is your confirmation that step 1 is done. Learn refuses to send anything
-     without it.
+   - `SARVAM_DATA_RETENTION=none` is your confirmation that step 1 is done.
+   - `SARVAM_TRAINING=opted_out` is your confirmation that your Sarvam workspace has opted out of training on
+     your data (D-77 O7; plan S3). **New in S1–S7:** Learn, Ask and Research refuse to send anything without
+     it (`learn_training_unconfirmed`). Add it only after updating the app: older builds reject unknown lines.
    - The key is read when you ask a question. It is never logged, shown in the browser or written to the
      database. After editing the file, no restart is needed.
    - **Optional:** `SARVAM_PLAN=starter|pro|business` states your Sarvam plan. Sarvam documents a per-call
@@ -63,9 +66,26 @@ npm run start
 
 | Sent to Sarvam (India) | Never sent |
 | --- | --- |
-| Your question and this post's earlier conversation (see below) | Your notes, titles, topics or triage |
-| This post's current saved text (up to 24 KB, about 24,000 English characters; longer posts are shortened and the model is told so), author, publication date and the links in it | Any other post, bookmark or conversation |
-| Fixed instructions | Images, the API key in any response, database IDs |
+| Your question and this post's earlier conversation (see below) | Typed titles, topics or triage |
+| This post's current saved text (up to 24 KB, about 24,000 English characters; longer posts are shortened and the model is told so), author, publication date, the links in it, and your note on it (≤ 1,000 characters) | Saved items the relevance check did not keep |
+| **Saved context (S4):** excerpts of other saved things Prism judged relevant, labelled L1…, with your note on each (≤ 500 characters) | Images, the API key in any response, database IDs |
+| Fixed instructions | Other owners' data |
+
+Decision D-77 (O2) allows relevant saved posts, repositories, notes, evidence, reports and earlier answers to be
+shared with Sarvam when useful; before S4, Learn sent only the post itself and never notes.
+
+### Saved context (S4)
+
+- **Finding it (local, free):** the question plus the start of the post go through the passage index
+  (full-text search, passage and item meaning, fused by rank) for candidates from your other saved things.
+- **Relevance check (one Prism request, about ₹0.007 in S0):** Prism judges each candidate; those with
+  probability ≥ 0.5 are kept, at most 5 and about 6,000 characters (S0: precision@5 0.687 → 0.812, and all 6
+  unanswerable questions kept nothing).
+- **Never blocking:** if nothing is indexed, nothing is relevant, or the check fails or is refused by a cap,
+  the answer simply has no saved context. "Continue" never runs a new check; a continuation reuses the same
+  context.
+- **Chips:** the answer cites `[L1]`… and shows chips for exactly the items it was given; a chip opens the
+  post, repository or research session. The chips are stored with the answer, so they survive reloads.
 
 - **The post is untrusted data.** It is wrapped in a delimited JSON block that it cannot close. The
   instructions tell the model never to follow instructions inside the post.
@@ -108,7 +128,8 @@ npm run start
 ## Allowance and cost
 
 The owner-approved testing allowance is **₹100 in total and at most 400 provider requests** (each call of a
-continued answer is one request). It is enforced by
+continued answer is one request; with saved context (S4) a Learn answer also makes one Prism relevance request, so
+the 400 requests cover about 200 Learn answers, and Ask and connection typing draw on the same count). It is enforced by
 code (`BUDGET_CAP_MICROS`, `REQUEST_CAP` in `src/chitragupta/learn/conversations.py`). Raising it needs a new
 owner decision and a reviewed code change.
 
@@ -121,8 +142,14 @@ owner decision and a reviewed code change.
 | Unknown outcome | A 5xx, a broken stream, a stop, a timeout or an app restart is charged the full reservation. |
 | Deleting | Charges are permanent. Clearing a conversation or erasing the library never refunds the allowance. |
 
-Every answer shows its tokens and cost. The Learn box shows the total used. A typical short answer costs
-about ₹0.01–₹0.05.
+Every answer shows its tokens and cost. The Learn box shows the total used. Per-feature and per-run limits can be
+set on top of the shared allowance (`/api/v1/ai/spending`, see [ask.md](ask.md#cost-and-limits)).
+
+**Measured cost (S7 live check, 2026-11-05, invented posts):** two Learn answers with saved context cost
+₹0.24 and ₹0.26. Almost all of it was reasoning: the first call uses `low` reasoning, and those calls used
+3,793 and 4,096 output tokens for 1,141 and about 670 visible characters. The second hit the 4,096-token call
+limit, and its continuation was refused by the test's own Learn cap. Earlier, shorter answers without context
+cost about ₹0.01–₹0.05.
 
 ## Answer states
 

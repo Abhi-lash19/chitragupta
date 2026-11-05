@@ -12,8 +12,19 @@ export const SCENARIOS = [
   "lesson-budget", "lesson-flaky", "memory-off",
   // Phase 3 M5-M7: a server started without research fetching; a draft whose parent changes before adoption.
   "research-fetch-off", "draft-stale",
+  // Learn, Ask, connections and Research this (S4-S6). By default the mock never invents a model answer: Sarvam
+  // reads as turned off. "ai-ready" answers with visibly invented text; "ai-failing" is set up but the provider
+  // and limits refuse (and the first spending edit meets a change made elsewhere); "ai-training" lacks the
+  // training opt-out line; "map-ready" has a small topic map so Home search can be exercised.
+  "ai-ready", "ai-failing", "ai-training", "map-ready",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
+
+/** The Sarvam setup problem a scenario stands for (null: set up). */
+export function aiIssue(scenario: Scenario): "learn_disabled" | "learn_training_unconfirmed" | null {
+  if (scenario === "ai-ready" || scenario === "ai-failing") return null;
+  return scenario === "ai-training" ? "learn_training_unconfirmed" : "learn_disabled";
+}
 
 /** Scenarios where every call fails with one fixed code. */
 export const FAILING: Partial<Record<Scenario, ErrorCode>> = {

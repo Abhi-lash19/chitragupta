@@ -36,9 +36,10 @@ function ids(request: APIRequestContext): Promise<Ids> {
 }
 
 const CELLS: Cell[] = [
-  { name: "library", path: () => "/", state: "ready" },
+  // All posts is /library since D-72; Home (/) is the topic map.
+  { name: "library", path: () => "/library", state: "ready" },
   {
-    name: "library-no-results", path: () => "/", state: "no-results", prepare: async (page) => {
+    name: "library-no-results", path: () => "/library", state: "no-results", prepare: async (page) => {
       await ready(page, "ready");
       await page.getByRole("searchbox", { name: "Search your library" }).fill("nonexistentsynthword");
       await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -95,7 +96,7 @@ test("integrated V9: layout shift on library load, load more and detail", async 
     }).observe({ type: "layout-shift", buffered: true });
   });
   const cls = () => page.evaluate(() => (window as unknown as { __cls: number }).__cls);
-  await page.goto("/");
+  await page.goto("/library");
   await ready(page, "ready");
   await page.getByRole("button", { name: "Load more" }).click();
   await expect(page.locator("main ul > li")).toHaveCount(50);

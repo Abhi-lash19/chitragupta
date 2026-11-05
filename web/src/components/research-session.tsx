@@ -13,6 +13,7 @@ import type {
 import { FETCH_OUTCOME_LABELS, PERMISSION_LABELS, formatCount, formatDateTime, labelFor } from "@/lib/format";
 import { Dialog } from "./dialog";
 import { AnchorLine, SarvamCard, SuggestionsCard } from "./research-assist";
+import { InvestigationCard } from "./research-investigation";
 import { AssessmentsCard, ReportCard, activePermission } from "./research-report";
 import { Badge, Button, Card, SectionTitle, Skeleton, TextAreaField, TextField } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
@@ -413,6 +414,7 @@ export function ResearchWorkspace({ data, refresh, onDeleted }: { data: Research
   return (
     <div className="flex flex-col gap-6">
       <QuestionCard session={session} refresh={refresh} onDeleted={onDeleted} />
+      <InvestigationCard session={session} refresh={refresh} />
       {/* The report is the result: full width and first (always here, so saving a version never remounts it). */}
       <ReportCard session={session} report={report} refresh={refresh} />
       <div className="grid gap-8 xl:grid-cols-2">

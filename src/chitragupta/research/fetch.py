@@ -5,7 +5,8 @@ public (mixed public/private fails). The socket is opened to the validated addre
 is checked again after connecting, so no second resolution can redirect us. HTTPS verifies the
 certificate against the hostname (SNI). No proxy, netrc, cookie, auth, compression, retry or redirect:
 a 3xx response is reported as a *new* resource that needs its own approval. Only HTML or plain text up
-to ``MAX_BYTES`` is accepted, and nothing in a page (links, scripts, images) is ever fetched.
+to ``MAX_BYTES``, or a PDF up to ``MAX_PDF_BYTES``, is accepted, and nothing in a page (links, scripts, images)
+is ever fetched.
 
 Pinned HTTPX cannot bind its connection to a pre-validated address through its public API, so this
 uses the standard library's ``http.client`` over a socket we open ourselves (no new dependency).
@@ -26,9 +27,14 @@ from ..contracts import SafeError
 
 MAX_URL = 2048
 MAX_BYTES = 2 * 1024 * 1024
+MAX_PDF_BYTES = 8 * 1024 * 1024           # papers are larger than pages (S0: 2 of 6 arXiv PDFs exceed 2 MiB)
 TIMEOUT_SECONDS = 20.0
 CONNECT_SECONDS = 10.0
-ALLOWED_TYPES = ("text/html", "text/plain")
+ALLOWED_TYPES = ("text/html", "text/plain", "application/pdf")
+
+
+def max_bytes(content_type: str) -> int:
+    return MAX_PDF_BYTES if content_type == "application/pdf" else MAX_BYTES
 USER_AGENT = "Chitragupta/0.3 (user-approved exact-URL fetch)"
 _BAD_PERCENT = re.compile(r"%(?![0-9A-Fa-f]{2})")
 _HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
@@ -214,7 +220,7 @@ def fetch(url: str, *, resolve=_resolve, connect=_connect, context=None, clock=t
                 if not chunk:
                     break
                 size += len(chunk)
-                if size > MAX_BYTES:
+                if size > max_bytes(content_type):
                     return FetchResult("refused", "too_large", status, content_type, address=address)
                 chunks.append(chunk)
         except (OSError, http.client.HTTPException, ssl.SSLError):

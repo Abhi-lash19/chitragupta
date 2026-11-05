@@ -7,6 +7,7 @@ import type {
 } from "@/lib/api/types";
 import { MockKnowledge, type BaseDetail, type BaseSummary } from "./mock-knowledge";
 import { MockLessons } from "./mock-lessons";
+import { MockAi } from "./mock-ai";
 import { MockResearch } from "./mock-research";
 import { FAILING, fixedPreview, type Scenario } from "./scenarios";
 
@@ -36,6 +37,7 @@ export class MockApiClient implements ApiClient {
   private readonly knowledge: MockKnowledge;
   private readonly lessons: MockLessons;
   private readonly research: MockResearch;
+  private readonly ai: MockAi;
   private polls = 0;
   private unlocked = false;
   private ended = false;
@@ -46,7 +48,8 @@ export class MockApiClient implements ApiClient {
     this.runs = scenario === "empty" ? [] : structuredClone(dataset.import_runs);
     this.knowledge = new MockKnowledge(this.entries, scenario);
     this.lessons = new MockLessons(this.entries, scenario, () => this.knowledge.canQueue());
-    this.research = new MockResearch(this.entries, scenario, () => this.knowledge.canQueue());
+    this.ai = new MockAi(this.entries, scenario, this.summary);
+    this.research = new MockResearch(this.entries, scenario, () => this.knowledge.canQueue(), this.ai);
   }
 
   private async respond<T>(value: () => T | Promise<T>): Promise<T> {
@@ -286,26 +289,37 @@ export class MockApiClient implements ApiClient {
   deleteTutorMessage: ApiClient["deleteTutorMessage"] = (id, messageId) => this.respond(() => this.lessons.deleteMessage(id, messageId));
   clearLessonHistory: ApiClient["clearLessonHistory"] = (id) => this.respond(() => this.lessons.clearHistory(id));
 
-  // Learn needs the real server and a real model: the mock never invents an answer.
-  getLearn: ApiClient["getLearn"] = (itemId) => this.respond(() => {
-    const entry = this.entry(itemId);
-    return {
-      item_id: itemId, current_revision_id: entry.detail.current_revision_id, conversation_id: null, messages: [],
-      budget: { cap_micros: 100_000_000, spent_micros: 0, reserved_micros: 0, remaining_micros: 100_000_000, requests: 0, request_cap: 400 },
-      setup: { provider: "sarvam", model: "sarvam-105b", ready: false, issue: "learn_disabled" as const },
-    };
-  });
-  askLearn: ApiClient["askLearn"] = () => this.respond(() => Promise.reject(new ApiError("learn_disabled")));
-  followLearnAnswer: ApiClient["followLearnAnswer"] = () => this.respond(() => Promise.reject(new ApiError("not_found")));
-  continueLearn: ApiClient["continueLearn"] = () => this.respond(() => Promise.reject(new ApiError("learn_disabled")));
-  stopLearnAnswer: ApiClient["stopLearnAnswer"] = () => this.respond(() => undefined);
-  clearLearn: ApiClient["clearLearn"] = () => this.respond(() => undefined);
+  // Learn needs the real server and a real model: by default the mock never invents an answer (Sarvam reads as
+  // turned off). The "ai-ready" scenario answers with visibly invented text (mock-ai.ts).
+  getLearn: ApiClient["getLearn"] = (itemId) => this.respond(() => this.ai.getLearn(this.entry(itemId)));
+  askLearn: ApiClient["askLearn"] = (itemId, text, onEvent, signal) => this.respond(() => this.ai.askLearn(this.entry(itemId), text, onEvent, signal));
+  followLearnAnswer: ApiClient["followLearnAnswer"] = (answerId, onEvent, signal) => this.respond(() => this.ai.followLearn(answerId, onEvent, signal));
+  continueLearn: ApiClient["continueLearn"] = (answerId, onEvent, signal) => this.respond(() => this.ai.continueLearn(answerId, onEvent, signal));
+  stopLearnAnswer: ApiClient["stopLearnAnswer"] = (answerId) => this.respond(() => this.ai.stopLearn(answerId));
+  clearLearn: ApiClient["clearLearn"] = (itemId) => this.respond(() => this.ai.clearLearn(itemId));
 
-  // The library map needs the local server (embeddings run there); mock mode reports it as unavailable.
+  // Ask My Library and connections (S5): invented answers only in the AI scenarios; reading connections is free.
+  getAsk: ApiClient["getAsk"] = () => this.respond(() => this.ai.askHome());
+  getAskConversation: ApiClient["getAskConversation"] = (id) => this.respond(() => this.ai.askConversation(id));
+  askLibrary: ApiClient["askLibrary"] = (body, onEvent, signal) => this.respond(() => this.ai.askLibrary(body, onEvent, signal));
+  followAskAnswer: ApiClient["followAskAnswer"] = (answerId, onEvent, signal) => this.respond(() => this.ai.followAsk(answerId, onEvent, signal));
+  continueAsk: ApiClient["continueAsk"] = (answerId, onEvent, signal) => this.respond(() => this.ai.continueAsk(answerId, onEvent, signal));
+  stopAskAnswer: ApiClient["stopAskAnswer"] = (answerId) => this.respond(() => this.ai.stopAsk(answerId));
+  deleteAskConversation: ApiClient["deleteAskConversation"] = (id) => this.respond(() => this.ai.deleteAsk(id));
+  getItemConnections: ApiClient["getItemConnections"] = (itemId) => this.respond(() => this.ai.connections(this.entry(itemId)));
+  classifyConnections: ApiClient["classifyConnections"] = (itemId) => this.respond(() => this.ai.classify(this.entry(itemId)));
+  explainConnection: ApiClient["explainConnection"] = (itemId, otherId) => this.respond(() => this.ai.explain(this.entry(itemId), otherId));
+  getAiSpending: ApiClient["getAiSpending"] = () => this.respond(() => this.ai.spending());
+  setAiLimits: ApiClient["setAiLimits"] = (feature, body, expected) => this.respond(() => this.ai.setLimits(feature, body, expected));
+
+  // The library map needs the local server (embeddings run there); mock mode reports it as unavailable, except
+  // "map-ready", which has a small invented map so Home search (S2) can be exercised.
   private unavailable = <T,>(): Promise<T> => this.respond(() => Promise.reject(new ApiError("library_map_unavailable")));
-  getLibraryMap: ApiClient["getLibraryMap"] = () => this.unavailable();
-  getMapStatus: ApiClient["getMapStatus"] = () => this.unavailable();
-  searchMap: ApiClient["searchMap"] = () => this.unavailable();
+  private get mapReady() { return this.scenario === "map-ready"; }
+  getLibraryMap: ApiClient["getLibraryMap"] = () => this.mapReady ? this.respond(() => this.ai.libraryMap()) : this.unavailable();
+  getMapStatus: ApiClient["getMapStatus"] = () => this.mapReady ? this.respond(() => this.ai.mapStatus()) : this.unavailable();
+  searchMap: ApiClient["searchMap"] = (q) => this.mapReady
+    ? this.respond(() => this.ai.searchMap(q, this.research.listResearch().sessions[0]?.id ?? null)) : this.unavailable();
   getMapNode: ApiClient["getMapNode"] = () => this.unavailable();
   getMapReview: ApiClient["getMapReview"] = () => this.unavailable();
   organizeLibrary: ApiClient["organizeLibrary"] = () => this.unavailable();
@@ -334,8 +348,11 @@ export class MockApiClient implements ApiClient {
   listResearch: ApiClient["listResearch"] = (anchorItemId) => this.respond(() => this.research.listResearch(anchorItemId));
   suggestResearchSources: ApiClient["suggestResearchSources"] = (id) => this.respond(() => this.research.suggest(id));
   writeResearchReport: ApiClient["writeResearchReport"] = (id) => this.respond(() => this.research.writeReport(id));
+  startInvestigation: ApiClient["startInvestigation"] = (id, body) => this.respond(() => this.research.startInvestigation(id, body));
+  stopInvestigation: ApiClient["stopInvestigation"] = (id, runId) => this.respond(() => this.research.stopInvestigation(id, runId));
+  reviewInvestigation: ApiClient["reviewInvestigation"] = (id, runId, body) => this.respond(() => this.research.reviewInvestigation(id, runId, body));
   createResearch: ApiClient["createResearch"] = (body) => this.respond(() => this.research.createResearch(body));
-  getResearch: ApiClient["getResearch"] = (id) => this.respond(() => this.research.getResearch(id));
+  getResearch: ApiClient["getResearch"] = (id) => this.respond(() => this.research.getResearch(id, true));
   updateResearchQuestion: ApiClient["updateResearchQuestion"] = (id, question, expected) => this.respond(() => this.research.updateQuestion(id, question, expected));
   closeResearch: ApiClient["closeResearch"] = (id) => this.respond(() => this.research.closeResearch(id));
   deleteResearch: ApiClient["deleteResearch"] = (id) => this.respond(() => this.research.deleteResearch(id));

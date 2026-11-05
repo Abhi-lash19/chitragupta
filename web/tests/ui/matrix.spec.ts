@@ -21,18 +21,18 @@ async function chooseExport(page: Page) {
 const item = (name: string, id: string, state = "ready"): Cell => ({ name, path: `/items/${id}`, state });
 
 export const CELLS: Cell[] = [
-  { name: "library-ready", path: "/", state: "ready" },
-  { name: "library-loading", path: "/?scenario=loading", state: "loading" },
-  { name: "library-empty", path: "/?scenario=empty", state: "empty" },
+  { name: "library-ready", path: "/library", state: "ready" },
+  { name: "library-loading", path: "/library?scenario=loading", state: "loading" },
+  { name: "library-empty", path: "/library?scenario=empty", state: "empty" },
   {
-    name: "library-no-results", path: "/", state: "no-results", prepare: async (page) => {
+    name: "library-no-results", path: "/library", state: "no-results", prepare: async (page) => {
       await ready(page, "ready");
       await page.getByRole("searchbox", { name: "Search your library" }).fill("nonexistentsynthword");
       await page.getByRole("button", { name: "Search", exact: true }).click();
     },
   },
   {
-    name: "library-filters", path: "/", state: "ready", dialog: true, prepare: async (page) => {
+    name: "library-filters", path: "/library", state: "ready", dialog: true, prepare: async (page) => {
       await ready(page, "ready");
       const button = page.getByRole("button", { name: /^Filters/ });
       if (await button.isVisible()) {
@@ -41,9 +41,9 @@ export const CELLS: Cell[] = [
       }
     },
   },
-  { name: "library-unavailable", path: "/?scenario=unavailable", state: "error" },
-  { name: "library-session-ended", path: "/?scenario=unauthenticated", state: "error" },
-  { name: "library-rate-limited", path: "/?scenario=rate-limited", state: "error" },
+  { name: "library-unavailable", path: "/library?scenario=unavailable", state: "error" },
+  { name: "library-session-ended", path: "/library?scenario=unauthenticated", state: "error" },
+  { name: "library-rate-limited", path: "/library?scenario=rate-limited", state: "error" },
   item("item-typical", ITEMS.typical),
   item("item-conflict", ITEMS.conflict),
   item("item-metadata-only", ITEMS.metadataOnly),
@@ -90,9 +90,10 @@ export const CELLS: Cell[] = [
     },
   },
   { name: "learning-unavailable", path: "/learning?scenario=unavailable", state: "error" },
-  { name: "home-ready", path: "/home", state: "ready" },
-  { name: "home-empty", path: "/home?scenario=empty", state: "empty" },
-  { name: "home-unavailable", path: "/home?scenario=unavailable", state: "error" },
+  // Home is "/" and All posts "/library" since D-72; /home redirects to "/" without its query, so scenarios use "/".
+  { name: "home-ready", path: "/", state: "ready" },
+  { name: "home-empty", path: "/?scenario=empty", state: "empty" },
+  { name: "home-unavailable", path: "/?scenario=unavailable", state: "error" },
   { name: "topic-ready", path: `/topics/${hexId("topic", "databases")}`, state: "ready" },
   { name: "topic-not-found", path: `/topics/${"0".repeat(32)}`, state: "not-found" },
   { name: "item-learning-off", path: `/items/${ITEMS.typical}?scenario=learning-off`, state: "ready" },
@@ -117,13 +118,7 @@ export const CELLS: Cell[] = [
       await expect(page.getByRole("dialog", { name: "Edit as a new version" })).toBeVisible();
     },
   },
-  {
-    name: "topic-teach-me", path: `/topics/${hexId("topic", "databases")}`, state: "ready", dialog: true, prepare: async (page) => {
-      await ready(page, "ready");
-      await page.getByRole("button", { name: "Teach me from this topic…" }).click();
-      await expect(page.getByRole("dialog", { name: "Teach me" })).toBeVisible();
-    },
-  },
+  // No topic-teach-me cell: D-72 retired the "Teach me" entry point on topics and items (lesson routes and data are kept).
   { name: "memory-ready", path: "/memory", state: "ready" },
   { name: "memory-off", path: "/memory?scenario=memory-off", state: "empty" },
   // Phase 3 M5-M7: research, plans, brainstorms and connections (asserted at every viewport, no V12 baselines).
@@ -143,6 +138,18 @@ export const CELLS: Cell[] = [
   },
   { name: "brainstorm-ready", path: `/brainstorms/${hexId("brainstorm", "seed-1")}`, state: "ready" },
   { name: "connections-ready", path: "/connections", state: "ready" },
+  // S2-S6: Ask My Library, Research this and AI spending (asserted at every viewport, no V12 baselines).
+  { name: "ask-ready", path: "/ask?scenario=ai-ready", state: "ready" },
+  { name: "ask-setup", path: "/ask", state: "ready" },
+  { name: "ask-unavailable", path: "/ask?scenario=unavailable", state: "error" },
+  {
+    name: "research-investigate-dialog", path: `/research/${hexId("research", "seed-1")}?scenario=ai-ready&investigate=1`, state: "ready", dialog: true,
+    prepare: async (page) => {
+      await ready(page, "ready");
+      await expect(page.getByRole("dialog", { name: "Research this question?" })).toBeVisible();
+    },
+  },
+  { name: "ai-spending-ready", path: "/ai-spending", state: "ready" },
   { name: "data-ready", path: "/data-controls", state: "ready" },
   {
     name: "data-confirm", path: "/data-controls", state: "confirming", dialog: true, prepare: async (page) => {

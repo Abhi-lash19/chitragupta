@@ -41,6 +41,7 @@ class Organizer:
         self.prototypes: dict[tuple[str, int, str], object] = {}
         self.retry_at = 0.0        # monotonic time before which no automatic job is queued (after a failure)
         self.recheck = False       # topics changed: re-check posts waiting for review at the next idle claim
+        self.index_retry_at = 0.0  # monotonic time before which a failed index pass is not retried
         # Tests substitute a provider over a mocked transport; production uses Learn's Sarvam client.
         self.provider_factory = lambda: self.service.learn.provider_factory()
 
@@ -114,6 +115,7 @@ class Organizer:
             except Exception:
                 return
             if job is None:
+                self._index(owner, cancel)       # then the passage index catches up (S2); exits when done
                 return
             try:
                 if job["kind"] == "organize":
@@ -127,6 +129,26 @@ class Organizer:
                 self._finish(job["id"], "failed", code)
                 if job["kind"] == "organize":
                     self.retry_at = time.monotonic() + RETRY_SECONDS
+
+    def _index(self, owner, cancel):
+        """Passage index for Home search, Learn and Ask: new, changed or vanished sources (no provider)."""
+        from ..knowledge import index
+
+        def write_txn(action):
+            def run(repo):
+                with repo.transaction():
+                    return action(repo)
+            return self._write(run, cancel)
+        try:
+            index.run_pending(self._read, write_txn, self.embedder, owner, cancel.is_set, model_tag=TAG)
+        except _Cancelled:
+            pass
+        except Exception:
+            with self.lock:
+                self.index_retry_at = time.monotonic() + RETRY_SECONDS   # never spin on a failing index pass
+
+    def index_ready(self) -> bool:
+        return time.monotonic() >= self.index_retry_at
 
     def _finish(self, job_id, state, error=None):
         def finish(repo):
@@ -272,7 +294,8 @@ class Organizer:
                         if counts["spent_micros"] + estimate > job["max_micros"]:
                             raise SafeError("job_budget_reached")
                         spend_id, reserved = conversations.reserve_call(
-                            repo, owner, None, None, messages, limit, register=self._hold)
+                            repo, owner, None, None, messages, limit, register=self._hold, feature="organize",
+                            run_id=job["id"], step="decide")
                         repo._batch([("INSERT INTO provider_spend_tags VALUES (?, 'organize_decide', ?, ?)",
                                       (spend_id, job["id"], store.now()))])
                         counts["calls"] += 1

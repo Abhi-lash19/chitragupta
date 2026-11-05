@@ -184,6 +184,15 @@ Security and pinning:
 - Research (D-75) works in Docker: page text is extracted in a seccomp-sandboxed worker inside the backend, and
   fetching is on by default (`CHITRAGUPTA_RESEARCH_FETCH=enabled`; set it to `disabled` before `up` to turn it
   off). See [research.md](research.md).
+- **Learn/Research/Ask update (S1–S7):**
+  - The image now carries readability-lxml, pypdf and their closure (hash-locked in `requirements-docker.lock`).
+    They are imported only inside the sandboxed extraction worker, before its seccomp filter is armed; the
+    extraction tests pass in the image with `--network none`, a read-only filesystem and `cap_drop ALL`.
+  - The library needs migrations `0008`–`0012` (passage index, AI spending limits, Learn context, Ask and
+    connections, research investigations). Run the image's `migrate` tool after updating; it backs up first.
+  - The key file needs `SARVAM_TRAINING=opted_out` ([learn.md](learn.md#one-time-setup)); without it Learn, Ask
+    and Research refuse to send anything. Add the line only after the new image is running: older images reject
+    unknown lines.
 - One app instance per volume; SQLite stays single-process, as before.
 - `linux/amd64` images only.
 - The launch token is printed in the backend log, which is visible to anyone who can open Docker Desktop on this PC.

@@ -199,8 +199,8 @@ class Limits:
     def __post_init__(self):
         if not (0 < self.wall_seconds <= 600 and 0 < self.cpu_seconds <= 600
                 and 32 * 2**20 <= self.memory_bytes <= 2**30
-                and all(0 < v <= 4 * 2**20 for v in (self.max_request_bytes, self.max_response_bytes,
-                                                     self.max_stderr_bytes))):
+                and 0 < self.max_request_bytes <= 16 * 2**20      # a PDF for the extraction worker
+                and all(0 < v <= 4 * 2**20 for v in (self.max_response_bytes, self.max_stderr_bytes))):
             raise SafeError("invalid_configuration")
 
 
@@ -308,17 +308,80 @@ class RuntimeImage:
         return path
 
 
+SITE_ZIP = "site.zip"
+# Files a package with extension modules needs at run time (no headers, Cython sources, XSLT or stubs).
+_NATIVE_SUFFIXES = (".py", ".pyd")
+_bundles: dict[tuple[str, ...], tuple[Path, dict[str, str]]] = {}
+_bundles_lock = threading.Lock()
+
+
+def _package_bundle(packages: tuple[str, ...]) -> tuple[Path, dict[str, str]]:
+    """Once per process: the installed (hash-locked) packages, pure-Python ones compiled into one stored zip and
+    packages with extension modules reduced to their run-time files. Copying ~70 files per run instead of ~450
+    keeps per-file antivirus scanning from dominating each launch. Returns the bundle and each file's digest."""
+    import atexit
+    import importlib.util
+    import tempfile
+    with _bundles_lock:
+        cached = _bundles.get(packages)
+        if cached and all((cached[0] / name).is_file() for name in cached[1]):
+            return cached
+        root = Path(tempfile.mkdtemp(prefix="chitragupta-site-")).resolve()
+        atexit.register(shutil.rmtree, root, True)
+        with zipfile.PyZipFile(root / SITE_ZIP, "w", compression=zipfile.ZIP_STORED, optimize=0) as archive:
+            for name in packages:
+                spec = importlib.util.find_spec(name)        # locates the package without importing it
+                if spec is None or not spec.submodule_search_locations:
+                    raise IsolationUnavailable()
+                source = Path(next(iter(spec.submodule_search_locations)))
+                if not any(source.rglob("*.pyd")):
+                    archive.writepy(str(source))             # compiled from the installed sources
+                    continue
+                for file in sorted(source.rglob("*")):
+                    keep = file.suffix in _NATIVE_SUFFIXES or (file.parent.name == "__pycache__"
+                                                               and file.name.endswith(f".{sys.implementation.cache_tag}.pyc"))
+                    if file.is_file() and keep:
+                        target = root / "site" / name / file.relative_to(source)
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(file, target)           # mtimes kept, so the compiled caches stay valid
+                        if _sha256(target) != _sha256(file):
+                            raise IsolationUnavailable()
+        digests = {path.relative_to(root).as_posix(): _sha256(path)
+                   for path in sorted(root.rglob("*")) if path.is_file()}
+        _bundles[packages] = (root, digests)
+        return root, digests
+
+
+def _copy_packages(image: Path, packages: tuple[str, ...]) -> dict[str, str]:
+    """Copy the package bundle into the image (inheriting its read/execute-only ACL) and hash-compare every
+    copied file with the bundle; a missing package or any mismatch refuses the image."""
+    if not packages:
+        return {}
+    root, digests = _package_bundle(packages)
+    for relative, digest in digests.items():
+        target = image / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / relative, target)
+        if _sha256(target) != digest:
+            raise IsolationUnavailable()
+    return digests
+
+
 def _lib_filter(path: str) -> bool:
     parts = Path(path).parts
     return not any(part in _EXCLUDED_LIB for part in parts)
 
 
-def create_runtime_image(path: Path, container: AppContainer, scripts: dict[str, Path]) -> RuntimeImage:
+def create_runtime_image(path: Path, container: AppContainer, scripts: dict[str, Path],
+                         packages: tuple[str, ...] = ()) -> RuntimeImage:
     """Copy the project's base CPython runtime into a new read/execute-only directory.
 
     Binaries are hash-compared with their sources; the standard library is
-    compiled into a stored zip; scripts must be standard-library-only files.
-    No site-packages, no write access and no registry/path configuration.
+    compiled into a stored zip; scripts are copied as given. No site-packages,
+    no write access and no registry/path configuration. ``packages`` names
+    installed top-level packages (hash-locked in requirements-*.lock) to add
+    to the image (``site.zip`` and ``site``), every file hash-compared; nothing
+    else of the environment is visible.
     """
     base = Path(getattr(sys, "_base_executable", sys.executable)).parent
     if not (base / "python.exe").is_file() or not all(Path(s).is_file() for s in scripts.values()):
@@ -344,8 +407,9 @@ def create_runtime_image(path: Path, container: AppContainer, scripts: dict[str,
         for package in sorted((base / "Lib").iterdir()):
             if package.is_dir() and package.name not in _EXCLUDED_LIB and (package / "__init__.py").is_file():
                 archive.writepy(str(package), filterfunc=_lib_filter)
+    copied_packages = _copy_packages(path, packages)
     (path / f"python{sys.version_info.major}{sys.version_info.minor}._pth").write_text(
-        f"{RUNTIME_ZIP}\n.\n", encoding="ascii")
+        f"{RUNTIME_ZIP}\n.\n" + (f"{SITE_ZIP}\nsite\n" if packages else ""), encoding="ascii")
     (path / "app").mkdir()
     copied = {}
     for name, source in scripts.items():
@@ -355,7 +419,7 @@ def create_runtime_image(path: Path, container: AppContainer, scripts: dict[str,
         copied[name] = _sha256(path / "app" / name)
     manifest = {"image_version": IMAGE_VERSION, "python": sys.version.split()[0], "base": str(base),
                 "binaries": binaries, "stdlib_zip": _sha256(path / RUNTIME_ZIP), "scripts": copied,
-                "container_sid": container.sid}
+                "packages": copied_packages, "container_sid": container.sid}
     (path / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=1), encoding="utf-8")
     return RuntimeImage(path, path / "python.exe", manifest)
 

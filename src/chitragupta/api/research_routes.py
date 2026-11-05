@@ -38,6 +38,28 @@ def suggest_research_sources(request: Request, session_id: ID, _csrf: CSRF) -> r
     return service(request).call("suggest_research_sources", session_id=session_id)
 
 
+@router.post("/research/{session_id}/investigations", response_model=rs.Session, responses=CREATE_ERRORS,
+             operation_id="startInvestigation")
+def start_investigation(request: Request, session_id: ID, body: rs.InvestigationStart, _csrf: CSRF) -> rs.Session:
+    """Research this: one approval for a bounded investigation (searches, pages, rounds, ₹ shown first). The app
+    plans, searches scholarly sources, reads pages through the safe fetcher, and writes a cited report."""
+    return service(request).call("start_investigation", session_id=session_id, body=body)
+
+
+@router.post("/research/{session_id}/investigations/{run_id}/stop", response_model=rs.Session,
+             responses=CREATE_ERRORS, operation_id="stopInvestigation")
+def stop_investigation(request: Request, session_id: ID, run_id: ID, _csrf: CSRF) -> rs.Session:
+    return service(request).call("stop_investigation", session_id=session_id, run_id=run_id)
+
+
+@router.post("/research/{session_id}/investigations/{run_id}/review", response_model=rs.Session,
+             responses=CREATE_ERRORS, operation_id="reviewInvestigation")
+def review_investigation(request: Request, session_id: ID, run_id: ID, body: rs.InvestigationReview,
+                         _csrf: CSRF) -> rs.Session:
+    """While a run waits for review: exclude sources from the report, then write it."""
+    return service(request).call("review_investigation", session_id=session_id, run_id=run_id, body=body)
+
+
 @router.post("/research/{session_id}/report/sarvam", response_model=rs.Session, responses=CREATE_ERRORS,
              operation_id="writeResearchReport")
 def write_research_report(request: Request, session_id: ID, _csrf: CSRF) -> rs.Session:

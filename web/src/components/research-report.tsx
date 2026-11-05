@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { asApiError, useApi } from "@/lib/api/provider";
 import type { Assessment, AssessmentLabel, CitationIn, PermissionAction, Report, ResearchSession } from "@/lib/api/types";
 import { ASSESSMENT_LABELS, PERMISSION_LABELS, formatDateTime, labelFor, plural } from "@/lib/format";
-import { MarkdownText } from "./markdown-text";
+import { RichText } from "./rich-text-lazy";
 import { Badge, Button, Card, SectionTitle, SelectField, TextAreaField, type Tone } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
 
@@ -150,6 +150,46 @@ export function AssessmentsCard({ session, assessments, refresh }: { session: Re
   );
 }
 
+/**
+ * A Research-this report (S6) starts with "## In short": that plain-language summary is shown first, findings and
+ * evidence below, and the technical detail (the sources examined and how the report was checked) behind Details.
+ * Any other report is shown whole.
+ */
+export function splitReport(body: string): { summary: string; main: string; details: string } | null {
+  const sections = body.split(/\n(?=## )/);
+  if (!sections[0]?.startsWith("## In short")) return null;
+  const summary = sections[0].replace(/^## In short\s*/, "").trim();
+  const at = sections.findIndex((s) => s.startsWith("## Sources examined"));
+  const rest = at < 0 ? sections.slice(1) : sections.slice(1, at);
+  return { summary, main: rest.join("\n").trim(), details: at < 0 ? "" : sections.slice(at).join("\n").trim() };
+}
+
+function ReportBody({ body, number }: { body: string; number: number }) {
+  const parts = splitReport(body);
+  if (!parts) {
+    return (
+      <article data-testid="report-body" aria-label={`Report version ${number}`} className="rounded-md border border-line p-4 leading-relaxed sm:p-6">
+        <RichText text={body} headingLevel={4} />
+      </article>
+    );
+  }
+  return (
+    <article data-testid="report-body" aria-label={`Report version ${number}`} className="flex flex-col gap-4 rounded-md border border-line p-4 leading-relaxed sm:p-6">
+      <section aria-labelledby={`report-${number}-short`} className="flex flex-col gap-2 rounded-md bg-subtle p-4" data-testid="report-summary">
+        <h4 id={`report-${number}-short`} className="text-base font-semibold text-ink">In short</h4>
+        <RichText text={parts.summary || "No summary was written."} headingLevel={5} />
+      </section>
+      {parts.main ? <RichText text={parts.main} headingLevel={4} /> : null}
+      {parts.details ? (
+        <details data-testid="report-details">
+          <summary className="w-fit cursor-pointer py-3 font-medium text-ink-2">Details</summary>
+          <RichText text={parts.details} headingLevel={4} />
+        </details>
+      ) : null}
+    </article>
+  );
+}
+
 export function ReportCard({ session, report, refresh }: { session: ResearchSession; report: Report; refresh: () => Promise<void> }) {
   const api = useApi();
   const versions = [...report.versions].sort((a, b) => b.number - a.number);
@@ -218,10 +258,7 @@ export function ReportCard({ session, report, refresh }: { session: ResearchSess
               {shown.review.decision === "accepted" ? "Accepted by you" : "Changes requested by you"}</Badge> : <Badge>Not reviewed</Badge>}
           </div>
           {shown.fake ? <p className="text-sm text-warn">Made by the offline fake provider for testing. It is not real model output.</p> : null}
-          <article data-testid="report-body" aria-label={`Report version ${shown.number}`}
-            className="rounded-md border border-line p-4 leading-relaxed sm:p-6">
-            <MarkdownText text={shown.body} headingLevel={4} />
-          </article>
+          <ReportBody body={shown.body} number={shown.number} />
           <p className="text-sm text-ink-3">Saved {formatDateTime(shown.created_at)}{shown.review?.note ? ` · your review note: ${shown.review.note}` : ""}</p>
           {!shown.review ? (
             <div className="flex flex-col gap-3">

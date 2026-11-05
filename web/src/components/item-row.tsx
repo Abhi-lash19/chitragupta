@@ -1,6 +1,7 @@
 // One library result: a balanced original-text card. Text renders as escaped plain text; cards in a row
 // share one height, with the text clamped and the badges aligned along the bottom edge.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { ItemSummary } from "@/lib/api/types";
 import { INTENT_LABELS, WORKFLOW_LABELS, formatDate, plural } from "@/lib/format";
 import { CardImages } from "./post-images";
@@ -35,7 +36,7 @@ export function itemHref(item: Pick<ItemSummary, "id" | "source">): string {
 }
 
 /** A starred GitHub repository: its name, description, language, stars and whether it is still starred. */
-function RepoRow({ item }: { item: ItemSummary }) {
+function RepoRow({ item, passage }: { item: ItemSummary; passage?: ReactNode }) {
   const repo = item.repo!;
   return (
     <li className="flex list-none">
@@ -53,6 +54,7 @@ function RepoRow({ item }: { item: ItemSummary }) {
         </div>
         {item.excerpt ? <p dir="auto" className="bidi-isolate line-clamp-4 text-base leading-relaxed text-ink wrap-anywhere">{item.excerpt}</p>
           : <p className="rounded-md border border-dashed border-control bg-canvas p-3 text-base text-ink-2">No description or README.</p>}
+        {passage}
         <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
           <Badge tone="accent">GitHub</Badge>
           {repo.language ? <Badge>{repo.language}</Badge> : null}
@@ -66,8 +68,9 @@ function RepoRow({ item }: { item: ItemSummary }) {
   );
 }
 
-export function ItemRow({ item }: { item: ItemSummary }) {
-  if (item.source === "github" && item.repo) return <RepoRow item={item} />;
+/** `passage`: extra text under the excerpt (Home search: the best matching paragraph inside the item). */
+export function ItemRow({ item, passage }: { item: ItemSummary; passage?: ReactNode }) {
+  if (item.source === "github" && item.repo) return <RepoRow item={item} passage={passage} />;
   const author = item.author_label ?? "Unknown author";
   const extras = [item.link_count ? plural(item.link_count, "link") : null, item.media_count ? plural(item.media_count, "media file", "media files") : null].filter(Boolean);
   return (
@@ -90,6 +93,7 @@ export function ItemRow({ item }: { item: ItemSummary }) {
         ) : (
           <p dir="auto" className="bidi-isolate line-clamp-6 font-serif text-base leading-relaxed text-ink wrap-anywhere">{item.excerpt}</p>
         )}
+        {passage}
         <CardImages media={item.media} />
         <div className="mt-auto flex flex-col gap-2 pt-1">
           <ItemBadges item={item} />
