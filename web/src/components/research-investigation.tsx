@@ -3,10 +3,12 @@
 // The dialog shows the caps and exactly what will be shared, fetched and saved before anything starts; the app then
 // plans, searches scholarly sources, reads pages through the safe fetcher and writes a cited report. Progress is
 // read from the session (bounded polling, I10). With "Pause before writing", the person may exclude sources first.
-// Primary-source probabilities and finding labels are model judgements, never verification.
+// Primary-source probabilities and finding labels are model judgements, never verification. When a Tavily key is set
+// up the run also searches the web (D-78); a web result is only a lead: its snippet is never evidence, only a page the
+// app fetched and read is. The web-search status shows usage against the local caps, never key details.
 import { useState, type FormEvent } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
-import type { Investigation, InvestigationSource, ResearchSession, Spending } from "@/lib/api/types";
+import type { Investigation, InvestigationSource, ResearchSession, Spending, WebSearchStatus } from "@/lib/api/types";
 import { formatCount, formatDateTime, formatMicros, labelFor, parseMicros } from "@/lib/format";
 import { usePolling } from "@/lib/polling";
 import { Dialog } from "./dialog";
@@ -21,7 +23,24 @@ const STAGES: Record<Investigation["stage"], string> = {
 };
 const ORIGINS: Record<string, string> = {
   saved_link: "Link in the saved post", github_file: "Repository file", openalex: "OpenAlex", arxiv: "arXiv", crossref: "Crossref", sarvam: "Proposed by Sarvam",
+  tavily: "Web search",
 };
+const WEB_ISSUE: Record<string, string> = {
+  web_search_not_configured: "Web search is not set up, so only scholarly sources and the saved item's own links are searched.",
+  web_search_key_invalid: "Web search is off: its key file could not be used. Only scholarly sources and the saved item's own links are searched.",
+};
+
+/** Whether runs can search the web, and today's and this month's searches against the local caps. */
+export function WebSearchNote({ status }: { status: WebSearchStatus | null }) {
+  if (!status) return null;
+  return (
+    <p className="text-sm text-ink-3" data-testid="web-search-status">
+      {status.configured
+        ? `Web search (Tavily) is on: ${formatCount(status.today)} of ${formatCount(status.day_cap)} searches today, ${formatCount(status.month)} of ${formatCount(status.month_cap)} this month. Results are leads; only pages that are read become evidence.`
+        : WEB_ISSUE[status.issue ?? ""] ?? "Web search is not available."}
+    </p>
+  );
+}
 const STATUS: Record<InvestigationSource["status"], [string, Tone]> = {
   found: ["Found", "neutral"], read: ["Read", "success"], failed: ["Could not read", "warn"], skipped: ["Skipped", "neutral"], excluded: ["Excluded by you", "warn"],
 };
@@ -38,6 +57,8 @@ export function InvestigationCard({ session, refresh }: { session: ResearchSessi
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const { state: poll, resume } = usePolling(run?.state === "running", async () => { await refresh(); return true; });
+  const [web] = useResource<WebSearchStatus>((c) => c.getWebSearchStatus(), [run?.state ?? "none"]);
+  const webStatus = web.status === "ready" ? web.data : null;
 
   function close() {
     setOpen(false);
@@ -62,9 +83,10 @@ export function InvestigationCard({ session, refresh }: { session: ResearchSessi
     <Card aria-labelledby="investigation-heading" className="flex flex-col gap-4" data-testid="investigation" data-investigation-state={run?.state ?? "none"}>
       <SectionTitle id="investigation-heading">Research this</SectionTitle>
       <p className="text-base text-ink-2">
-        One approval runs the whole investigation: Chitragupta plans searches, looks in arXiv, Crossref and OpenAlex and the saved item&apos;s own links,
+        One approval runs the whole investigation: Chitragupta plans searches, looks in arXiv, Crossref and OpenAlex{webStatus?.configured ? ", the web" : ""} and the saved item&apos;s own links,
         reads the best pages through its safe fetcher, and writes a report that quotes them. You set the limits first.
       </p>
+      <WebSearchNote status={webStatus} />
       {run ? <Progress run={run} /> : null}
       {run?.state === "running" ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -88,7 +110,7 @@ export function InvestigationCard({ session, refresh }: { session: ResearchSessi
       ) : session.state !== "open" && !run ? <p className="text-base text-ink-2">This session is closed: nothing more can be researched.</p> : null}
       <Status message={message} />
       {run && (run.sources.length || run.queries.length) ? <Sources run={run} /> : null}
-      <StartDialog open={open} session={session} onClose={close} onStarted={async () => { close(); await refresh(); }} />
+      <StartDialog open={open} session={session} web={webStatus} onClose={close} onStarted={async () => { close(); await refresh(); }} />
     </Card>
   );
 }
@@ -162,6 +184,9 @@ function Sources({ run }: { run: Investigation }) {
                   {s.primary_source !== null ? <span>Primary source: {Math.round(s.primary_source * 100)}% (model judgement)</span> : null}
                   {s.reason ? <span>({s.reason})</span> : null}
                 </span>
+                {s.origin === "tavily" && s.status !== "read" ? (
+                  <p className="text-sm text-ink-2" data-testid="web-lead">Web search result: a lead only. Its snippet is not evidence; only a page that is read becomes evidence.</p>
+                ) : null}
               </li>
             );
           })}
@@ -183,7 +208,9 @@ function Sources({ run }: { run: Investigation }) {
   );
 }
 
-function StartDialog({ open, session, onClose, onStarted }: { open: boolean; session: ResearchSession; onClose: () => void; onStarted: () => Promise<void> }) {
+function StartDialog({ open, session, web, onClose, onStarted }: {
+  open: boolean; session: ResearchSession; web: WebSearchStatus | null; onClose: () => void; onStarted: () => Promise<void>;
+}) {
   const api = useApi();
   const [spending] = useResource<Spending>(open ? (c) => c.getAiSpending() : null, [open ? "open" : "closed"]);
   const runCap = spending.status === "ready" ? spending.data.features.find((f) => f.feature === "research")?.run_cap_micros ?? DEFAULT_RUN_CAP : DEFAULT_RUN_CAP;
@@ -237,7 +264,11 @@ function StartDialog({ open, session, onClose, onStarted }: { open: boolean; ses
           <p className="text-base font-semibold text-ink">Starting allows, for this run only:</p>
           <ul className="flex list-disc flex-col gap-1 pl-6 text-base text-ink-2">
             <li>Sharing with Sarvam (India): the question, the saved item it started from, the search queries, and the text of the pages it reads.</li>
-            <li>Searching arXiv, Crossref and OpenAlex (free official APIs) with up to {searches.trim() || "?"} queries, plus the saved item&apos;s own links or files. There is no general web search.</li>
+            {web?.configured ? (
+              <li>Searching arXiv, Crossref and OpenAlex (free official APIs) and the web through Tavily (United States; the search queries only) with up to {searches.trim() || "?"} queries in all, plus the saved item&apos;s own links or files. Web results are leads: their snippets are never used as evidence.</li>
+            ) : (
+              <li>Searching arXiv, Crossref and OpenAlex (free official APIs) with up to {searches.trim() || "?"} queries, plus the saved item&apos;s own links or files. Web search is not set up.</li>
+            )}
             <li>Fetching and saving up to {pages.trim() || "?"} pages it selects, through the safe fetcher, as evidence in this session.</li>
             <li>Saving a new report version for you to review, and charging at most {shownCap} on the shared allowance.</li>
           </ul>

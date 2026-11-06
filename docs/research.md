@@ -42,22 +42,53 @@ fetching and saving the pages the run selects, and saving the report.
 The app runs every step; Sarvam only returns structured JSON (reasoning off, `json_schema`, verified in S0):
 
 1. **Plan:** sub-questions, scholarly search queries and pages Sarvam believes hold evidence.
-2. **Search:** the saved post's links, the starred repository's files, and the free official APIs of arXiv,
-   Crossref and OpenAlex. Queries rotate across the three providers. General web search (O4) is not
-   configured.
-3. **Rank:** by local meaning similarity to the question, with small priors for your own saved links.
+2. **Search:** the saved post's links, the starred repository's files, the free official APIs of arXiv,
+   Crossref and OpenAlex and, when its key is configured, **general web search with Tavily** (D-79, below).
+   With Tavily the first query goes to the web and the rest rotate through arXiv, OpenAlex and Crossref;
+   without it they rotate through the three scholarly providers.
+3. **Rank:** by local meaning similarity to the question, with small priors for your own saved links and a
+   small source-quality adjustment: official documentation, standards, `.gov`/`.edu` and primary sites rank a
+   little higher; video, social, Q&A and blog-platform pages a little lower. No more than two pages from one
+   site are read before other sites get a turn.
 4. **Read:** each selected page is fetched by the SSRF-safe fetcher and extracted in the sandbox (below) into
-   immutable evidence; a page already read in the session is reused.
+   immutable evidence; a page already read in the session is reused. **Search results (titles and snippets)
+   are never evidence**: only text the app fetched and saved can be quoted or cited.
 5. **Extract** learnings with quotes; a quote not found word for word in the saved text is dropped.
 6. **Reflect:** gaps and follow-up queries; another round while rounds, searches, pages and ₹ remain.
 7. **Review (optional):** with *Pause before writing*, the run waits so you can exclude sources.
-8. **Write:** the report starts with **In short** in plain language, then findings that quote evidence.
+8. **Write:** the report starts with **In short** in plain language, then **Explained** (a longer
+   explanation in Sarvam's words, marked as such, written only from the read sources and citing them as
+   `[S1]`…; any label for a source that was not read is removed), then findings that quote evidence (up to 8),
+   and **Pages that could not be read** with the reason for each (blocked, timed out, not text, too large…),
+   stating that nothing in the report relies on them.
 9. **Verify:** one Prism request checks each cited quote against its claim and labels primary sources. A
    disagreement lowers the finding's label and says why. These are model judgements, never "verified".
 
 Every call is reserved on the shared ledger (feature `research`, this run's ₹ cap) and settled once; a
 failure is not retried. **Stop** ends the run before its next step. A restart leaves it `interrupted` (not
 resumed); its evidence stays.
+
+## Web search with Tavily (D-79, free tier only)
+
+- **Setup:** one Git-ignored key file, `.env.chitragupta-tavily-local` at the repository root, holding exactly
+  `TAVILY_API_KEY=tvly-…`. Docker mounts it read-only as its own secret; see
+  [docker.md](docker.md#web-search-key-tavily-d-79). It is separate from the strictly validated Sarvam key file
+  on purpose. The app loads it internally and never returns, logs or prints it.
+- **What Tavily receives:** only short search phrases: the plan's sub-questions (whole questions Sarvam writes
+  from your question and, for **Research this**, the clipped public post being researched) with their leading
+  question words dropped, at most 8 words and 120 characters; follow-up rounds use the plan's follow-up
+  queries, shortened the same way. Live check (2026-11-06, 8 free searches): with Tavily's `basic` depth, long
+  questions and keyword lists drifted to a single word (dictionary pages for "standard"), while short phrases
+  found relevant engineering pages; only the 2-credit `advanced` depth handled the long question, so the app
+  stays on `basic` with short phrases. Copies of one page (same site and title, such as `?printable=` or
+  `?oldid=` variants) are kept once. Never your notes, other saved items or library content. Requests ask for
+  titles, URLs and short snippets only (no generated answer, raw content or images).
+- **Bounds:** every request is counted before it is sent: at most 40 a day and 800 a month (the free tier
+  is 1,000 credits a month). A request that fails still counts. At the cap a search is recorded as
+  `web_search_cap_reached` and the run continues with the other providers. If Tavily answers 402/432/433
+  (credits used up), the search stops with `web_search_quota_exhausted`; there is no paid fallback.
+- **Status:** `GET /api/v1/web-search` returns `configured`, a fixed issue code (`web_search_not_configured`,
+  `web_search_key_invalid`) and today's and this month's counts.
 
 **Live check (2026-11-05, invented question, `scripts/s7/live_check.py`):** 3 searches, 4 pages read
 (arXiv and a page Sarvam proposed), 5 findings (1 supported, 2 qualified, 2 insufficient), 4 of 4 citation
@@ -187,8 +218,9 @@ covered four tiny diagnostic requests outside the ledger. The same session was u
 
 - Sarvam's suggestions can be wrong or out of date; that is why they are only proposals. Suggested URLs are
   checked for form and scheme, not for existence, until you fetch them.
-- Reports cover only the pages read. **Research this** searches arXiv, Crossref and OpenAlex; there is no
-  general web search (decision O4 is open). OpenAlex may rate-limit anonymous use (seen as HTTP 429 in S0
+- Reports cover only the pages read. **Research this** searches arXiv, Crossref, OpenAlex and (when
+  configured) Tavily. Web search quality depends on Tavily's ranking; the source-quality adjustment is a
+  heuristic, not a judgement of truth. OpenAlex may rate-limit anonymous use (seen as HTTP 429 in S0
   testing); such a search is recorded with its outcome and the run continues.
 - The citation check proves that a quote appears in the source, not that the claim follows from it. That
   judgement is yours when you review.

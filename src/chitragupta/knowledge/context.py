@@ -40,11 +40,12 @@ class Context:
     excerpt: str
     note: str | None = None
     relevance: float | None = None
+    via: str | None = None          # the graph relation that brought it in, e.g. "builds_on (owner)"
 
     def ref(self) -> dict:
         """What the reader sees as a chip (never the excerpt itself)."""
         return {"label": self.label, "kind": self.kind, "item_id": self.item_id, "session_id": self.session_id,
-                "title": self.title}
+                "title": self.title, "via": self.via}
 
     def prompt(self) -> dict:
         entry = {"label": self.label, "kind": KIND_TEXT[self.kind], "title": self.title, "text": self.excerpt}
@@ -52,6 +53,11 @@ class Context:
             entry["section"] = self.heading
         if self.note:
             entry["owner_note"] = self.note
+        if self.via:
+            relation, _, who = self.via.partition(" (")
+            entry["connection"] = {"relation": relation.replace("_", " "),
+                                   "said_by": {"owner)": "the owner", "model)": "a model judgement"}.get(
+                                       who, "shared concepts")}
         return entry
 
 
@@ -84,6 +90,38 @@ def candidates(repo, owner, query: str, *, query_vector, model, exclude_items=()
     return out
 
 
+def graph_expand(repo, owner, hits: list[retrieve.Hit], anchors: list[str], *, limit: int = CANDIDATES,
+                 extra: int = 3, drop_rejected: bool = True) -> tuple[list[retrieve.Hit], dict[str, str]]:
+    """Add up to ``extra`` items connected to the anchors in the knowledge graph (D-78 step 4). Returns
+    (candidates, item -> relation); still Prism-gated after. A rejected partner is never added. With
+    ``drop_rejected`` (Learn: the anchor is the post being studied) items the owner rejected as unrelated to it are
+    also removed from the search hits; Ask's anchors are only its own top hits, so there a post search found
+    stays even when its pair with another hit was rejected."""
+    from ..organize import store
+    from . import graph
+    try:
+        via = graph.graph_context(repo, owner, anchors, limit=extra)
+        blocked = set().union(*(graph.rejected_partners(repo, owner, a) for a in anchors))             if anchors and drop_rejected else set()
+    except Exception:
+        return hits, {}                            # the graph is optional: retrieval works without it
+    kept = [h for h in hits if h.item_id is None or h.item_id not in blocked]
+    have = {h.item_id for h in kept if h.item_id}
+    live = set(store.visible(repo, owner))
+    missing = [i for i in via if i not in have and i in live and i not in anchors]
+    added: list[retrieve.Hit] = []
+    if missing:
+        best = retrieve._best_passages(repo, owner, missing, [])
+        rows = retrieve._passages(repo, owner, set(best.values()))
+        for item in missing:
+            p = rows.get(best.get(item))
+            if p is None:
+                continue
+            added.append(retrieve.Hit(best[item], p["kind"], p["source_id"], p["item_id"], p["session_id"], p["title"],
+                                      p["heading"], p["text"], p["start"], p["end"], 0.0, {"graph"}))
+    out = kept[:max(0, limit - len(added))] + added
+    return out, {i: v for i, v in via.items() if i in {h.item_id for h in out}}
+
+
 def prism_text(hit: retrieve.Hit) -> str:
     head = " — ".join(p for p in (KIND_TEXT[hit.kind], hit.title, hit.heading) if p)
     return f"{head}\n{hit.text[:PRISM_CHARS]}"
@@ -103,7 +141,8 @@ def notes(repo, owner, item_ids) -> dict[str, str]:
 
 
 def select(hits: list[retrieve.Hit], probabilities: list[float], *, max_selected: int, total_chars: int,
-           note_by_item: dict[str, str] | None = None, threshold: float = prism.GATE_THRESHOLD) -> list[Context]:
+           note_by_item: dict[str, str] | None = None, threshold: float = prism.GATE_THRESHOLD,
+           via_by_item: dict[str, str] | None = None) -> list[Context]:
     """Kept candidates, most relevant first, labelled L1…, within the size budget."""
     ranked = sorted((k for k in range(len(hits)) if probabilities[k] >= threshold), key=lambda k: -probabilities[k])
     out, used = [], 0
@@ -114,7 +153,8 @@ def select(hits: list[retrieve.Hit], probabilities: list[float], *, max_selected
             break
         used += len(excerpt)
         out.append(Context(f"L{len(out) + 1}", hit.kind, hit.source_id, hit.item_id, hit.session_id, hit.title,
-                           hit.heading, excerpt, (note_by_item or {}).get(hit.item_id), round(probabilities[k], 4)))
+                           hit.heading, excerpt, (note_by_item or {}).get(hit.item_id), round(probabilities[k], 4),
+                           (via_by_item or {}).get(hit.item_id)))
         if len(out) >= max_selected:
             break
     return out

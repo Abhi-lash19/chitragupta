@@ -1,9 +1,13 @@
 "use client";
 // What Learn and Ask My Library answers share: fixed texts for every server reason and refusal code, the context
-// chips (saved things an answer was given, cited as [L1]…), and one answer's header, text, state and details.
-import type { ReactNode } from "react";
-import type { LearnContextRef, LearnMessage } from "@/lib/api/types";
+// chips (saved things an answer was given, cited as [L1]…), and one answer's header, text, state and details. A chip
+// brought in through a knowledge-graph link says so ("linked: builds on (you)"); a complete answer that cites saved
+// context shows Prism's citation check per cited sentence, apart from the answer text (D-78).
+import { useEffect, useRef, type ReactNode } from "react";
+import { useResource } from "@/lib/api/provider";
+import type { AnswerFeature, CitationCheck, CitationChecks, LearnContextRef, LearnMessage } from "@/lib/api/types";
 import { formatMicros } from "@/lib/format";
+import { viaText } from "./knowledge-parts";
 import { RichText, type Citation } from "./rich-text-lazy";
 import { Badge, Button, Skeleton } from "./ui";
 
@@ -85,10 +89,81 @@ export function answerCitations(context: LearnContextRef[] | undefined): Record<
 export type AnswerFields = Pick<LearnMessage, "content" | "state" | "reason" | "model" | "input_tokens" | "output_tokens" | "calls"
   | "cost_micros" | "usage_source" | "unverified_quotes" | "context">;
 
+/**
+ * Keeps a conversation list scrolled to its newest content: on every message change, and when something appears
+ * after an answer finished (its citation check), unless the reader has scrolled up meanwhile.
+ */
+export function useConversationScroll<T extends HTMLElement>(messages: unknown) {
+  const list = useRef<T>(null);
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    element.scrollTop = element.scrollHeight;
+    // Judged against the height before the growth: the scroll event of our own scrolling may arrive after it.
+    let last = element.scrollHeight;
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (element.scrollTop + element.clientHeight >= last - 48) element.scrollTop = element.scrollHeight;
+      last = element.scrollHeight;
+    });
+    for (const child of Array.from(element.children)) observer?.observe(child);
+    return () => observer?.disconnect();
+  }, [messages]);
+  return list;
+}
+
+/** Context entries a knowledge-graph link brought in, with that link ("L2 · linked: builds on (you)"). */
+function ContextVia({ context }: { context: LearnContextRef[] | undefined }) {
+  const linked = (Array.isArray(context) ? context : []).filter((ref) => ref.via);
+  if (!linked.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm text-ink-3" data-testid="context-via">
+      {linked.map((ref) => <Badge key={ref.label}>{ref.label} · {viaText(ref.via!)}</Badge>)}
+    </p>
+  );
+}
+
+const VERDICT: Record<NonNullable<CitationCheck["verdict"]> | "none", { text: (label: string) => string; tone: "success" | "danger" | "warn" | "neutral" }> = {
+  supported: { text: (label) => `Supported by ${label}`, tone: "success" },
+  contradicted: { text: (label) => `Contradicted by ${label}`, tone: "danger" },
+  insufficient: { text: (label) => `Unclear: ${label} does not say`, tone: "warn" },
+  none: { text: () => "Not judged", tone: "neutral" },
+};
+
+/** Prism's judgement of each cited sentence against the excerpt it cites. Nothing shows until a check exists. */
+function CitationCheckPanel({ feature, messageId }: { feature: AnswerFeature; messageId: string }) {
+  const [resource] = useResource<CitationChecks>((c) => c.getCitationChecks(feature, messageId), [feature, messageId]);
+  if (resource.status !== "ready" || !resource.data.checks.length) return null;
+  const { checks, summary } = resource.data;
+  const parts = [summary.supported && `${summary.supported} supported`, summary.insufficient && `${summary.insufficient} unclear`,
+    summary.contradicted && `${summary.contradicted} contradicted`].filter(Boolean).join(" · ");
+  return (
+    <details className="rounded-md border border-line bg-canvas px-3 text-sm text-ink-2" data-testid="citation-checks">
+      <summary className="w-fit cursor-pointer py-3 font-medium text-ink-2">Citation check: {parts || "no verdicts"} (model judgement)</summary>
+      <div className="flex flex-col gap-3 pb-3">
+        <p className="text-ink-3">Prism compared each sentence that cites saved context with the excerpt it cites. A model judgement, not proof.</p>
+        <ul className="flex flex-col gap-3" aria-label="Checked sentences">
+          {checks.map((check, n) => {
+            const verdict = VERDICT[check.verdict ?? "none"];
+            return (
+              <li key={n} className="flex flex-col gap-1" data-verdict={check.verdict ?? "none"}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge tone={verdict.tone}>{verdict.text(check.label)}</Badge>
+                  {check.confidence !== null ? <span>{Math.round(check.confidence * 100)}% confidence</span> : null}
+                </span>
+                <p dir="auto" className="bidi-isolate text-base text-ink-2 wrap-anywhere"><span className="text-ink-3">Answer sentence:</span> {check.sentence}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </details>
+  );
+}
+
 /** One answer: header with its state, the text with chips, why it stopped (Continue, Ask again) and its cost. */
-export function AnswerView({ message: m, badges, quotes, question, busy, continuable, onRetry, onContinue, children }: {
+export function AnswerView({ message: m, badges, quotes, question, busy, continuable, onRetry, onContinue, checks, children }: {
   message: AnswerFields; badges?: ReactNode; quotes: string; question: string | null; busy: boolean; continuable: boolean;
-  onRetry: (question: string) => void; onContinue: () => void; children?: ReactNode;
+  onRetry: (question: string) => void; onContinue: () => void; checks?: { feature: AnswerFeature; messageId: string }; children?: ReactNode;
 }) {
   const tokens = m.input_tokens !== null && m.output_tokens !== null ? `${m.input_tokens + m.output_tokens} tokens` : null;
   const parts = m.calls && m.calls > 1 ? ` · ${m.calls} parts` : "";
@@ -103,6 +178,8 @@ export function AnswerView({ message: m, badges, quotes, question, busy, continu
         {m.unverified_quotes ? <Badge tone="warn">{m.unverified_quotes === 1 ? "1 quote" : `${m.unverified_quotes} quotes`} {quotes}</Badge> : null}
       </div>
       {m.content ? <RichText text={m.content} citations={answerCitations(m.context)} /> : m.state === "streaming" ? <Skeleton className="h-6 w-2/3" /> : null}
+      <ContextVia context={m.context} />
+      {checks && m.state === "complete" && m.context?.length ? <CitationCheckPanel key={checks.messageId} feature={checks.feature} messageId={checks.messageId} /> : null}
       {children}
       {m.state === "failed" || m.state === "interrupted" ? (
         <div className="flex flex-wrap items-center gap-3">

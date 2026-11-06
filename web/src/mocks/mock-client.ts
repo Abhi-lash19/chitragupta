@@ -8,6 +8,7 @@ import type {
 import { MockKnowledge, type BaseDetail, type BaseSummary } from "./mock-knowledge";
 import { MockLessons } from "./mock-lessons";
 import { MockAi } from "./mock-ai";
+import { MockGraph } from "./mock-graph";
 import { MockResearch } from "./mock-research";
 import { FAILING, fixedPreview, type Scenario } from "./scenarios";
 
@@ -38,6 +39,7 @@ export class MockApiClient implements ApiClient {
   private readonly lessons: MockLessons;
   private readonly research: MockResearch;
   private readonly ai: MockAi;
+  private readonly graph: MockGraph;
   private polls = 0;
   private unlocked = false;
   private ended = false;
@@ -48,7 +50,8 @@ export class MockApiClient implements ApiClient {
     this.runs = scenario === "empty" ? [] : structuredClone(dataset.import_runs);
     this.knowledge = new MockKnowledge(this.entries, scenario);
     this.lessons = new MockLessons(this.entries, scenario, () => this.knowledge.canQueue());
-    this.ai = new MockAi(this.entries, scenario, this.summary);
+    this.graph = new MockGraph(this.entries, scenario, this.summary);
+    this.ai = new MockAi(this.entries, scenario, this.summary, this.graph);
     this.research = new MockResearch(this.entries, scenario, this.ai);
   }
 
@@ -366,6 +369,27 @@ export class MockApiClient implements ApiClient {
   getResearchReport: ApiClient["getResearchReport"] = (id) => this.respond(() => this.research.report(id));
   saveResearchReport: ApiClient["saveResearchReport"] = (id, body, expected) => this.respond(() => this.research.saveReport(id, body, expected));
   reviewResearchReport: ApiClient["reviewResearchReport"] = (id, versionId, body) => this.respond(() => this.research.review(id, versionId, body));
+
+  // ---- knowledge graph, discoveries, learning path (D-78; state lives in MockGraph) ----
+
+  getKnowledgeGraph: ApiClient["getKnowledgeGraph"] = () => this.respond(() => this.graph.overview());
+  getConcept: ApiClient["getConcept"] = (id) => this.respond(() => this.graph.concept(id));
+  getItemConcepts: ApiClient["getItemConcepts"] = (itemId) => this.respond(() => this.graph.itemConcepts(this.entry(itemId)));
+  setGraphFeedback: ApiClient["setGraphFeedback"] = (body) => this.respond(() => this.graph.feedback(body));
+  listDiscoveries: ApiClient["listDiscoveries"] = () => this.respond(() => this.graph.listDiscoveries());
+  updateDiscovery: ApiClient["updateDiscovery"] = (id, state) => this.respond(() => this.graph.updateDiscovery(id, state));
+  getLearningPath: ApiClient["getLearningPath"] = () => this.respond(() => this.graph.learningPath());
+  setConceptProgress: ApiClient["setConceptProgress"] = (id, status) => this.respond(() => this.graph.setProgress(id, status));
+  correctRecommendation: ApiClient["correctRecommendation"] = (id, action) => this.respond(() => this.graph.correct(id, action));
+  listSuggestions: ApiClient["listSuggestions"] = (conceptId) => this.respond(() => this.graph.listSuggestions(conceptId));
+  // One invented "Sarvam" call: refused like the server when Sarvam is not set up, failing in "ai-failing".
+  generateSuggestions: ApiClient["generateSuggestions"] = (conceptId) => this.respond(() => this.graph.generateSuggestions(conceptId, () => {
+    this.ai.requireReady();
+    if (this.scenario === "ai-failing") throw new ApiError("ai_provider_failed", 502);
+    this.ai.charge("learn", 60_000);
+  }));
+  getCitationChecks: ApiClient["getCitationChecks"] = (feature, messageId) => this.respond(() => this.ai.citationChecks(feature, messageId));
+  getWebSearchStatus: ApiClient["getWebSearchStatus"] = () => this.respond(() => this.graph.webSearch());
 
   private filtered(query: ListQuery): ItemSummary[] {
     const origin = query.label_origin ?? undefined;

@@ -4,11 +4,12 @@
 // Answers "stream" with timers so Stop, Continue and following an answer behave like the server's NDJSON.
 import { ApiError } from "@/lib/api/client";
 import type {
-  AiFeature, AskConversation, AskEvent, AskHome, AskMessage, AskQuestion, Connections, FeatureSpending, ItemConnection,
+  AiFeature, AnswerFeature, AskConversation, CitationChecks, AskEvent, AskHome, AskMessage, AskQuestion, Connections, FeatureSpending, ItemConnection,
   ItemSummary, LearnBudget, LearnContextRef, LearnConversation, LearnEvent, LearnMessage, LearnSetup, LibraryMap,
   LimitsUpdate, MapSearch, MapStatus, Relation, Spending,
 } from "@/lib/api/types";
 import type { MockEntry } from "./mock-client";
+import type { MockGraph } from "./mock-graph";
 import { hexId } from "./mock-knowledge";
 import { aiIssue, type Scenario } from "./scenarios";
 
@@ -25,6 +26,12 @@ const SLOW = /\blong\b/i;
 const RELATIONS: Relation[] = ["builds_on", "alternative_to", "same_idea", "unrelated"];
 const CONFIDENCE = [0.72, 0.64, 0.81, 0.93];
 const SIMILARITY = [0.83, 0.76, 0.69, 0.62];
+/** Below this Prism confidence a type reads as uncertain (the server uses 0.5; the mock's invented values need 0.7). */
+const LOW_CONFIDENCE = 0.7;
+/** The knowledge-graph relation that brought the last context entry in (LearnContextRef.via). */
+const VIA: Record<AnswerFeature, string> = { learn: "same_idea (model)", ask: "builds_on (owner)" };
+const VERDICTS = [["supported", 0.86], ["insufficient", 0.58], ["contradicted", 0.71]] as const;
+const CITED = /\[(L\d{1,3})\]/g;
 const DIAGRAM = '```graph\n{"kind":"flow","direction":"LR","nodes":[{"id":"q","label":"Question"},{"id":"s","label":"Saved post"},'
   + '{"id":"a","label":"Answer"}],"edges":[{"from":"q","to":"s","label":"reads"},{"from":"s","to":"a"}]}\n```';
 
@@ -50,7 +57,7 @@ export class MockAi {
   private limitConflict: boolean;
 
   constructor(private readonly entries: Map<string, MockEntry>, private readonly scenario: Scenario,
-              private readonly summary: (entry: MockEntry) => ItemSummary) {
+              private readonly summary: (entry: MockEntry) => ItemSummary, private readonly graph: MockGraph) {
     this.limitConflict = scenario === "ai-failing";
   }
 
@@ -149,11 +156,12 @@ export class MockAi {
     });
   }
 
-  private context(exclude: string, count: number): LearnContextRef[] {
+  /** The last entry (L1 for Learn, L2 for Ask) came in through a knowledge-graph link. */
+  private context(exclude: string, count: number, feature: AnswerFeature): LearnContextRef[] {
     const others = [...this.entries.values()].filter((e) => !e.detail.removed && e.detail.id !== exclude
       && e.detail.quality.body_state === "text_present").slice(0, count);
     return others.map((e, n) => ({ label: `L${n + 1}`, kind: "post" as const, item_id: e.detail.id, session_id: null,
-      title: `Invented saved post ${n + 1} (mock)` }));
+      title: `Invented saved post ${n + 1} (mock)`, via: n === count - 1 ? VIA[feature] : null }));
   }
 
   // ---- Learn (one saved post) ------------------------------------------------------
@@ -177,7 +185,7 @@ export class MockAi {
       cost_micros: null, usage_source: null, unverified_quotes: null, revision_id: entry.detail.current_revision_id, sources: [], reason: null };
     const user: LearnMessage = { ...common, id: this.id("learn-q"), role: "user", content: question, state: "complete", completed_at: at,
       provider: null, model: null, context: [] };
-    const context = this.context(entry.detail.id, 1);
+    const context = this.context(entry.detail.id, 1, "learn");
     const answer: LearnMessage = { ...common, id: this.id("learn-a"), role: "assistant", content: "", state: "streaming", provider: "sarvam",
       model: MODEL, context };
     messages.push(user, answer);
@@ -267,7 +275,7 @@ export class MockAi {
       return this.follow(answer, user, extra, onEvent, signal);
     }
     const general = Boolean(body.general);
-    const context = general ? [] : this.context("", 2);
+    const context = general ? [] : this.context("", 2, "ask");
     const answer: AskMessage = { ...common, id: this.id("ask-a"), role: "assistant", content: "", state: "streaming", provider: "sarvam",
       model: MODEL, mode: general ? "general" : "library", context };
     conversation.messages.push(answer);
@@ -328,15 +336,32 @@ export class MockAi {
     const others = this.live().filter((e) => e.detail.id !== id);
     const scored = others.map((e, n) => {
       const reasons = ["meaning"];
+      if (this.graph.shared(id, e.detail.id).length) reasons.push("concepts");
       if (e.summary.topics.some((t) => topics.has(t))) reasons.push("shared_topic");
       if (entry.summary.author_handle && e.summary.author_handle === entry.summary.author_handle) reasons.push("same_author");
       return { e, reasons, rank: reasons.length * 1000 - n };
     }).sort((a, b) => b.rank - a.rank).slice(0, 4);
-    const connections: ItemConnection[] = scored.map(({ e, reasons }, n) => {
+    const connections: ItemConnection[] = scored.flatMap(({ e, reasons }, n) => {
       const typed = this.typed.get(`${id}|${e.detail.id}`);
-      return { item: this.summary(e), similarity: SIMILARITY[n] ?? 0.6, reasons, relation: typed?.relation ?? null, confidence: typed?.confidence ?? null,
+      const feedback = this.graph.edge(id, e.detail.id);
+      if (feedback?.action === "rejected") return [];   // the owner said these are not related: never shown again
+      const shared = this.graph.shared(id, e.detail.id);
+      const similarity = SIMILARITY[n] ?? 0.6;
+      let relation: Relation | null = typed?.relation ?? null;
+      let origin: ItemConnection["relation_origin"] = relation ? "model" : null;
+      let uncertain = Boolean(typed && (typed.confidence < LOW_CONFIDENCE
+        || (typed.relation === "unrelated" && (shared.length >= 2 || similarity >= 0.72))));
+      // Like links.py: an owner correction (including plain "related") replaces the type; a confirmation clears doubt.
+      if (feedback?.action === "corrected" && feedback.relation) {
+        [relation, origin, uncertain] = [feedback.relation, "owner", false];
+      } else if (feedback?.action === "confirmed") {
+        uncertain = false;
+        if (relation === null || relation === "unrelated") [relation, origin] = [null, "owner"];
+      }
+      return [{ item: this.summary(e), similarity, reasons, relation, relation_origin: origin, uncertain, confidence: typed?.confidence ?? null,
         explanation: typed?.explanation ?? null,
-        outdated: Boolean(typed && typed.revision !== `${entry.detail.current_revision_id}|${e.detail.current_revision_id}`) };
+        outdated: Boolean(typed && typed.revision !== `${entry.detail.current_revision_id}|${e.detail.current_revision_id}`),
+        feedback: feedback?.action ?? null, feedback_outdated: Boolean(feedback?.outdated), shared_concepts: shared }];
     });
     return structuredClone({ item_id: id, connections, embeddings_ready: true });
   }
@@ -366,6 +391,29 @@ export class MockAi {
       revision: `${entry.detail.current_revision_id}|${other.detail.current_revision_id}`,
       explanation: "Invented mock explanation (offline test output): both posts describe keeping results close to where they are used." });
     return this.connections(entry);
+  }
+
+  // ---- citation checks (D-78): invented Prism verdicts per cited sentence of a complete answer ----------
+
+  citationChecks(feature: AnswerFeature, messageId: string): CitationChecks {
+    const answer: Answer | undefined = feature === "learn" ? [...this.learn.values()].flat().find((m) => m.id === messageId)
+      : [...this.asks.values()].flatMap((c) => c.messages).find((m) => m.id === messageId);
+    if (!answer || answer.role !== "assistant") throw new ApiError("not_found");
+    const labels = new Set(answer.context.map((c) => c.label));
+    const checks: CitationChecks["checks"] = [];
+    if (answer.state === "complete" && labels.size) {
+      for (const sentence of answer.content.split(/(?<=[.!?])\s+|\n+/)) {
+        for (const label of new Set([...sentence.matchAll(CITED)].map((m) => m[1]!).filter((l) => labels.has(l)))) {
+          const text = sentence.replace(CITED, "").replace(/\s+([.,;:!?])/g, "$1").replace(/\s+/g, " ").trim();
+          if (text.length < 20) continue;
+          const [verdict, confidence] = VERDICTS[checks.length % VERDICTS.length]!;
+          checks.push({ label, sentence: text, verdict, confidence });
+        }
+      }
+    }
+    const count = (verdict: string) => checks.filter((c) => c.verdict === verdict).length;
+    return { message_id: messageId, feature, checks,
+      summary: { supported: count("supported"), contradicted: count("contradicted"), insufficient: count("insufficient") } };
   }
 
   // ---- AI spending -------------------------------------------------------------------

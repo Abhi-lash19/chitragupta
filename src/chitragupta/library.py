@@ -505,7 +505,9 @@ class LibraryRepository(Repository):
                 from .organize.store import erase as erase_library_map
                 from .github.store import erase as erase_github
                 from .knowledge.index import erase as erase_knowledge
-                learning_tables = erase_knowledge(self, owner)        # derived passages of every source first
+                from .knowledge.graph import erase as erase_graph
+                learning_tables = erase_graph(self, owner)            # graph, feedback, progress, discoveries
+                learning_tables += erase_knowledge(self, owner)       # derived passages of every source first
                 learning_tables += erase_library_map(self, owner)     # placements/vectors reference items
                 learning_tables += erase_learn(self, owner)           # Learn conversations reference items
                 from .ask.store import erase as erase_ask

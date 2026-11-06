@@ -52,7 +52,10 @@ class AskTests(AskCase):
         self.assertNotIn("lemon cake", sent["messages"][0]["content"])
         spend = self.rows("SELECT model, feature, step, run_id FROM learn_spend ORDER BY created_at")
         self.assertEqual([(r["model"], r["feature"], r["step"]) for r in spend],
-                         [("sarvam-prism", "ask", "relevance"), ("sarvam-105b", "ask", "answer")])
+                         [("sarvam-prism", "ask", "relevance"), ("sarvam-105b", "ask", "answer"),
+                          ("sarvam-prism", "ask", "cite_check")])            # D-78: the [L1] sentence is checked
+        checks = client.get(f"/api/v1/answers/ask/{done['id']}/citation-checks").json()
+        self.assertEqual([c["label"] for c in checks["checks"]], ["L1"])
         self.assertEqual(spend[1]["run_id"], done["id"])              # the per-answer cap applies to this answer
         home = client.get("/api/v1/ask").json()
         self.assertEqual([c["id"] for c in home["conversations"]], [conversation])

@@ -138,6 +138,11 @@ export const CELLS: Cell[] = [
       await expect(page.getByRole("dialog", { name: "Research this question?" })).toBeVisible();
     },
   },
+  // D-78: Knowledge (asserted at every viewport, no V12 baselines). The list shows below 768 px, the graph above.
+  { name: "knowledge-ready", path: "/knowledge", state: "ready" },
+  { name: "knowledge-pending", path: "/knowledge?scenario=graph-pending", state: "ready" },
+  { name: "knowledge-empty", path: "/knowledge?scenario=empty", state: "empty" },
+  { name: "knowledge-unavailable", path: "/knowledge?scenario=unavailable", state: "error" },
   { name: "ai-spending-ready", path: "/ai-spending", state: "ready" },
   { name: "data-ready", path: "/data-controls", state: "ready" },
   {

@@ -30,6 +30,8 @@ class LearnContextRef(Response):
     item_id: ItemId | None = Field(description="The saved post or repository it came from, if any")
     session_id: ItemId | None = Field(description="The research session it came from, if any")
     title: str | None
+    via: str | None = Field(default=None, max_length=40,
+                            description="The knowledge-graph relation that brought it in, e.g. 'builds_on (owner)'")
 
 
 class LearnMessage(Response):

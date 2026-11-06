@@ -6,7 +6,7 @@ from pydantic import Field, StringConstraints
 from .learn_schemas import LearnBudget, LearnContextRef, LearnSetup, LearnState, UsageSource
 from .schemas import ItemId, ItemSummary, Request, Response, Timestamp
 
-Relation = Literal["builds_on", "alternative_to", "contradicts", "same_idea", "uses", "unrelated"]
+Relation = Literal["builds_on", "alternative_to", "contradicts", "same_idea", "uses", "related", "unrelated"]
 
 
 class AskQuestion(Request):
@@ -65,14 +65,26 @@ class AskEvent(Response):
     conversation_id: ItemId | None
 
 
+class SharedConcept(Response):
+    concept_id: ItemId
+    label: str
+    quote_here: str | None = Field(description="Where this item mentions it (exact text)")
+    quote_there: str | None = Field(description="Where the other item mentions it (exact text)")
+
+
 class ItemConnection(Response):
     item: ItemSummary
     similarity: float | None = Field(description="Cosine similarity of the two items' meaning vectors (0–1)")
-    reasons: list[str] = Field(description="meaning, shared_topic, same_author")
-    relation: Relation | None = Field(description="Prism's relationship type (a model judgement), when requested")
+    reasons: list[str] = Field(description="meaning, concepts, shared_topic, same_author")
+    relation: Relation | None = Field(description="The relationship shown: the owner's correction, else Prism's type")
+    relation_origin: Literal["owner", "model"] | None = Field(description="Who set the relation shown")
+    uncertain: bool = Field(description="Prism's type is low-confidence or contradicts strong shared evidence")
     confidence: float | None
     explanation: str | None = Field(description="Sarvam's short explanation (generated text), when requested")
     outdated: bool = Field(description="An item changed since the relation or explanation was made")
+    feedback: Literal["confirmed", "corrected"] | None = Field(description="The owner's feedback on this pair")
+    feedback_outdated: bool = Field(description="An item changed since the owner gave that feedback")
+    shared_concepts: list[SharedConcept] = Field(description="Concepts both items mention (knowledge graph)")
 
 
 class Connections(Response):

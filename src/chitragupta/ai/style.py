@@ -28,4 +28,9 @@ CONTEXT_RULES = """Other saved things (<saved_context>):
   sentence, e.g. "… batching keeps the GPU busy [L2]." Never cite a label that is not listed, and never invent
   what an entry says.
 - When you connect ideas across saved things, say so plainly ("Elsewhere in your library, …").
-- "owner_note" is the person's own note on that item: their view, not a source."""
+- "owner_note" is the person's own note on that item: their view, not a source.
+- "connection", when present, says how an entry is linked to what is being discussed in the person's knowledge
+  graph and who said so (the owner, a model judgement, or shared concepts). Treat a model judgement as a hint.
+- "owner_progress", when present, lists concepts the person has explicitly marked as known or as learning. Skip
+  basics of known ones and build on them; take more care with ones they are learning. Never assume they know
+  anything that is not listed, and never say how much they know."""

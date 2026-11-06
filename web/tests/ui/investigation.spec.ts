@@ -98,3 +98,30 @@ test("a run that reaches its cap says so; invalid caps and Sarvam turned off ref
   await expect(dialog.getByText("Sarvam is turned off on this server. Start it with Learn enabled. (learn_disabled)")).toBeVisible();
   await expect(card(page)).toHaveAttribute("data-investigation-state", "none");
 });
+
+// D-78: with a Tavily key the run also searches the web. The status shows usage, never key details; web results
+// are leads only, and only pages that are read become evidence.
+test("web search is named where it applies; its results are leads, never evidence", async ({ page }) => {
+  let dialog = await openDialog(page, "default");
+  await expect(card(page).getByTestId("web-search-status")).toHaveText("Web search is not set up, so only scholarly sources and the saved item's own links are searched.");
+  await expect(dialog.getByTestId("investigation-disclosure")).toContainText("Web search is not set up.");
+  await expect(dialog.getByTestId("investigation-disclosure")).not.toContainText("Tavily");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  dialog = await openDialog(page, "ai-ready");
+  const disclosure = dialog.getByTestId("investigation-disclosure");
+  await expect(disclosure).toContainText("and the web through Tavily (United States; the search queries only)");
+  await expect(disclosure).toContainText("Web results are leads: their snippets are never used as evidence.");
+  await dialog.getByRole("button", { name: "Start research" }).click();
+  await expect(card(page)).toHaveAttribute("data-investigation-state", "done", RUN);
+  await expect(card(page).getByTestId("web-search-status")).toHaveText(
+    "Web search (Tavily) is on: 3 of 40 searches today, 41 of 800 this month. Results are leads; only pages that are read become evidence.");
+  const sources = card(page).getByRole("list", { name: "Investigation sources" });
+  const web = sources.locator("li").filter({ hasText: "Web search · round 1" });
+  await expect(web).toHaveAttribute("data-source-status", "found");
+  await expect(web.getByTestId("web-lead")).toHaveText("Web search result: a lead only. Its snippet is not evidence; only a page that is read becomes evidence.");
+  await expect(sources.locator("[data-source-status=read]")).toHaveCount(2);
+  await card(page).getByText("Details", { exact: true }).click();
+  await expect(card(page).getByRole("list", { name: "Searches" })).toContainText("Web search: “cache invalidation trade-offs” · ok · 1 results · round 1");
+  await expect(page.getByTestId("report-details")).not.toContainText("Invented web search result (mock)");
+});

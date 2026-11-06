@@ -11,7 +11,7 @@ you push and merge (not yet run). Requirements: [chitragupta-docker-cicd-require
 | `frontend` | production Next.js server (`ghcr.io/abhi-lash19/chitragupta-frontend`) | Never the development mock client. Published only at **`http://127.0.0.1:3000`** on this PC. |
 | `backend` | the real FastAPI app (`ghcr.io/abhi-lash19/chitragupta-backend`) | Listens only on its private loopback; port 8000 is **not** published. Includes the pinned embedding model (SHA-256 verified at build and again before loading). |
 | `chitragupta-data` | named Docker volume | The SQLite library (posts, notes, topics, embeddings, GitHub revisions, Learn history, research sessions and reports). Survives restarts, image updates and container replacement. |
-| key files | your existing `.env.chitragupta-ai-local` and `.env.chitragupta-github-local` | Mounted **read-only into the backend only** as Compose secrets. Never copied into an image, the frontend, the browser or logs. |
+| key files | your existing `.env.chitragupta-ai-local` and `.env.chitragupta-github-local`, plus `.env.chitragupta-tavily-local` for Research web search (D-79) | Mounted **read-only into the backend only** as Compose secrets. Never copied into an image, the frontend, the browser or logs. |
 | `tools` | the backend image, on demand | `check`, `backup`, `restore`, `migrate`, `import`, `new-library`. No network. |
 
 How the two containers talk: the frontend shares the backend's network namespace. Next.js reaches FastAPI at
@@ -28,7 +28,8 @@ Hardening:
 
 Prerequisites:
 - Docker Desktop running.
-- This repository folder, with your two key files at its root (they already are).
+- This repository folder, with your key files at its root: the AI and GitHub files (already there) and the
+  Tavily file (see **Web search key** below; it must exist, but may be empty).
 - Run the commands below in PowerShell **from the repository folder**.
 
 1. **Choose images.**
@@ -62,6 +63,31 @@ Prerequisites:
    3. Paste it at **http://127.0.0.1:3000/unlock**.
 
    A new token is printed at every start and works once.
+
+## Web search key (Tavily, D-79)
+
+Research can search the general web with Tavily's **free tier only** (no paid plan, no paid fallback). The key
+has its own file, never mixed into the strictly validated AI key file:
+
+- **File:** `.env.chitragupta-tavily-local` at the repository root. It is Git-ignored (`.env.*`) and never enters
+  an image (`.dockerignore` excludes `**/.env*`).
+- **Content:** exactly one line, `TAVILY_API_KEY=tvly-…` (the key from your Tavily dashboard, starting
+  `tvly-`). Blank lines and `#` comments are allowed; any other line makes the app refuse the file
+  (`web_search_key_invalid`) without reading further.
+- **Off:** an **empty** file keeps web search off (`web_search_not_configured`); Research then uses the
+  scholarly sources only. Compose needs the file to exist, so create an empty one if you do not use Tavily:
+  `New-Item -ItemType File .env.chitragupta-tavily-local` (only if it does not exist yet).
+- **Docker:** `compose.yaml` mounts it read-only at `/run/secrets/chitragupta_tavily` in the backend only and
+  sets `CHITRAGUPTA_TAVILY_ENV_FILE` to that path. Another location: set `CHITRAGUPTA_TAVILY_KEYS_FILE` before
+  `docker compose up`. Outside Docker the app reads the repository-root file directly.
+- **After creating or replacing it:** `docker compose up -d --force-recreate backend`. The app reads the file
+  at each search, but Compose binds it when the container is created, and an editor that replaces the file
+  breaks that binding.
+- **Checking it:** `GET /api/v1/web-search` (shown on the Research page) reports only `configured`, a fixed
+  issue code and the local usage counters, never the key.
+- **Limits:** the app counts every request before sending it: at most 40 a day and 800 a month (Tavily's free
+  tier is 1,000 credits a month; one basic search is one credit). A 402/432/433 answer from Tavily stops web
+  search with `web_search_quota_exhausted`; nothing paid is ever tried.
 
 ## Everyday use (no terminal needed)
 

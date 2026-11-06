@@ -9,6 +9,7 @@ from .ask_routes import router as ask_router
 from .draft_routes import router as draft_router
 from .errors import install_handlers
 from .github_routes import router as github_router
+from .knowledge_routes import router as knowledge_router
 from .learn_routes import router as learn_router
 from .learning_routes import router as learning_router
 from .library_map_routes import router as library_map_router
@@ -60,6 +61,7 @@ def create_app(service: Any = None, *, settings=None, start_background=False) ->
     app.include_router(research_router)
     app.include_router(draft_router)
     app.include_router(github_router)
+    app.include_router(knowledge_router)
     from .security import SecurityMiddleware
     app.add_middleware(SecurityMiddleware, service=service)
     app.openapi = lambda: contract_schema(app)

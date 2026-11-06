@@ -93,8 +93,85 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-76 | **Owner-requested: simpler agent development permissions (2026-11-03)** | Routine development needs no per-command approval: Docker builds/Compose/container tests, `.venv` Python and dependency installs, npm, Playwright, local servers, public-network requests, read-only Git and `git fetch origin`. **Still prohibited:** `git add/commit/push/merge/pull`, publishing (`gh pr create/merge`, `docker push`, `npm publish`), Git forms that discard work, credential exposure (key files are never displayed or copied; applications load them themselves). **Confirmed per command, never silent:** deleting Docker volumes or database/backup files, history-rewriting Git, branch switching on a dirty tree. The Claude Code guard became a short denylist; the `.claude/task-permissions.json` approval cache is retired. AGENTS.md rule 9 and the Git paragraph are aligned. | Paid APIs, live/private data, deployment and Phase 4 boundaries are unchanged. The guard is a backstop, not a sandbox (interpreted code can still do anything its runtime allows). |
 | D-77 | **Owner-approved: Revision 2 direction of the Learn/Research/Ask plan; S0 only authorized (2026-11-04)** | **Authorization:** [learn-research-ask-plan.md](learn-research-ask-plan.md) revision 2 is approved as the direction, and **S0 only** is authorized.<br>**O1/O6:** at most **₹5 additional** across all Sarvam calls combined (105B, Prism, checks and retries), enforced; no paid third-party search.<br>**O2:** relevant saved library information may be shared with Sarvam for Learn, Research and Ask My Library: saved posts, repositories, notes, evidence, reports and earlier answers when useful.<br>**O3:** one investigation-level approval replaces per-page approval; 6 searches, 12 pages and 2 rounds are configurable starting defaults.<br>**O5:** keep the existing runners; no GPT Researcher, LangGraph or investigator container for this build.<br>**O7:** the owner confirms the Sarvam training opt-out; the zero-retention configuration is to be verified.<br>**O4 (general web search) stays open.** | **S0 result: PASS** (self-review), ₹0.5872 spent. Results in [plan section 16](learn-research-ask-plan.md#16-s0-results-2026-11-04-claude-code-self-review).<br>**Not authorized:** S1 and later stages, paid search, commits.<br>**Note on O2:** it widens the D-71 Learn disclosure rule (notes were never sent). Implementing it in S4/S5 must follow this decision. |
 | D-78 | **Owner-authorized legacy cleanup; agreed roadmap order (2026-11-05)** | **Retired:** Plans and Brainstorms (pages, nav links, `/api/v1/plans*` and `/api/v1/brainstorms*`, `action_plans.py`, their schemas, brainstorm/plan draft kinds and fake outputs, the drafts panel) and the library-wide lexical `/connections` page with `/api/v1/connections*` and `connections.py`. Item-level Connections (S5, `knowledge/links.py`, `/api/v1/items/{id}/connections*`) replace it on item and repository pages. **Kept:** migrations `0003d_plans`/`0003da_assist_runs` and every historical row (no data-removal decision); owner erasure still deletes those rows (`RETIRED_TABLES` in `library.py`); historical brainstorm/plan draft runs are never claimed, sent, listed, adopted, dismissed or cancelled. Research drafts (`/api/v1/drafts`, `research_draft` only) stay as an API with no UI. **Roadmap, in order (only step 1 is authorized):** 1. legacy cleanup (this decision); 2. Research improvements: general web search (evaluate Tavily's free API first; provider not final), report depth and readability, source quality and recall; 3. evolving knowledge graph: evaluate Cytoscape.js before adopting it, reuse SQLite and the existing embeddings, concepts and evidence-backed relationships with Confirm/Reject/Correct feedback, automatic updates of affected knowledge when sources change; 4. better Ask and Learn: graph relationships for retrieval and context, fix weak connection classification, assess citation quality; 5. proactive knowledge discovery: genuinely useful new connections with bounded processing and cost; 6. personalized learning and application: recommend concepts, experiments and practical applications from explicit learning feedback. | Steps 2–6 are roadmap only and each needs its own owner approval (paid APIs and provider choice included). Dropping the retired tables needs a separate, explicit data-removal decision. Evidence: Current handover below. |
+| D-79 | **Owner-authorized D-78 roadmap steps 2–6 in one continuous run (2026-11-06)** | Approved for this run: (2) Research improvements with Tavily alongside the scholarly providers, keeping the app's own safe fetching and citation validation (search snippets are never evidence); (3) an evolving knowledge graph in SQLite (no graph database), reusing embeddings, indexing and item-level Connections, with Confirm/Reject/Correct feedback, revised/deleted-source handling and incremental updates (evaluate Cytoscape.js first); (4) graph-aware Learn and Ask with citation-support checks; (5) bounded proactive discovery with feedback and no uncontrolled AI calls; (6) a personalized learning path from explicit owner progress only (never inferred from saving, reading or asking). Routine implementation, dependencies, local testing and fixes need no further approval. **Spending:** a new ₹5 cumulative testing allowance for Sarvam 105B and Prism combined (retries and verification included), separate from the S0–S7 spend, ledger `tmp/d78/spend.json`. **Tavily:** free-tier API testing only, no paid fallback; key in its own Git-ignored `.env.chitragupta-tavily-local`, mounted as a read-only Docker secret, loaded only by the app and never inspected, printed, copied or committed; no private notes or library content as queries. Plan and Brainstorm are not revived. No staging, commit, push, merge or deployment. | Results, limitations and spend: Current handover below; [knowledge-graph.md](knowledge-graph.md), [research.md](research.md#web-search-with-tavily-d-79-free-tier-only). |
 
-### Current handover (2026-11-02)
+### Current handover (2026-11-06)
+
+- **D-78 roadmap steps 2–6 (D-79) done; self-review PASS on every milestone; live verification PASS within
+  ₹1.53 of the new ₹5 (2026-11-06, Claude Code; frontend slice by the `chitragupta-developer` subagent, reviewed
+  and finished by the main session).** Branch `feat/d78-roadmap-2-6` from clean `main` @ `7cc296a` (after PR
+  #22); everything unstaged (owner commits). Plan and Brainstorm not revived; nothing staged, committed, pushed,
+  merged or deployed.
+  - **What was built:**
+    - **Research:** Tavily web search, with a key file of its own and local caps of 40 a day and 800 a month. It
+      is free tier only: quota answers stop it and there is no paid fallback. Also: source-quality ordering, a
+      per-site cap, an **Explained** section, and **Pages that could not be read**. Snippets are never evidence.
+      See [research.md](research.md#web-search-with-tavily-d-79-free-tier-only) and
+      [docker.md](docker.md#web-search-key-tavily-d-79).
+    - **Knowledge graph, graph-aware Learn and Ask, discoveries, learning path:** see
+      [knowledge-graph.md](knowledge-graph.md). Migration `0013_knowledge_graph` (research tables rebuilt with
+      every row kept), `/knowledge` page, Home discoveries card, and item concepts and connection feedback.
+    - **Cytoscape.js 3.34.4:** adopted, lazy-loaded (134 KB gzipped). Its `<style>` injection is pre-empted by
+      a marker `<meta>`, so CSP stays `style-src 'self'`; a production-server CSP check found no violations. The
+      list view is the phone default; Knowledge is in the desktop sidebar and the tablet tabs (text only), and
+      the phone bar is unchanged.
+  - **Live (separate D-79 ledger `tmp/d78/spend.json`; `scripts/d78/live_check.py`; invented posts; three runs;
+    ₹0.485 + ₹0.531 + ₹0.511 = ₹1.528; 0 open holds; Tavily 17 free-tier credits: 9 in the three runs, 8 in two query diagnostics):**
+    - **Knowledge graph and feedback:**
+      - Graph: 13 sources, 12 concepts and 11 edges; 170/170 mention quotes exact.
+      - Discoveries: 3, every quote exact.
+      - Feedback: the corrected relation persists after reload and shows as owner-set; the rejected pair stays
+        hidden; a discovery marked Not useful became a rejection.
+      - Prism typing: correct on all 3 model-typed related pairs and both unrelated controls in each run (the
+        script's `unrelated_pairs_shown: 2` counts those correctly typed unrelated controls, not mistakes).
+    - **Learn and Ask:** graph links (`via` owner/model) in context; citation checks 2/2 and 2/2 supported in
+      the final run. Run 1 had one false "insufficient" on a verbatim excerpt: a model judgement, shown as such.
+    - **Progress:** 0 rows after reading and asking.
+    - **Suggestions:** generated, labelled, every one tied to a listed excerpt.
+    - **Research:** done in all three runs, with Tavily first and every section present. Citations exact: 2/2,
+      3/3, then 0/0 in the final run (two plan-guessed pages returned 404 and no quote matched, so all findings
+      were honestly "insufficient").
+  - **Defects found live and fixed failing-first:**
+    1. Ask dropped a search hit whenever its pair with another hit was rejected.
+    2. Tavily drifted to a single word ("standard", "exponential") for long questions and keyword lists; the
+       query is now a short phrase taken from the plan's sub-question.
+    3. Tavily returned copies of one page (`?printable`, `?oldid`); these are now kept once.
+  - **Defects found offline and fixed:**
+    1. Feedback writes read a `body` the service had already flattened (500).
+    2. Graph noise: unigram/bigram duplicates and everyday words; trigrams, subsumption, extra everyday words and
+       a 0.65 one-concept edge threshold fixed it (28 → 12 concepts live).
+    3. Owner-confirmed pairs below the thresholds lost their edge.
+    4. A correction to "related" was not shown.
+    5. The CI smoke test would have lacked the new Tavily secret file.
+  - **Evidence:**
+    - Full offline Python suite **542 run / 539 pass / 3 skip / 0 fail / 0 error** (`.venv` Python 3.12.0,
+      468 s), run after every fix except the "related" correction. After that fix the knowledge graph and Ask
+      suites and the API contract pass.
+    - `tsc`, `eslint` and `next build` are clean.
+    - **Mocked Playwright:**
+      - Affected specs: 67 passed, and the 2 failures that came from the added "related" option were fixed
+        (connections 8/8).
+      - Full matrix, 5 viewports: 319 passed; the 11 failures were item-page screenshots, visually reviewed and
+        re-baselined (they now pass, 25/25 on re-run).
+      - Remaining specs: 116 passed / 0 failed.
+    - **Integrated** (`npm run test:integrated`, real backend): **116 passed / 0 failed** (6.2 min), including
+      the new `95-knowledge.spec.ts` (concepts with exact quotes, the graph under the real CSP, connection
+      feedback that persists).
+  - **Gaps:**
+    - Research quality still varies from run to run (plan-guessed URLs that 404, a 4-page cap).
+    - The citation check is a model judgement and can be wrong.
+    - Concept extraction is lexical (no synonyms); recommendations are co-occurrence.
+    - The API gives no list of past learning-path corrections (Undo works only right after the action); suggestion
+      sources carry no excerpt text, so the UI shows the concept's own quote; edge relations have no direction.
+    - The graph view is pointer/touch only; the list is the accessible path, and there are no concept deep links.
+    - The tutor chat has no citation checks.
+    - `tmp/tmpa849ct3_/x.sqlite3` (scratch synthetic DB from a migration check) was left for the owner to delete.
+  - **Owner next steps:**
+    1. Review the diff.
+    2. Create `.env.chitragupta-tavily-local` for Docker if it is missing (an empty file keeps web search off).
+    3. Back up before updating (migration 0013).
+    4. Optionally open `/knowledge`.
+    5. Commit.
 
 - **Legacy cleanup (D-78) done, self-review PASS (2026-11-05, Claude Code).** Branch `chore/legacy-cleanup`
   from clean `main` @ `d3abb60`; everything unstaged (owner commits). Roadmap step 1 of 6; steps 2–6 (D-78)

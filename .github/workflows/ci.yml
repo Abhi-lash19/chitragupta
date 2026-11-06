@@ -74,16 +74,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Empty key files and a backups folder outside the checkout
-        # Empty key files: Learn and GitHub Stars report "not set up" and never send anything.
+        # Empty key files: Learn, GitHub Stars and web search report "not set up" and never send anything.
         # The backups folder must belong to the containers' non-root user (uid 10001): on a Linux host Docker
         # would otherwise create the missing bind-mount folder owned by root, and the tools could not write it.
         run: |
           : > "$RUNNER_TEMP/empty-ai-keys"
           : > "$RUNNER_TEMP/empty-github-keys"
+          : > "$RUNNER_TEMP/empty-tavily-keys"
           sudo install -d -o 10001 -g 10001 -m 0700 "$RUNNER_TEMP/backups"
           {
             echo "CHITRAGUPTA_AI_KEYS_FILE=$RUNNER_TEMP/empty-ai-keys"
             echo "CHITRAGUPTA_GITHUB_KEYS_FILE=$RUNNER_TEMP/empty-github-keys"
+            echo "CHITRAGUPTA_TAVILY_KEYS_FILE=$RUNNER_TEMP/empty-tavily-keys"
             echo "CHITRAGUPTA_BACKUP_DIR=$RUNNER_TEMP/backups"
           } >> "$GITHUB_ENV"
       - name: Build both images (not published)

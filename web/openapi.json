@@ -195,6 +195,33 @@
         "title": "AnnotationUpdate",
         "type": "object"
       },
+      "Application": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "sources"
+        ],
+        "title": "Application",
+        "type": "object"
+      },
       "ArchiveResult": {
         "additionalProperties": false,
         "properties": {
@@ -1529,6 +1556,92 @@
         "title": "CategoryUpdate",
         "type": "object"
       },
+      "CitationCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sentence": {
+            "description": "The answer's sentence that cites the label (markers removed)",
+            "title": "Sentence",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "enum": [
+                  "supported",
+                  "contradicted",
+                  "insufficient"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prism's judgement of the cited excerpt against the sentence (not proof)",
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "label",
+          "sentence",
+          "verdict",
+          "confidence"
+        ],
+        "title": "CitationCheck",
+        "type": "object"
+      },
+      "CitationChecks": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CitationCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "feature": {
+            "enum": [
+              "learn",
+              "ask"
+            ],
+            "title": "Feature",
+            "type": "string"
+          },
+          "message_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/CitationSummary"
+          }
+        },
+        "required": [
+          "message_id",
+          "feature",
+          "checks",
+          "summary"
+        ],
+        "title": "CitationChecks",
+        "type": "object"
+      },
       "CitationIn": {
         "additionalProperties": false,
         "properties": {
@@ -1631,6 +1744,232 @@
         "title": "CitationSpan",
         "type": "object"
       },
+      "CitationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "contradicted": {
+            "title": "Contradicted",
+            "type": "integer"
+          },
+          "insufficient": {
+            "title": "Insufficient",
+            "type": "integer"
+          },
+          "supported": {
+            "title": "Supported",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "supported",
+          "contradicted",
+          "insufficient"
+        ],
+        "title": "CitationSummary",
+        "type": "object"
+      },
+      "Concept": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "False when too rare, too common, or rejected by you",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "rejected",
+                  "corrected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mentions": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptMention"
+            },
+            "title": "Mentions",
+            "type": "array"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "enum": [
+                  "learning",
+                  "known",
+                  "not_interested"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "related": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedConcept"
+            },
+            "title": "Related",
+            "type": "array"
+          },
+          "sources": {
+            "title": "Sources",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "sources",
+          "active",
+          "feedback",
+          "progress",
+          "mentions",
+          "related"
+        ],
+        "title": "Concept",
+        "type": "object"
+      },
+      "ConceptLink": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "A",
+            "type": "string"
+          },
+          "b": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "B",
+            "type": "string"
+          },
+          "weight": {
+            "description": "Saved sources that mention both",
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "weight"
+        ],
+        "title": "ConceptLink",
+        "type": "object"
+      },
+      "ConceptMention": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The saved post or repository, if the mention is in one"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "readme",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "quote": {
+            "description": "The exact text the concept was found in",
+            "title": "Quote",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The research session, if the mention is in a research extract",
+            "title": "Session Id"
+          }
+        },
+        "required": [
+          "kind",
+          "item",
+          "session_id",
+          "quote"
+        ],
+        "title": "ConceptMention",
+        "type": "object"
+      },
+      "ConceptNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "enum": [
+                  "learning",
+                  "known",
+                  "not_interested"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "sources": {
+            "description": "Saved sources that mention it",
+            "title": "Sources",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "sources",
+          "progress"
+        ],
+        "title": "ConceptNode",
+        "type": "object"
+      },
       "Connections": {
         "additionalProperties": false,
         "properties": {
@@ -1657,6 +1996,32 @@
           "embeddings_ready"
         ],
         "title": "Connections",
+        "type": "object"
+      },
+      "CorrectionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_relevant",
+                  "later"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None undoes the correction",
+            "title": "Action"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "CorrectionIn",
         "type": "object"
       },
       "Coverage": {
@@ -1869,6 +2234,119 @@
           "max_micros"
         ],
         "title": "DecideRequest",
+        "type": "object"
+      },
+      "Discovery": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_a": {
+            "$ref": "#/components/schemas/ItemSummary"
+          },
+          "item_b": {
+            "$ref": "#/components/schemas/ItemSummary"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "shared": {
+            "items": {
+              "$ref": "#/components/schemas/SharedEvidence"
+            },
+            "title": "Shared",
+            "type": "array"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity"
+          },
+          "state": {
+            "enum": [
+              "new",
+              "useful",
+              "not_useful",
+              "dismissed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "trigger_item_id": {
+            "description": "The new or changed item that led to it",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Trigger Item Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "score",
+          "similarity",
+          "item_a",
+          "item_b",
+          "trigger_item_id",
+          "shared",
+          "created_at"
+        ],
+        "title": "Discovery",
+        "type": "object"
+      },
+      "DiscoveryList": {
+        "additionalProperties": false,
+        "properties": {
+          "discoveries": {
+            "items": {
+              "$ref": "#/components/schemas/Discovery"
+            },
+            "title": "Discoveries",
+            "type": "array"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "discoveries",
+          "open"
+        ],
+        "title": "DiscoveryList",
+        "type": "object"
+      },
+      "DiscoveryUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "useful",
+              "not_useful",
+              "dismissed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "DiscoveryUpdate",
         "type": "object"
       },
       "Draft": {
@@ -2517,6 +2995,24 @@
         "title": "Evidence",
         "type": "object"
       },
+      "EvidenceItem": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ItemSummary"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "quote"
+        ],
+        "title": "EvidenceItem",
+        "type": "object"
+      },
       "EvidenceSummary": {
         "additionalProperties": false,
         "properties": {
@@ -2578,6 +3074,41 @@
           "extractor"
         ],
         "title": "EvidenceSummary",
+        "type": "object"
+      },
+      "Experiment": {
+        "additionalProperties": false,
+        "properties": {
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "why",
+          "steps",
+          "sources"
+        ],
+        "title": "Experiment",
         "type": "object"
       },
       "FeatureSpending": {
@@ -2653,6 +3184,151 @@
           "version"
         ],
         "title": "FeatureSpending",
+        "type": "object"
+      },
+      "FeedbackIn": {
+        "additionalProperties": false,
+        "properties": {
+          "a_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "A Id",
+            "type": "string"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "rejected",
+                  "corrected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None clears your feedback",
+            "title": "Action"
+          },
+          "b_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "default": "",
+            "title": "B Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a corrected concept",
+            "title": "Label"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "builds_on",
+                  "alternative_to",
+                  "contradicts",
+                  "same_idea",
+                  "uses",
+                  "related"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a corrected edge",
+            "title": "Relation"
+          },
+          "target": {
+            "description": "edge: two items (a, b); concept: a concept (a; b empty); mention: concept a in item b",
+            "enum": [
+              "edge",
+              "concept",
+              "mention"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "a_id",
+          "action"
+        ],
+        "title": "FeedbackIn",
+        "type": "object"
+      },
+      "FeedbackOut": {
+        "additionalProperties": false,
+        "properties": {
+          "a_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "A Id",
+            "type": "string"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "rejected",
+                  "corrected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "b_id": {
+            "title": "B Id",
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "edge",
+              "concept",
+              "mention"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "updated_items": {
+            "description": "Items whose connections were recomputed",
+            "title": "Updated Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target",
+          "a_id",
+          "b_id",
+          "action",
+          "updated_items"
+        ],
+        "title": "FeedbackOut",
         "type": "object"
       },
       "Fetch": {
@@ -3302,6 +3978,60 @@
         "title": "Grant",
         "type": "object"
       },
+      "GraphOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_count": {
+            "title": "Concept Count",
+            "type": "integer"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptNode"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "discoveries": {
+            "description": "Discoveries waiting for your response",
+            "title": "Discoveries",
+            "type": "integer"
+          },
+          "edges": {
+            "description": "Evidence-backed connections between saved items",
+            "title": "Edges",
+            "type": "integer"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "pending": {
+            "description": "New or changed sources are still being added",
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "sources": {
+            "description": "Saved sources the graph has read",
+            "title": "Sources",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "concepts",
+          "links",
+          "concept_count",
+          "edges",
+          "sources",
+          "pending",
+          "discoveries"
+        ],
+        "title": "GraphOverview",
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
@@ -3695,7 +4425,8 @@
             "enum": [
               "openalex",
               "arxiv",
-              "crossref"
+              "crossref",
+              "tavily"
             ],
             "title": "Provider",
             "type": "string"
@@ -3771,7 +4502,8 @@
               "openalex",
               "arxiv",
               "crossref",
-              "sarvam"
+              "sarvam",
+              "tavily"
             ],
             "title": "Origin",
             "type": "string"
@@ -3873,6 +4605,77 @@
         "title": "InvestigationStart",
         "type": "object"
       },
+      "ItemConcept": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "enum": [
+                  "learning",
+                  "known",
+                  "not_interested"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "quote": {
+            "description": "Where this item mentions it (exact text)",
+            "title": "Quote",
+            "type": "string"
+          },
+          "sources": {
+            "title": "Sources",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "sources",
+          "quote",
+          "progress"
+        ],
+        "title": "ItemConcept",
+        "type": "object"
+      },
+      "ItemConcepts": {
+        "additionalProperties": false,
+        "properties": {
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/ItemConcept"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "item_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Item Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "concepts"
+        ],
+        "title": "ItemConcepts",
+        "type": "object"
+      },
       "ItemConnection": {
         "additionalProperties": false,
         "properties": {
@@ -3899,6 +4702,27 @@
             "description": "Sarvam's short explanation (generated text), when requested",
             "title": "Explanation"
           },
+          "feedback": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "corrected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's feedback on this pair",
+            "title": "Feedback"
+          },
+          "feedback_outdated": {
+            "description": "An item changed since the owner gave that feedback",
+            "title": "Feedback Outdated",
+            "type": "boolean"
+          },
           "item": {
             "$ref": "#/components/schemas/ItemSummary"
           },
@@ -3908,7 +4732,7 @@
             "type": "boolean"
           },
           "reasons": {
-            "description": "meaning, shared_topic, same_author",
+            "description": "meaning, concepts, shared_topic, same_author",
             "items": {
               "type": "string"
             },
@@ -3924,6 +4748,7 @@
                   "contradicts",
                   "same_idea",
                   "uses",
+                  "related",
                   "unrelated"
                 ],
                 "type": "string"
@@ -3932,8 +4757,32 @@
                 "type": "null"
               }
             ],
-            "description": "Prism's relationship type (a model judgement), when requested",
+            "description": "The relationship shown: the owner's correction, else Prism's type",
             "title": "Relation"
+          },
+          "relation_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "owner",
+                  "model"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set the relation shown",
+            "title": "Relation Origin"
+          },
+          "shared_concepts": {
+            "description": "Concepts both items mention (knowledge graph)",
+            "items": {
+              "$ref": "#/components/schemas/SharedConcept"
+            },
+            "title": "Shared Concepts",
+            "type": "array"
           },
           "similarity": {
             "anyOf": [
@@ -3946,6 +4795,11 @@
             ],
             "description": "Cosine similarity of the two items' meaning vectors (0–1)",
             "title": "Similarity"
+          },
+          "uncertain": {
+            "description": "Prism's type is low-confidence or contradicts strong shared evidence",
+            "title": "Uncertain",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3953,9 +4807,14 @@
           "similarity",
           "reasons",
           "relation",
+          "relation_origin",
+          "uncertain",
           "confidence",
           "explanation",
-          "outdated"
+          "outdated",
+          "feedback",
+          "feedback_outdated",
+          "shared_concepts"
         ],
         "title": "ItemConnection",
         "type": "object"
@@ -4576,6 +5435,19 @@
               }
             ],
             "title": "Title"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The knowledge-graph relation that brought it in, e.g. 'builds_on (owner)'",
+            "title": "Via"
           }
         },
         "required": [
@@ -4583,7 +5455,8 @@
           "kind",
           "item_id",
           "session_id",
-          "title"
+          "title",
+          "via"
         ],
         "title": "LearnContextRef",
         "type": "object"
@@ -5112,6 +5985,41 @@
           "fake"
         ],
         "title": "Learning",
+        "type": "object"
+      },
+      "LearningPath": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "description": "progress: from what you marked; recent: nothing marked yet, so from what you saved recently",
+            "enum": [
+              "progress",
+              "recent"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "next": {
+            "items": {
+              "$ref": "#/components/schemas/Recommendation"
+            },
+            "title": "Next",
+            "type": "array"
+          },
+          "progress": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressEntry"
+            },
+            "title": "Progress",
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "progress",
+          "next"
+        ],
+        "title": "LearningPath",
         "type": "object"
       },
       "Lesson": {
@@ -7434,6 +8342,68 @@
         "title": "PolicyUpdate",
         "type": "object"
       },
+      "ProgressEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "learning",
+              "known",
+              "not_interested"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status",
+          "active"
+        ],
+        "title": "ProgressEntry",
+        "type": "object"
+      },
+      "ProgressIn": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "learning",
+                  "known",
+                  "not_interested"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None clears it",
+            "title": "Status"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ProgressIn",
+        "type": "object"
+      },
       "ProgressUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -7723,6 +8693,75 @@
         "title": "Readme",
         "type": "object"
       },
+      "Reason": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "Reason",
+        "type": "object"
+      },
+      "Recommendation": {
+        "additionalProperties": false,
+        "properties": {
+          "because": {
+            "description": "Concepts you are learning or know that appear with it",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "title": "Because",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "description": "Saved items that mention it, with the exact text",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "memory_match": {
+            "description": "A confirmed learning memory names it",
+            "title": "Memory Match",
+            "type": "boolean"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "score",
+          "because",
+          "items",
+          "memory_match"
+        ],
+        "title": "Recommendation",
+        "type": "object"
+      },
       "ReconcileRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7881,6 +8920,31 @@
           "run"
         ],
         "title": "RegeneratedVersion",
+        "type": "object"
+      },
+      "RelatedConcept": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "shared_sources": {
+            "title": "Shared Sources",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "shared_sources"
+        ],
+        "title": "RelatedConcept",
         "type": "object"
       },
       "RelatedItem": {
@@ -8674,7 +9738,7 @@
           },
           "suggestions": {
             "items": {
-              "$ref": "#/components/schemas/Suggestion"
+              "$ref": "#/components/schemas/chitragupta__api__library_map_schemas__Suggestion"
             },
             "title": "Suggestions",
             "type": "array"
@@ -9461,6 +10525,98 @@
         "title": "SessionSummary",
         "type": "object"
       },
+      "SharedConcept": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "quote_here": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where this item mentions it (exact text)",
+            "title": "Quote Here"
+          },
+          "quote_there": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the other item mentions it (exact text)",
+            "title": "Quote There"
+          }
+        },
+        "required": [
+          "concept_id",
+          "label",
+          "quote_here",
+          "quote_there"
+        ],
+        "title": "SharedConcept",
+        "type": "object"
+      },
+      "SharedEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "quote_a": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact text in item A",
+            "title": "Quote A"
+          },
+          "quote_b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact text in item B",
+            "title": "Quote B"
+          }
+        },
+        "required": [
+          "concept_id",
+          "label",
+          "quote_a",
+          "quote_b"
+        ],
+        "title": "SharedEvidence",
+        "type": "object"
+      },
       "SharedTopicReason": {
         "additionalProperties": false,
         "properties": {
@@ -9574,39 +10730,89 @@
         "title": "Spending",
         "type": "object"
       },
-      "Suggestion": {
+      "SuggestionList": {
         "additionalProperties": false,
         "properties": {
-          "node_id": {
+          "concept_id": {
             "pattern": "^[0-9a-f]{32}$",
-            "title": "Node Id",
+            "title": "Concept Id",
             "type": "string"
           },
-          "path": {
+          "suggestions": {
             "items": {
-              "$ref": "#/components/schemas/PathEntry"
+              "$ref": "#/components/schemas/chitragupta__api__knowledge_schemas__Suggestion"
             },
-            "title": "Path",
+            "title": "Suggestions",
             "type": "array"
-          },
-          "score": {
+          }
+        },
+        "required": [
+          "concept_id",
+          "suggestions"
+        ],
+        "title": "SuggestionList",
+        "type": "object"
+      },
+      "SuggestionSource": {
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {
             "anyOf": [
               {
-                "type": "number"
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Score"
+            "title": "Item Id"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "readme",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           }
         },
         "required": [
-          "node_id",
-          "path",
-          "score"
+          "label",
+          "kind",
+          "item_id",
+          "session_id",
+          "title"
         ],
-        "title": "Suggestion",
+        "title": "SuggestionSource",
         "type": "object"
       },
       "Topic": {
@@ -10084,6 +11290,57 @@
         "title": "TutorTurn",
         "type": "object"
       },
+      "WebSearchStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "configured": {
+            "description": "A well-formed Tavily key is set up (its value is never shown)",
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "day_cap": {
+            "title": "Day Cap",
+            "type": "integer"
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "enum": [
+                  "web_search_not_configured",
+                  "web_search_key_invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
+          "month": {
+            "title": "Month",
+            "type": "integer"
+          },
+          "month_cap": {
+            "title": "Month Cap",
+            "type": "integer"
+          },
+          "today": {
+            "title": "Today",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "configured",
+          "issue",
+          "today",
+          "month",
+          "day_cap",
+          "month_cap"
+        ],
+        "title": "WebSearchStatus",
+        "type": "object"
+      },
       "YourTopic": {
         "additionalProperties": false,
         "properties": {
@@ -10108,6 +11365,105 @@
           "item_count"
         ],
         "title": "YourTopic",
+        "type": "object"
+      },
+      "chitragupta__api__knowledge_schemas__Suggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "applications": {
+            "items": {
+              "$ref": "#/components/schemas/Application"
+            },
+            "title": "Applications",
+            "type": "array"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "description": "UTC ISO 8601 timestamp",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "experiments": {
+            "items": {
+              "$ref": "#/components/schemas/Experiment"
+            },
+            "title": "Experiments",
+            "type": "array"
+          },
+          "generated": {
+            "const": true,
+            "description": "Written by a model from your saved excerpts; not saved content",
+            "title": "Generated",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "generated",
+          "model",
+          "created_at",
+          "sources",
+          "experiments",
+          "applications"
+        ],
+        "title": "Suggestion",
+        "type": "object"
+      },
+      "chitragupta__api__library_map_schemas__Suggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Node Id",
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "$ref": "#/components/schemas/PathEntry"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          }
+        },
+        "required": [
+          "node_id",
+          "path",
+          "score"
+        ],
+        "title": "Suggestion",
         "type": "object"
       }
     }
@@ -10331,6 +11687,99 @@
           }
         },
         "summary": "Set Limits"
+      }
+    },
+    "/api/v1/answers/{feature}/{message_id}/citation-checks": {
+      "get": {
+        "operationId": "getCitationChecks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature",
+            "required": true,
+            "schema": {
+              "enum": [
+                "learn",
+                "ask"
+              ],
+              "title": "Feature",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CitationChecks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Citation Checks"
       }
     },
     "/api/v1/ask": {
@@ -13370,6 +14819,86 @@
         "summary": "Set Item Categories"
       }
     },
+    "/api/v1/items/{item_id}/concepts": {
+      "get": {
+        "operationId": "getItemConcepts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemConcepts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Item Concepts"
+      }
+    },
     "/api/v1/items/{item_id}/connections": {
       "get": {
         "operationId": "getConnections",
@@ -15020,6 +16549,476 @@
         "summary": "Get Revision"
       }
     },
+    "/api/v1/knowledge": {
+      "get": {
+        "operationId": "getKnowledgeGraph",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Knowledge Overview"
+      }
+    },
+    "/api/v1/knowledge/concepts/{concept_id}": {
+      "get": {
+        "operationId": "getConcept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concept"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Knowledge Concept"
+      }
+    },
+    "/api/v1/knowledge/discoveries": {
+      "get": {
+        "operationId": "listDiscoveries",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Discoveries"
+      }
+    },
+    "/api/v1/knowledge/discoveries/{discovery_id}": {
+      "post": {
+        "description": "Useful confirms the connection; not useful rejects it for good; dismissed only hides it.",
+        "operationId": "updateDiscovery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "discovery_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Discovery Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoveryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discovery"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Update Discovery"
+      }
+    },
+    "/api/v1/knowledge/feedback": {
+      "post": {
+        "description": "Confirm, reject or correct a connection, a concept, or one item's mention of a concept (None clears).",
+        "operationId": "setGraphFeedback",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Graph Feedback"
+      }
+    },
     "/api/v1/learn/messages/{answer_id}/continue": {
       "post": {
         "description": "Extend the conversation's last unfinished answer in place (same message, no repeated text).",
@@ -15382,6 +17381,547 @@
           }
         },
         "summary": "Get Learning Coverage"
+      }
+    },
+    "/api/v1/learning-path": {
+      "get": {
+        "operationId": "getLearningPath",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningPath"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Learning Path"
+      }
+    },
+    "/api/v1/learning-path/concepts/{concept_id}": {
+      "put": {
+        "description": "Your explicit mark; nothing else ever sets it.",
+        "operationId": "setConceptProgress",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningPath"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Set Progress"
+      }
+    },
+    "/api/v1/learning-path/concepts/{concept_id}/correction": {
+      "post": {
+        "operationId": "correctRecommendation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningPath"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Correct"
+      }
+    },
+    "/api/v1/learning-path/concepts/{concept_id}/suggestions": {
+      "get": {
+        "operationId": "listSuggestions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Suggestions"
+      },
+      "post": {
+        "description": "One Sarvam request: experiments and applications grounded in saved excerpts (generated text).",
+        "operationId": "generateSuggestions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chitragupta__api__knowledge_schemas__Suggestion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Generate"
       }
     },
     "/api/v1/learning/batches": {
@@ -22969,6 +25509,74 @@
           }
         },
         "summary": "List Topic Items"
+      }
+    },
+    "/api/v1/web-search": {
+      "get": {
+        "operationId": "getWebSearchStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSearchStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Web Search"
       }
     }
   }

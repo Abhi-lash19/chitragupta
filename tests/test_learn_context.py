@@ -34,9 +34,17 @@ class PrismScript:
         if self.status != 200:
             return httpx.Response(self.status, json={"error": "invented"})
         questions = json.loads(request.content)["questions"]
-        answers = {k: {"type": "noul", "noul": 0.93 if self.marker in q["instructions"] else 0.04}
+        answers = {k: ({"type": "choice", "choice": "supported", "confidence": 0.9} if q["type"] == "choice" else
+                       {"type": "noul", "noul": 0.93 if self.marker in q["instructions"] else 0.04})
                    for k, q in questions.items()}
         return httpx.Response(200, json={"answers": answers, "usage": {"input_tokens": 300, "output_tokens": 0}})
+
+    def relevance(self) -> int:
+        """Relevance checks only (citation support checks, D-78, ask "choice" questions keyed k00…)."""
+        return sum(1 for r in self.requests if all(k.startswith("c") for k in json.loads(r.content)["questions"]))
+
+    def citation_checks(self) -> int:
+        return sum(1 for r in self.requests if all(k.startswith("k") for k in json.loads(r.content)["questions"]))
 
 
 class ContextCase(MapCase):
@@ -85,8 +93,12 @@ class SavedContextTests(ContextCase):
         self.assertTrue(all(c["kind"] == "post" for c in labels.values()))
         self.assertNotIn(self.item_for(client, "lemon cake"), [c["item_id"] for c in labels.values()])
         self.assertNotIn(anchor, [c["item_id"] for c in labels.values()])        # the post itself is not "other"
-        # Exactly one Prism call judged the candidates, tagged as Learn relevance spend.
-        self.assertEqual(len(judge.requests), 1)
+        # Exactly one Prism call judged the candidates, tagged as Learn relevance spend; one more (D-78) checked
+        # that the cited excerpt supports the sentence citing it.
+        self.assertEqual((judge.relevance(), judge.citation_checks()), (1, 1))
+        checks = client.get(f"/api/v1/answers/learn/{done['id']}/citation-checks").json()
+        self.assertEqual([(c["label"], c["verdict"]) for c in checks["checks"]], [("L1", "supported")])
+        self.assertEqual(checks["checks"][0]["sentence"], "Readiness probes gate traffic.")
         spend = self.rows("SELECT model, feature, step, usage_source FROM learn_spend ORDER BY created_at")
         self.assertEqual(spend[0], {"model": "sarvam-prism", "feature": "learn", "step": "relevance",
                                     "usage_source": "reported"})
@@ -96,7 +108,10 @@ class SavedContextTests(ContextCase):
         block = json.loads(system.split("<saved_context>\n", 1)[1].split("\n</saved_context>", 1)[0])
         self.assertEqual({e["label"] for e in block}, set(labels))
         sent = next(e for e in block if "readiness probes" in e["text"])
-        self.assertEqual(set(sent), {"label", "kind", "title", "text", "owner_note"})
+        self.assertEqual(set(sent) - {"connection"}, {"label", "kind", "title", "text", "owner_note"})
+        for entry in block:                       # D-78: a graph link is described, never more than this
+            if "connection" in entry:
+                self.assertEqual(set(entry["connection"]), {"relation", "said_by"})
         self.assertEqual(sent["owner_note"], "my own note: try this on staging")
         self.assertNotIn("Private typed title", system)
         self.assertNotIn("in_progress", system)
@@ -144,9 +159,9 @@ class SavedContextTests(ContextCase):
         self.assertEqual(final["calls"], 2)
         first, second = (json.loads(r.content)["messages"][0]["content"] for r in script.requests)
         self.assertEqual(first, second)                      # identical grounding, saved context included
-        self.assertEqual(len(judge.requests), 1)             # the continuation made no new relevance check
+        self.assertEqual(judge.relevance(), 1)               # the continuation made no new relevance check
         _, again = self.ask(client, "continue", item=anchor)
-        self.assertEqual(len(judge.requests), 1)             # "continue" never triggers a relevance check
+        self.assertEqual(judge.relevance(), 1)               # "continue" never triggers a relevance check
         self.assertTrue(self.rows("SELECT count(*) n FROM learn_message_context")[0]["n"])
         self.assertEqual(client.delete(f"/api/v1/items/{anchor}/learn").status_code, 204)
         self.assertEqual(self.rows("SELECT count(*) n FROM learn_message_context")[0]["n"], 0)

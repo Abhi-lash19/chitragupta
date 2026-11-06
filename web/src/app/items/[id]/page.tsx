@@ -23,6 +23,7 @@ const LearnPanel = dynamic(() => import("@/components/learn-panel"), { ssr: fals
 const RelatedItems = dynamic(() => import("@/components/related-items"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 const ItemPlacementsPanel = dynamic(() => import("@/components/item-placements"), { ssr: false });
 const ItemConnections = dynamic(() => import("@/components/item-connections"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
+const ItemConcepts = dynamic(() => import("@/components/item-concepts"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 
 export default function ItemPage() {
   const params = useParams<{ id: string }>();
@@ -98,6 +99,7 @@ export default function ItemPage() {
             <CapturedDetails item={item} />
             <RelatedItems itemId={item.id} />
             {!item.removed ? <ItemConnections key={`connections-${item.id}`} itemId={item.id} /> : null}
+            {!item.removed ? <ItemConcepts key={`concepts-${item.id}`} itemId={item.id} /> : null}
             <ProvenancePanel itemId={item.id} />
           </article>
           <aside aria-label="Your triage and actions" className="flex min-w-0 flex-col gap-6">

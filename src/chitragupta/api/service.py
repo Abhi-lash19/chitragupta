@@ -552,10 +552,12 @@ def ask_write(service, repository, owner, operation, **arguments):
 
 
 def knowledge_pending(organizer, repository, owner) -> bool:
-    """Sources the passage index has not caught up with (new, changed, vanished, or vectors missing)."""
-    from ..knowledge import index
+    """Sources the passage index or the knowledge graph has not caught up with (new, changed, vanished, or
+    vectors missing)."""
+    from ..knowledge import graph, index
     from ..organize.embedder import TAG
-    return index.has_pending(repository, owner, TAG if organizer.embedder.issue() is None else None)
+    return index.has_pending(repository, owner, TAG if organizer.embedder.issue() is None else None) or \
+        graph.has_pending(repository, owner)
 
 
 def library_map_read(service, repository, owner, operation, **arguments):
@@ -700,12 +702,15 @@ class LocalService:
         self.links = Links(self)              # connection typing/explanations (owner actions only)
         from ..research.investigate import Investigations
         self.investigations = Investigations(self)   # Research-this runs (S6); no I/O until started
+        from .knowledge_service import Knowledge
+        self.knowledge = Knowledge(self)      # D-78 graph, discoveries, learning path (provider only on request)
 
     def live_spends(self) -> set[str]:
         """Open ledger holds owned by a live run of any runner (recovery must never charge these early)."""
         spends = set()
         for runner in (self.learn, self.organizer, self.research_ai, getattr(self, "ask", None),
-                       getattr(self, "links", None), getattr(self, "investigations", None)):  # all ledger users
+                       getattr(self, "links", None), getattr(self, "investigations", None),
+                       getattr(self, "knowledge", None)):  # all ledger users
             if runner is not None:
                 spends |= runner.active_spends()
         return spends
@@ -839,6 +844,9 @@ class LocalService:
                     repository.verify()
                     with repository.snapshot():
                         return budgets.summary(repository, owner)
+            from .knowledge_service import OPERATIONS as KNOWLEDGE_OPERATIONS
+            if operation in KNOWLEDGE_OPERATIONS:
+                return self.knowledge.call(operation, owner, **arguments)
             if operation == "learn_send":
                 arguments["files"] = self._learn_files(owner, arguments["item_id"], arguments["text"])
                 # Saved context (S4): retrieval and one Prism relevance check, before the write lock.

@@ -148,7 +148,7 @@ class InvestigationReview(Request):
 
 
 class InvestigationQuery(Response):
-    provider: Literal["openalex", "arxiv", "crossref"]
+    provider: Literal["openalex", "arxiv", "crossref", "tavily"]
     query: str
     outcome: str
     results: int
@@ -159,7 +159,7 @@ class InvestigationSource(Response):
     id: ItemId
     url: str
     title: str | None
-    origin: Literal["saved_link", "github_file", "openalex", "arxiv", "crossref", "sarvam"]
+    origin: Literal["saved_link", "github_file", "openalex", "arxiv", "crossref", "sarvam", "tavily"]
     round: int
     score: float | None = Field(description="Local meaning similarity to the question (ranking)")
     primary_source: float | None = Field(description="Prism's probability that this is a primary source "

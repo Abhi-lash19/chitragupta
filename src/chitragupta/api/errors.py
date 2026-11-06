@@ -36,6 +36,8 @@ STATUS = {
     "ai_provider_failed": 502,
     "learn_training_unconfirmed": 409, "feature_budget_exhausted": 409, "run_budget_exhausted": 409,
     "nothing_relevant": 409, "search_unavailable": 409,
+    # D-78 web search (Tavily, free tier only): setup problems name the fix; the local cap stops searches.
+    "web_search_not_configured": 409, "web_search_key_invalid": 409,
 }
 
 

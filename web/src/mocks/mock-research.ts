@@ -223,12 +223,16 @@ export class MockResearch {
         ["arxiv", "https://example.org/synthetic/arxiv-cache-survey", "Invented survey of caching (mock)"],
         ["crossref", "https://example.org/synthetic/memoization-paper", "Invented paper on memoization (mock)"],
         ["openalex", "https://example.org/synthetic/unreachable", null]];
+      // Web search (Tavily) is configured in the AI scenarios (mock-graph.ts webSearch): one more lead, never read here.
+      const web = this.scenario === "ai-ready" || this.scenario === "ai-failing";
+      if (web) found.push(["tavily", "https://example.org/synthetic/web-result", "Invented web search result (mock)"]);
       Object.assign(run, { stage: "search", round: 1, spent_micros: 20_000, progress: { searches: 2 },
         plan: { sub_questions: ["What does a cache keep?"], queries: ["cache invalidation survey", "memoization trade-offs"], urls: [] },
         queries: [{ provider: "arxiv", query: "cache invalidation survey", outcome: "ok", results: 3, round: 1 },
-          { provider: "crossref", query: "memoization trade-offs", outcome: "ok", results: 2, round: 1 }],
+          { provider: "crossref", query: "memoization trade-offs", outcome: "ok", results: 2, round: 1 },
+          ...(web ? [{ provider: "tavily" as const, query: "cache invalidation trade-offs", outcome: "ok", results: 1, round: 1 }] : [])],
         sources: found.map(([origin, url, title], n): InvestigationSource => ({ id: hexId("candidate", run.id, String(n)), url, title, origin,
-          round: 1, score: [0.81, 0.74, 0.52][n]!, primary_source: null, status: "found", reason: null, evidence_id: null })) });
+          round: 1, score: [0.81, 0.74, 0.52, 0.49][n]!, primary_source: null, status: "found", reason: null, evidence_id: null })) });
       return;
     }
     if (tick === 2) {
@@ -238,6 +242,7 @@ export class MockResearch {
       }
       run.sources.forEach((source, n) => {
         if (n === 2) { Object.assign(source, { status: "failed", reason: "http_status" }); return; }
+        if (source.origin === "tavily") return;   // a lead that was not read: its snippet never becomes evidence
         const resource = this.resource(session, source.url, at);
         const fetchId = hexId("fetch", run.id, String(n));
         session.fetches.push({ id: fetchId, resource_id: resource.id, outcome: "completed", reason: "ok", status: 200, content_type: "text/html",
