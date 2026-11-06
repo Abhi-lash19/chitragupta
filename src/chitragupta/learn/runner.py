@@ -181,14 +181,14 @@ class LearnRunner:
                     vector = embedder.query(query)
                 except Exception:
                     vector = None
-            hits, notes = self._read(lambda repo: self._candidates(repo, owner, query, vector, item_id))
+            hits, notes, via = self._read(lambda repo: self._candidates(repo, owner, query, vector, item_id))
             if not hits:
                 return []
             answers = prism.call(self._txn, self.prism_factory, owner, state=context.gate_state(text, anchor),
                                  questions=prism.relevance_questions([context.prism_text(h) for h in hits]),
                                  feature=feature, step="relevance", hold=self._side_hold, release=self._side_release)
             return context.select(hits, prism.probabilities(answers, len(hits)), max_selected=max_selected,
-                                  total_chars=total_chars, note_by_item=notes)
+                                  total_chars=total_chars, note_by_item=notes, via_by_item=via)
         except Exception:
             return []          # never blocks the answer itself; the reader simply sees no context chips
 
@@ -198,7 +198,8 @@ class LearnRunner:
         from ..organize.embedder import TAG
         hits = context.candidates(repo, owner, query, query_vector=vector, model=TAG if vector is not None else None,
                                   exclude_items={item_id})
-        return hits, context.notes(repo, owner, [h.item_id for h in hits])
+        hits, via = context.graph_expand(repo, owner, hits, [item_id])      # connected items, rejected pairs out
+        return hits, context.notes(repo, owner, [h.item_id for h in hits]), via
 
     def _side_hold(self, spend_id):
         with self.lock:
@@ -333,6 +334,11 @@ class LearnRunner:
         if live.cancel.is_set() and state == "interrupted" and why == "output_limit":
             why = "stopped_by_you"
         final = self._save(turn, content, state, why)
+        if state == "complete" and turn.context and not final.get("save_failed"):
+            # D-78: one Prism request on whether each cited excerpt supports its sentence (never blocks the answer).
+            from ..knowledge import citations
+            citations.check(self._txn, self.prism_factory, turn.owner, self.feature, turn.answer_id, content,
+                            turn.context, hold=self._side_hold, release=self._side_release)
         live.close(final)
         self._forget(turn.answer_id)       # the next Home read indexes the new answer (S2)
 

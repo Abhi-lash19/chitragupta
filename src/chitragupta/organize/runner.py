@@ -131,8 +131,9 @@ class Organizer:
                     self.retry_at = time.monotonic() + RETRY_SECONDS
 
     def _index(self, owner, cancel):
-        """Passage index for Home search, Learn and Ask: new, changed or vanished sources (no provider)."""
-        from ..knowledge import index
+        """Passage index for Home search, Learn and Ask, then the knowledge graph and its discoveries (D-78): new,
+        changed or vanished sources only. No provider is called."""
+        from ..knowledge import graph, index
 
         def write_txn(action):
             def run(repo):
@@ -141,6 +142,9 @@ class Organizer:
             return self._write(run, cancel)
         try:
             index.run_pending(self._read, write_txn, self.embedder, owner, cancel.is_set, model_tag=TAG)
+            if not cancel.is_set():
+                graph.run_pending(self._read, write_txn, owner, cancel.is_set,
+                                  model=TAG if self.embedder.issue() is None else None)
         except _Cancelled:
             pass
         except Exception:

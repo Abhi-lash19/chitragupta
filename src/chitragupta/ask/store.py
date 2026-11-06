@@ -71,12 +71,22 @@ def _title(question: str) -> str:
     return flat if len(flat) <= TITLE_CHARS else flat[:TITLE_CHARS - 1].rstrip() + "…"
 
 
-def build(rows, question, *, before_ordinal=None, saved=None, general=False) -> list[dict]:
+def build(rows, question, *, before_ordinal=None, saved=None, general=False, progress=None) -> list[dict]:
     """System message (rules, saved context), earlier turns (recent in full, older condensed), the question."""
     instructions = GENERAL_INSTRUCTIONS if general else INSTRUCTIONS
     payload = {"note": "The person is asking about their whole saved library."}
+    if progress and not general:
+        payload["owner_progress"] = progress
     return learn.build_context(payload, rows, question, before_ordinal=before_ordinal, instructions=instructions,
                                tag="request", saved=None if general else [c.prompt() for c in saved or []])
+
+
+def _progress(repo, owner, saved) -> dict | None:
+    try:
+        from ..knowledge import learning_path
+        return learning_path.progress_hint(repo, owner, [c.item_id for c in saved or [] if c.item_id])
+    except Exception:
+        return None
 
 
 def _turn(owner, conversation_id, question_id, answer_id, base, saved, at, provider, model, call_limit, *,
@@ -113,7 +123,8 @@ def prepare(repo, owner, conversation_id, text, *, provider=sarvam.NAME, model=s
         conversation_id = conversation_id or new_id()
         saved = [] if general else list(context or [])
         mode = "general" if general else "library"
-        turn = _turn(owner, conversation_id, new_id(), new_id(), build(rows, question, saved=saved, general=general),
+        turn = _turn(owner, conversation_id, new_id(), new_id(), build(rows, question, saved=saved, general=general,
+                                                                  progress=_progress(repo, owner, saved)),
                      saved, at, provider, model, call_limit)
         turn.mode = mode
         steps = []
@@ -141,9 +152,9 @@ def prepare(repo, owner, conversation_id, text, *, provider=sarvam.NAME, model=s
                       "VALUES (?,?,?,?, 'assistant', '', 'streaming', ?,?,?,?,?,?, 0)",
                       (owner, turn.answer_id, conversation_id, ordinal + 1, turn.question_id, mode, provider, model,
                        turn.spend_id, at)))
-        steps += [("INSERT INTO library_message_context VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        steps += [("INSERT INTO library_message_context VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (owner, turn.answer_id, n, c.label, c.kind, c.source_id, c.item_id, c.session_id, c.title,
-                    c.heading, c.excerpt, c.note, c.relevance)) for n, c in enumerate(saved)]
+                    c.heading, c.excerpt, c.note, c.relevance, c.via)) for n, c in enumerate(saved)]
         repo._batch(steps)
         if register is not None:
             register(turn)
@@ -154,6 +165,7 @@ def _start_continuation(repo, owner, rows, answer, *, call_limit, provider, mode
     question = next(r for r in rows if r["id"] == answer["reply_to"])
     saved = context_rows(repo, owner, [answer["id"]]).get(answer["id"], [])
     base = build(rows, question["content"], before_ordinal=question["ordinal"], saved=saved,
+                 progress=_progress(repo, owner, saved),
                  general=answer["mode"] == "general")
     turn = _turn(owner, answer["conversation_id"], question["id"], answer["id"], base, saved, now(), provider, model,
                  call_limit, existing=answer["content"], continuing=True)
@@ -247,7 +259,7 @@ def context_rows(repo, owner, message_ids) -> dict[str, list]:
                                f"ORDER BY message_id, ordinal", (owner, *part))])[0]:
             out.setdefault(r["message_id"], []).append(Context(
                 r["label"], r["kind"], r["source_id"], r["item_id"], r["session_id"], r["title"], r["heading"],
-                r["excerpt"], r["note"], r["relevance"]))
+                r["excerpt"], r["note"], r["relevance"], r["via"]))
     return out
 
 
@@ -312,6 +324,8 @@ def delete(repo, owner, conversation_id, is_active):
         answers = [r[0] for r in repo._batch([("SELECT id FROM library_messages WHERE owner_id=? AND conversation_id=? "
                                                "AND role='assistant'", (owner, conversation_id))])[0]]
         index.forget(repo, owner, "library_answer", answers)
+        from ..knowledge import citations
+        citations.forget(repo, owner, "ask", answers)
         repo._batch([("DELETE FROM library_message_context WHERE owner_id=? AND message_id IN (SELECT id FROM "
                       "library_messages WHERE owner_id=? AND conversation_id=?)", (owner, owner, conversation_id)),
                      ("DELETE FROM library_messages WHERE owner_id=? AND conversation_id=?", (owner, conversation_id)),

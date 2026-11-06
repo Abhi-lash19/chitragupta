@@ -46,8 +46,11 @@ class AskRunner(LearnRunner):
             def gather(repo):
                 hits = context.candidates(repo, owner, query, query_vector=vector,
                                           model=TAG if vector is not None else None, limit=CANDIDATES, per_item=2)
-                return hits, context.notes(repo, owner, [h.item_id for h in hits])
-            hits, notes = self._read(gather)
+                anchors = list(dict.fromkeys(h.item_id for h in hits if h.item_id))[:3]
+                hits, via = context.graph_expand(repo, owner, hits, anchors, limit=CANDIDATES,
+                                                  drop_rejected=False)
+                return hits, context.notes(repo, owner, [h.item_id for h in hits]), via
+            hits, notes, via = self._read(gather)
             if not hits:
                 return []
             state = context.gate_state(text if not previous else f"{text}\n(Earlier question: {previous[:300]})", None)
@@ -55,7 +58,7 @@ class AskRunner(LearnRunner):
                                  questions=prism.relevance_questions([context.prism_text(h) for h in hits]),
                                  feature="ask", step="relevance", hold=self._side_hold, release=self._side_release)
             return context.select(hits, prism.probabilities(answers, len(hits)), max_selected=MAX_SELECTED,
-                                  total_chars=TOTAL_CHARS, note_by_item=notes)
+                                  total_chars=TOTAL_CHARS, note_by_item=notes, via_by_item=via)
         except Exception:
             return None          # the check could not run: the caller reports it instead of claiming "nothing"
 

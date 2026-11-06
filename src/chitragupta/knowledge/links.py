@@ -9,6 +9,12 @@
 - **Explanation** (owner action, one short Sarvam call, reasoning off): one or two sentences on how two items
   relate, stored as generated text, separate from both items' own content.
 Both judgements are tied to the two revisions they were made on; a changed item shows them as outdated.
+
+D-78 (knowledge graph): neighbours also include items that share concepts in the knowledge graph, each with the
+concepts both sides mention (and a quote from each). The owner's Confirm / Reject / Correct feedback wins over
+everything: a rejected pair is hidden, a corrected relation replaces Prism's, and pairs with feedback are never
+sent for typing again. Prism's typing is shown as uncertain when its confidence is low or when it says
+"unrelated" although the items share several concepts or are very close in meaning (the R2 failure mode).
 """
 from __future__ import annotations
 
@@ -21,6 +27,8 @@ from ..storage import now
 
 FLOOR = 0.60
 K = 8
+LOW_CONFIDENCE = 0.5
+UNRELATED_DOUBT_SIMILARITY = 0.72
 ITEM_CHARS = 1500
 EXPLAIN_TOKENS = 400
 EXPLAIN_SECONDS = 60
@@ -76,10 +84,28 @@ def neighbours(repo, owner, item_id, model: str | None) -> list[dict]:
         if other in live and other != item_id:
             found.setdefault(other, {"item_id": other, "similarity": None, "reasons": []})["reasons"] += [
                 r["kind"] if isinstance(r, dict) and "kind" in r else str(r) for r in entry["reasons"]][:3]
+    from . import graph
+    try:
+        edges = {e["item_id"]: e for e in graph.neighbours(repo, owner, item_id)}
+        fb = graph.feedback(repo, owner, "edge")
+    except Exception:                       # the graph is optional; connections work without it
+        edges, fb = {}, {}
+    for other, edge in edges.items():
+        if other in live and other != item_id:
+            entry = found.setdefault(other, {"item_id": other, "similarity": edge["similarity"], "reasons": []})
+            if "concepts" not in entry["reasons"] and edge["shared"]:
+                entry["reasons"].append("concepts")
     judged = judgements(repo, owner, item_id, list(found))
     current = {i: live.get(i) for i in [item_id, *found]}
+    shown = []
     for other, entry in found.items():
+        a, b = _pair(item_id, other)
+        f = fb.get(("edge", a, b))
+        if f and f["action"] == "rejected":
+            continue                          # the owner said these are not related: never shown again
         j = judged.get(other)
+        edge = edges.get(other, {})
+        shared = edge.get("shared", [])
         if j is not None:
             stale = (j["revisions"] != (current[item_id], current[other])
                      if item_id < other else j["revisions"] != (current[other], current[item_id]))
@@ -87,8 +113,31 @@ def neighbours(repo, owner, item_id, model: str | None) -> list[dict]:
                       "outdated": stale}
         else:
             entry |= {"relation": None, "confidence": None, "explanation": None, "outdated": False}
-    order = sorted(found.values(), key=lambda e: (-(e["similarity"] or 0), e["item_id"]))
+        origin = "model" if entry["relation"] is not None else None
+        uncertain = entry["relation"] is not None and (
+            (entry["confidence"] is not None and entry["confidence"] < LOW_CONFIDENCE)
+            or (entry["relation"] == "unrelated" and (len(shared) >= 2 or (entry["similarity"] or 0)
+                                                      >= UNRELATED_DOUBT_SIMILARITY)))
+        if f and f["action"] == "corrected" and f["relation"] in RELATION_NAMES:
+            entry["relation"], origin, uncertain = f["relation"], "owner", False
+        elif f and f["action"] == "confirmed":
+            uncertain = False
+            if entry["relation"] in (None, "unrelated"):
+                entry["relation"], origin = None, "owner"
+        flip = a != item_id                   # quotes are stored as (item_a, item_b): show "here" first
+        entry |= {"relation_origin": origin, "uncertain": bool(uncertain),
+                  "feedback": f["action"] if f else None,
+                  "feedback_outdated": bool(f) and (f.get("revision_a"), f.get("revision_b")) != (live[a], live[b]),
+                  "shared_concepts": [{"concept_id": s["concept_id"], "label": s["label"],
+                                       "quote_here": s["quote_b"] if flip else s["quote_a"],
+                                       "quote_there": s["quote_a"] if flip else s["quote_b"]} for s in shared]}
+        shown.append(entry)
+    order = sorted(shown, key=lambda e: (e["feedback"] not in ("confirmed", "corrected"),
+                                         -((e["similarity"] or 0) + 0.05 * len(e["shared_concepts"])), e["item_id"]))
     return order[:K + 4]
+
+
+RELATION_NAMES = ("builds_on", "alternative_to", "contradicts", "same_idea", "uses", "related")
 
 
 def judgements(repo, owner, item_id, others) -> dict[str, dict]:
@@ -146,9 +195,11 @@ class Links:
 
         def read(repo):
             found = neighbours(repo, owner, item_id, TAG if embedder_ready else None)
-            todo = [e["item_id"] for e in found if e["relation"] is None or e["outdated"]][:K]
-            return todo, texts(repo, owner, [item_id, *todo])
-        todo, data = self.runs.read(read)
+            # Pairs the owner has already confirmed, corrected or rejected are never re-typed.
+            todo = [e["item_id"] for e in found if e["feedback"] is None and (e["relation"] is None or e["outdated"])][:K]
+            hints = {e["item_id"]: [s["label"] for s in e["shared_concepts"]][:4] for e in found}
+            return todo, texts(repo, owner, [item_id, *todo]), hints
+        todo, data, hints = self.runs.read(read)
         todo = [o for o in todo if o in data]
         if not todo or item_id not in data:
             return 0
@@ -156,7 +207,8 @@ class Links:
             answers = prism.call(self.runs.txn, self.prism_factory, owner,
                                  state={"task": "relationship between saved items"},
                                  questions=prism.relation_questions([(data[item_id]["text"], data[o]["text"])
-                                                                     for o in todo]),
+                                                                     for o in todo],
+                                                                    hints=[hints.get(o, []) for o in todo]),
                                  feature="connections", step="relation", hold=self._hold, release=self._release)
         except SafeError as error:
             if error.code.startswith("provider_"):   # the charge has settled; say what failed, not "internal"

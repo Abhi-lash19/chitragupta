@@ -23,7 +23,9 @@ services:
       CHITRAGUPTA_RESEARCH_FETCH: "${CHITRAGUPTA_RESEARCH_FETCH:-enabled}"
       CHITRAGUPTA_AI_ENV_FILE: /run/secrets/chitragupta_ai
       CHITRAGUPTA_GITHUB_ENV_FILE: /run/secrets/chitragupta_github
-    secrets: [chitragupta_ai, chitragupta_github]
+      # Research web search (Tavily, free tier only). An empty key file keeps web search off (docs/docker.md).
+      CHITRAGUPTA_TAVILY_ENV_FILE: /run/secrets/chitragupta_tavily
+    secrets: [chitragupta_ai, chitragupta_github, chitragupta_tavily]
     volumes:
       - chitragupta-data:/data
     tmpfs: [/tmp]
@@ -79,6 +81,9 @@ secrets:
     file: ${CHITRAGUPTA_AI_KEYS_FILE:-./.env.chitragupta-ai-local}
   chitragupta_github:
     file: ${CHITRAGUPTA_GITHUB_KEYS_FILE:-./.env.chitragupta-github-local}
+  # Its own file, never mixed into the strictly validated AI key file: one line TAVILY_API_KEY=tvly-...
+  chitragupta_tavily:
+    file: ${CHITRAGUPTA_TAVILY_KEYS_FILE:-./.env.chitragupta-tavily-local}
 
 volumes:
   chitragupta-data:

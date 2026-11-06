@@ -175,11 +175,18 @@ def primary_questions(pages: list[str], limit: int = 900) -> dict:
     return {f"p{k:02d}": {"type": "noul", "instructions": PRIMARY + framed(text, limit)} for k, text in enumerate(pages)}
 
 
-def relation_questions(pairs: list[tuple[str, str]], limit: int = 700) -> dict:
-    return {f"r{k:02d}": {"type": "choice", "criteria": RELATIONS,
-                          "instructions": "How are these two saved items related?\nItem A: " + framed(a, limit)
-                          + "\nItem B: " + framed(b, limit)}
-            for k, (a, b) in enumerate(pairs)}
+def relation_questions(pairs: list[tuple[str, str]], limit: int = 700, hints: list[list[str]] | None = None) -> dict:
+    """``hints``: concepts both items mention (from the knowledge graph), given so related items written in different
+    words are not labelled unrelated; sharing a word alone is not a relationship, and the instructions say so."""
+    out = {}
+    for k, (a, b) in enumerate(pairs):
+        shared = [h for h in (hints[k] if hints and k < len(hints) else [])][:4]
+        note = ("\nBoth mention: " + ", ".join(h[:40] for h in shared) + " (sharing a term alone is not a relationship; "
+                "judge what each item says)") if shared else ""
+        out[f"r{k:02d}"] = {"type": "choice", "criteria": RELATIONS,
+                            "instructions": "How are these two saved items related?\nItem A: " + framed(a, limit)
+                            + "\nItem B: " + framed(b, limit) + note}
+    return out
 
 
 def choices(answers: dict, count: int, prefix: str, allowed) -> list[tuple[str | None, float]]:

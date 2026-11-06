@@ -284,6 +284,17 @@ def sources_of(repo, owner, message_ids) -> dict[str, list[dict]]:
     return out
 
 
+def with_progress(repo, owner, payload: dict, item_ids) -> dict:
+    """The payload plus ``owner_progress`` (D-78): known/learning concepts the owner explicitly marked that these
+    items mention. Nothing is inferred; without marks the payload is unchanged."""
+    try:
+        from ..knowledge import learning_path
+        hint = learning_path.progress_hint(repo, owner, item_ids)
+    except Exception:
+        hint = None
+    return payload | {"owner_progress": hint} if hint else payload
+
+
 def system_message(payload: dict, earlier: list[dict] | None = None, omitted: int = 0, *,
                    instructions: str = INSTRUCTIONS, tag: str = "saved_post", saved: list[dict] | None = None) -> str:
     text = instructions + "\n\n" + _json_block(tag, payload)
@@ -474,7 +485,8 @@ def _start_continuation(repo, owner, item_id, source, rows, answer, *, call_limi
     if source.tag == "saved_repository":          # exactly the files the answer was started from
         source = learn_source(repo, owner, item_id, answer_file_reads(repo, owner, answer["id"]))
     saved = context_rows(repo, owner, [answer["id"]]).get(answer["id"], [])
-    base = build_context(source.payload, rows, question["content"], before_ordinal=question["ordinal"],
+    base = build_context(with_progress(repo, owner, source.payload, [item_id]), rows, question["content"],
+                         before_ordinal=question["ordinal"],
                          instructions=source.instructions, tag=source.tag, saved=[c.prompt() for c in saved] or None)
     turn = Turn(owner, item_id, answer["conversation_id"], question["id"], answer["id"], "",
                 answer["revision_id"], base, source.shown + "".join("\n" + c.excerpt for c in saved), 0, now(),
@@ -511,7 +523,8 @@ def prepare(repo, owner, item_id, text, *, provider=sarvam.NAME, model=sarvam.MO
         at = now()
         saved = list(context or [])
         turn = Turn(owner, item_id, conversation_id, new_id(), new_id(), "", source.revision_id,
-                    build_context(source.payload, rows, question, instructions=source.instructions, tag=source.tag,
+                    build_context(with_progress(repo, owner, source.payload, [item_id]), rows, question,
+                                  instructions=source.instructions, tag=source.tag,
                                   saved=[c.prompt() for c in saved] or None),
                     source.shown + "".join("\n" + c.excerpt for c in saved), 0, at, provider, model, call_limit,
                     refs=source.refs, context=saved)
@@ -536,9 +549,9 @@ def prepare(repo, owner, item_id, text, *, provider=sarvam.NAME, model=sarvam.MO
         steps += [("INSERT INTO learn_message_sources VALUES (?,?,?,?,?,?,?,?)",
                    (owner, turn.answer_id, index, kind, path, ref, blob, read_id))
                   for index, (kind, path, ref, blob, read_id) in enumerate(turn.refs)]
-        steps += [("INSERT INTO learn_message_context VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        steps += [("INSERT INTO learn_message_context VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (owner, turn.answer_id, index, c.label, c.kind, c.source_id, c.item_id, c.session_id, c.title,
-                    c.heading, c.excerpt, c.note, c.relevance))
+                    c.heading, c.excerpt, c.note, c.relevance, c.via))
                   for index, c in enumerate(saved)]
         repo._batch(steps)
         if register is not None:
@@ -727,6 +740,8 @@ def clear(repo, owner, item_id, is_active):
         answers = [r[0] for r in repo._batch([("SELECT id FROM learn_messages WHERE owner_id=? AND conversation_id=? "
                                                "AND role='assistant'", (owner, conversation_id))])[0]]
         index.forget(repo, owner, "learn_answer", answers)     # its indexed answers go with it
+        from ..knowledge import citations
+        citations.forget(repo, owner, "learn", answers)
         repo._batch([("DELETE FROM learn_message_sources WHERE owner_id=? AND message_id IN (SELECT id FROM "
                       "learn_messages WHERE owner_id=? AND conversation_id=?)", (owner, owner, conversation_id)),
                      ("DELETE FROM learn_message_context WHERE owner_id=? AND message_id IN (SELECT id FROM "
@@ -754,5 +769,5 @@ def context_rows(repo, owner, message_ids) -> dict[str, list]:
                                f"ORDER BY message_id, ordinal", (owner, *part))])[0]:
             out.setdefault(r["message_id"], []).append(Context(
                 r["label"], r["kind"], r["source_id"], r["item_id"], r["session_id"], r["title"], r["heading"],
-                r["excerpt"], r["note"], r["relevance"]))
+                r["excerpt"], r["note"], r["relevance"], r["via"]))
     return out

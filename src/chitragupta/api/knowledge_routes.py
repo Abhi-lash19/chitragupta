@@ -1,0 +1,95 @@
+"""Knowledge graph, discoveries, learning path, citation checks and web-search status under `/api/v1` (D-78).
+
+Local backend only. Reading never calls a provider or changes anything. Feedback, progress and corrections are
+owner writes. Generating experiment/application suggestions is the only provider call here (one Sarvam request,
+charged to the shared allowance, feature "learn").
+"""
+from typing import Literal
+
+from fastapi import APIRouter, Request
+
+from . import knowledge_schemas as k
+from .routes import CSRF, ID, READ_ERRORS, errors, service
+
+router = APIRouter(prefix="/api/v1")
+WRITE = errors(400, 401, 403, 404, 409, 422, 429, 503)
+ACTION = errors(400, 401, 403, 404, 409, 422, 429, 502, 503)
+
+
+@router.get("/knowledge", response_model=k.GraphOverview, responses=READ_ERRORS, operation_id="getKnowledgeGraph")
+def knowledge_overview(request: Request) -> k.GraphOverview:
+    return service(request).call("knowledge_overview")
+
+
+@router.get("/knowledge/concepts/{concept_id}", response_model=k.Concept, responses=READ_ERRORS,
+            operation_id="getConcept")
+def knowledge_concept(request: Request, concept_id: ID) -> k.Concept:
+    return service(request).call("knowledge_concept", concept_id=concept_id)
+
+
+@router.get("/items/{item_id}/concepts", response_model=k.ItemConcepts, responses=READ_ERRORS,
+            operation_id="getItemConcepts")
+def item_concepts(request: Request, item_id: ID) -> k.ItemConcepts:
+    return service(request).call("item_concepts", item_id=item_id)
+
+
+@router.post("/knowledge/feedback", response_model=k.FeedbackOut, responses=WRITE, operation_id="setGraphFeedback")
+def graph_feedback(request: Request, body: k.FeedbackIn, _csrf: CSRF) -> k.FeedbackOut:
+    """Confirm, reject or correct a connection, a concept, or one item's mention of a concept (None clears)."""
+    return service(request).call("graph_feedback", body=body)
+
+
+@router.get("/knowledge/discoveries", response_model=k.DiscoveryList, responses=READ_ERRORS,
+            operation_id="listDiscoveries")
+def list_discoveries(request: Request) -> k.DiscoveryList:
+    return service(request).call("list_discoveries")
+
+
+@router.post("/knowledge/discoveries/{discovery_id}", response_model=k.Discovery, responses=WRITE,
+             operation_id="updateDiscovery")
+def update_discovery(request: Request, discovery_id: ID, body: k.DiscoveryUpdate, _csrf: CSRF) -> k.Discovery:
+    """Useful confirms the connection; not useful rejects it for good; dismissed only hides it."""
+    return service(request).call("update_discovery", discovery_id=discovery_id, body=body)
+
+
+@router.get("/learning-path", response_model=k.LearningPath, responses=READ_ERRORS, operation_id="getLearningPath")
+def learning_path(request: Request) -> k.LearningPath:
+    return service(request).call("learning_path")
+
+
+@router.put("/learning-path/concepts/{concept_id}", response_model=k.LearningPath, responses=WRITE,
+            operation_id="setConceptProgress")
+def set_progress(request: Request, concept_id: ID, body: k.ProgressIn, _csrf: CSRF) -> k.LearningPath:
+    """Your explicit mark; nothing else ever sets it."""
+    return service(request).call("set_concept_progress", concept_id=concept_id, body=body)
+
+
+@router.post("/learning-path/concepts/{concept_id}/correction", response_model=k.LearningPath, responses=WRITE,
+             operation_id="correctRecommendation")
+def correct(request: Request, concept_id: ID, body: k.CorrectionIn, _csrf: CSRF) -> k.LearningPath:
+    return service(request).call("correct_recommendation", concept_id=concept_id, body=body)
+
+
+@router.get("/learning-path/concepts/{concept_id}/suggestions", response_model=k.SuggestionList,
+            responses=READ_ERRORS, operation_id="listSuggestions")
+def list_suggestions(request: Request, concept_id: ID) -> k.SuggestionList:
+    return service(request).call("list_suggestions", concept_id=concept_id)
+
+
+@router.post("/learning-path/concepts/{concept_id}/suggestions", response_model=k.Suggestion, responses=ACTION,
+             operation_id="generateSuggestions")
+def generate(request: Request, concept_id: ID, _csrf: CSRF) -> k.Suggestion:
+    """One Sarvam request: experiments and applications grounded in saved excerpts (generated text)."""
+    return service(request).call("generate_suggestions", concept_id=concept_id)
+
+
+@router.get("/answers/{feature}/{message_id}/citation-checks", response_model=k.CitationChecks,
+            responses=READ_ERRORS, operation_id="getCitationChecks")
+def citation_checks(request: Request, feature: Literal["learn", "ask"], message_id: ID) -> k.CitationChecks:
+    return service(request).call("citation_checks", feature=feature, message_id=message_id)
+
+
+@router.get("/web-search", response_model=k.WebSearchStatus, responses=READ_ERRORS,
+            operation_id="getWebSearchStatus")
+def web_search(request: Request) -> k.WebSearchStatus:
+    return service(request).call("web_search_status")
