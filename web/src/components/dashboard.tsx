@@ -1,15 +1,17 @@
 "use client";
 // Home: Browse by topic first (library map), then Review and the supporting shelves (Recently added,
 // Continue). Shelves appear only when the server returns data for them; an empty shelf is never padded or
-// shown. Every saved post is also listed under All posts (/library).
+// shown. Every saved post is also listed under All posts (/library). The Knowledge card (D-78) shows at most three
+// open discoveries and is the phone's way into Knowledge (the phone navigation has no room for it).
 import Link from "next/link";
 import { useResource } from "@/lib/api/provider";
 import type { Dashboard, ItemSummary, Shelf } from "@/lib/api/types";
 import { HomeIcon } from "./icons";
 import { ItemRow, ItemRowSkeleton } from "./item-row";
+import { Discoveries } from "./discoveries";
 import { ErrorState } from "./states";
 import { LibraryMapHome } from "./library-map";
-import { LiveStatus, PageHeader, StatePanel } from "./ui";
+import { Card, LiveStatus, PageHeader, SectionTitle, StatePanel } from "./ui";
 
 const ACTION = "inline-flex min-h-11 items-center rounded-md px-4 font-medium";
 
@@ -41,6 +43,18 @@ function renderShelf(shelf: Shelf, items: Map<string, ItemSummary>) {
   }
 }
 
+/** Knowledge on Home: up to three open discoveries (nothing when the graph cannot be read) and the way in. */
+function KnowledgeCard() {
+  return (
+    <Card aria-labelledby="home-knowledge-heading" className="flex flex-col gap-3" data-testid="home-knowledge">
+      <SectionTitle id="home-knowledge-heading">Knowledge</SectionTitle>
+      <p className="text-base text-ink-2">Concepts in what you saved, how they connect, and what to learn next.</p>
+      <Discoveries limit={3} quiet />
+      <Link href="/knowledge" prefetch={false} className={`${ACTION} self-start border border-control bg-surface text-ink hover:bg-subtle`}>Open Knowledge</Link>
+    </Card>
+  );
+}
+
 export function HomeDashboard() {
   const [dashboard, reload] = useResource<Dashboard>((c) => c.getDashboard(), []);
   const uiState = dashboard.status === "loading" ? "loading" : dashboard.status === "error" ? "error"
@@ -65,6 +79,7 @@ export function HomeDashboard() {
           </StatePanel>} />
       ) : (
         <LibraryMapHome>
+          <KnowledgeCard />
           {dashboard.data.shelves.map((shelf) => renderShelf(shelf, items))}
         </LibraryMapHome>
       )}

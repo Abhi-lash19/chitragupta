@@ -58,7 +58,9 @@ export default defineConfig({
     { name: "integrated-library-map", testMatch: /integrated\/78-library-map\.spec\.ts/, dependencies: ["integrated-learn"], use: desktop },
     // GitHub Stars: the server synced the loopback GitHub stand-in at startup; erasure (60) must also remove it.
     { name: "integrated-github", testMatch: /integrated\/79-github\.spec\.ts/, dependencies: ["integrated-library-map"], use: desktop },
-    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-github"], use: desktop },
+    // Knowledge (D-78): the graph the server built from the import; feedback persists. Erasure (60) must also remove it.
+    { name: "integrated-knowledge", testMatch: /integrated\/95-knowledge\.spec\.ts/, dependencies: ["integrated-github"], use: desktop },
+    { name: "integrated-security", testMatch: /integrated\/50-security\.spec\.ts/, dependencies: ["integrated-knowledge"], use: desktop },
     { name: "integrated-erase", testMatch: /integrated\/60-erase\.spec\.ts/, dependencies: ["integrated-security"], use: desktop },
   ],
 });

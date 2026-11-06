@@ -4,11 +4,13 @@
 // Home (topics), All posts, Review and Ask are primary; Research, Import and Data are secondary (header links on
 // phones, a separate group on larger screens), so the phone bar never holds more than four destinations (the
 // four-tab mobile navigation of phase2-plan amendment A1). Learning happens inside each post (Learn); the retired offline
-// learning pages are not in the navigation. AI spending is reached from Data controls.
+// learning pages are not in the navigation. AI spending is reached from Data controls. Knowledge (D-78) is primary on
+// tablets and desktops; the phone bar and header have no room for an eighth destination at 320-390 px, so on phones
+// it is reached from Home's Knowledge card (and from concept links on item pages).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { DataIcon, HomeIcon, ImportIcon, InboxIcon, LibraryIcon, SearchIcon, SparkIcon } from "./icons";
+import { DataIcon, GraphIcon, HomeIcon, ImportIcon, InboxIcon, LibraryIcon, SearchIcon, SparkIcon } from "./icons";
 
 type NavLink = { href: string; label: string; Icon: (p: { className?: string }) => ReactNode };
 
@@ -18,6 +20,8 @@ const PRIMARY: NavLink[] = [
   { href: "/home/review", label: "Review", Icon: InboxIcon },
   { href: "/ask", label: "Ask", Icon: SparkIcon },
 ];
+/** Tablet tabs and the desktop sidebar only (see the header comment). */
+const PRIMARY_WIDE: NavLink[] = [...PRIMARY, { href: "/knowledge", label: "Knowledge", Icon: GraphIcon }];
 const SECONDARY: NavLink[] = [
   { href: "/research", label: "Research", Icon: SearchIcon },
   { href: "/import", label: "Import", Icon: ImportIcon },
@@ -45,8 +49,8 @@ function NavLinks({ layout, links, labelledBy }: { layout: "sidebar" | "tabs" | 
   const pathname = usePathname();
   const base = {
     sidebar: "flex min-h-11 items-center gap-3 rounded-md px-3 text-base font-medium",
-    // Seven tabs share one row at 768 px: tighter padding, and a label never wraps onto a second line.
-    tabs: "flex min-h-11 items-center gap-2 whitespace-nowrap rounded-md px-2 text-base font-medium",
+    // Eight tabs share one row at 768 px: text only (no icons), tighter padding, and a label never wraps onto a second line.
+    tabs: "flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-md px-2 text-base font-medium",
     bar: "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-sm font-medium",
     // Phone header: three text links must fit beside the brand at 320 px; spacing stays 8 px (V4) and each
     // target at least 44 px, so the width comes from the links' own padding.
@@ -60,7 +64,7 @@ function NavLinks({ layout, links, labelledBy }: { layout: "sidebar" | "tabs" | 
         return (
           <li key={href} className={layout === "bar" ? "flex flex-1" : undefined}>
             <Link href={href} prefetch={false} aria-current={active ? "page" : undefined} className={`${base} ${tone}`}>
-              {layout === "compact" ? null : <Icon />}
+              {layout === "compact" || layout === "tabs" ? null : <Icon />}
               <span>{label}</span>
             </Link>
           </li>
@@ -91,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="lg:flex">
         <nav aria-label="Primary" className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 border-r border-line bg-surface px-4 py-5 lg:flex">
           <Brand />
-          <NavLinks layout="sidebar" links={PRIMARY} />
+          <NavLinks layout="sidebar" links={PRIMARY_WIDE} />
           <div className="flex flex-col gap-2 border-t border-line pt-4">
             <p id="nav-manage" className="px-3 text-sm text-ink-3">Manage</p>
             <NavLinks layout="sidebar" links={SECONDARY} labelledBy="nav-manage" />
@@ -108,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </nav>
             </div>
             <nav aria-label="Primary" className="hidden px-4 pb-2 md:block md:px-6">
-              <NavLinks layout="tabs" links={[...PRIMARY, ...SECONDARY]} />
+              <NavLinks layout="tabs" links={[...PRIMARY_WIDE, ...SECONDARY]} />
             </nav>
           </header>
           <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-32 pt-5 outline-none md:px-6 md:pb-12 lg:px-8 lg:pt-8">

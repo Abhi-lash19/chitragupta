@@ -3,12 +3,12 @@
 // accepted reports, earlier answers). The answer streams in like Learn's and cites the saved things it used as chips.
 // When nothing saved covers the question, the answer says so at ₹0 and offers a general answer, which is labelled
 // as general knowledge and never presented as library content. Conversations are kept on the server.
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { AskEvent, AskHome, AskMessage } from "@/lib/api/types";
 import { useAnswerStream } from "@/lib/answer-stream";
 import { formatDateTime } from "@/lib/format";
-import { AnswerView, REASONS, REFUSALS, SETUP, TONE, rupees, type Notice } from "./answer-parts";
+import { AnswerView, REASONS, REFUSALS, SETUP, TONE, rupees, useConversationScroll, type Notice } from "./answer-parts";
 import { Dialog } from "./dialog";
 import { ErrorState } from "./states";
 import { Badge, Button, Card, LiveStatus, PageHeader, SectionTitle, Skeleton } from "./ui";
@@ -33,7 +33,6 @@ export function AskView() {
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const listRef = useRef<HTMLOListElement>(null);
 
   const refreshHome = useCallback(async () => {
     if (!api) return;
@@ -64,10 +63,7 @@ export function AskView() {
   const { busy } = stream;
   const messages = stream.messages ?? [];
 
-  useEffect(() => {
-    const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [stream.messages]);
+  const listRef = useConversationScroll<HTMLOListElement>(stream.messages);
 
   function open(id: string | null) {
     activeRef.current = id;
@@ -183,6 +179,7 @@ export function AskView() {
                           <p dir="auto" className="bidi-isolate whitespace-pre-wrap wrap-anywhere">{m.content}</p>
                         ) : (
                           <AnswerView message={m} busy={busy} quotes="not found in the excerpts it was given" question={question}
+                            checks={{ feature: "ask", messageId: m.id }}
                             badges={<>
                               {m.mode === "general" ? <Badge tone="accent">General knowledge, not from your library</Badge> : null}
                               {isNoMatch(m) ? <Badge>Nothing saved matched · ₹0</Badge> : null}

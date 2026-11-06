@@ -12,7 +12,9 @@ import type {
   LearnConversation, LearnEvent, ArchiveResult, ItemPlacements, LibraryMap, MapSearch, MapSort, MapStatus, NodeCreate,
   NodePage, NodeUpdate, NodeView, PlacementAction, ReviewPage, GitHubRepo, GitHubStatus, AiFeature, AskConversation,
   AskEvent, AskHome, AskQuestion, Connections, FeatureSpending, InvestigationReview, InvestigationStart, LimitsUpdate,
-  Spending,
+  Spending, AnswerFeature, CitationChecks, Concept, ConceptProgress, ConceptSuggestion, Discovery, DiscoveryList,
+  DiscoveryResponse, FeedbackIn, FeedbackOut, GraphOverview, ItemConcepts, LearningPath, RecommendationCorrection,
+  SuggestionList, WebSearchStatus,
 } from "./types";
 
 export interface ApiClient {
@@ -177,6 +179,24 @@ export interface ApiClient {
   // AI spending: the shared allowance and owner-set limits per feature; `expectedVersion` is the feature's `version`.
   getAiSpending(): Promise<Spending>;
   setAiLimits(feature: AiFeature, body: LimitsUpdate, expectedVersion: number): Promise<FeatureSpending>;
+
+  // Knowledge graph (D-78): reading never calls a provider. Feedback, progress and corrections are owner writes;
+  // generating suggestions is the only provider call here (one Sarvam request on the shared allowance).
+  getKnowledgeGraph(): Promise<GraphOverview>;
+  getConcept(id: string): Promise<Concept>;
+  getItemConcepts(itemId: string): Promise<ItemConcepts>;
+  /** Edge: two item ids; concept: the concept id and an empty `b_id`; mention: concept `a_id` in item `b_id`. Null clears. */
+  setGraphFeedback(body: FeedbackIn): Promise<FeedbackOut>;
+  listDiscoveries(): Promise<DiscoveryList>;
+  updateDiscovery(id: string, state: DiscoveryResponse): Promise<Discovery>;
+  getLearningPath(): Promise<LearningPath>;
+  /** The owner's explicit mark (null clears it); nothing else ever sets progress. */
+  setConceptProgress(id: string, status: ConceptProgress | null): Promise<LearningPath>;
+  correctRecommendation(id: string, action: RecommendationCorrection): Promise<LearningPath>;
+  listSuggestions(conceptId: string): Promise<SuggestionList>;
+  generateSuggestions(conceptId: string): Promise<ConceptSuggestion>;
+  getCitationChecks(feature: AnswerFeature, messageId: string): Promise<CitationChecks>;
+  getWebSearchStatus(): Promise<WebSearchStatus>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {

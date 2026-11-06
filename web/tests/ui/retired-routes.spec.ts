@@ -18,7 +18,7 @@ test("retired routes answer 404 with the not-found page", async ({ page }) => {
 });
 
 test("no active page links to a retired route", async ({ page }) => {
-  for (const path of ["/", "/learning", "/research", "/library", "/ask"]) {
+  for (const path of ["/", "/learning", "/research", "/library", "/ask", "/knowledge"]) {
     await page.goto(path);
     await expect(page.locator("main")).toBeVisible();
     const hrefs = await page.locator("a[href]").evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));

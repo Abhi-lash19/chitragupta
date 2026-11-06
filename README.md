@@ -167,7 +167,7 @@ How it works, what Sarvam sees and testing steps: [docs/research.md](docs/resear
 **Learn, Research and Ask My Library (S1–S7 of [docs/learn-research-ask-plan.md](docs/learn-research-ask-plan.md),
 in progress, 2026-11-05).**
 - **Learn** brings in other saved things that Prism judges relevant, cited as chips.
-- **Research this** runs one approved, capped investigation: scholarly search (arXiv, Crossref, OpenAlex),
+- **Research this** runs one approved, capped investigation: scholarly search (arXiv, Crossref, OpenAlex) and optional Tavily web search,
   sandboxed reading including PDFs, and a cited report that starts with a plain summary.
 - **Ask My Library** answers across the whole library and says plainly when nothing saved covers a question.
 - Answers render tables, code and diagrams safely. Per-feature spending limits sit on top of the shared allowance.
@@ -175,14 +175,21 @@ in progress, 2026-11-05).**
 Details: [docs/learn.md](docs/learn.md), [docs/research.md](docs/research.md), [docs/ask.md](docs/ask.md). Status and
 evidence: the current handover in [docs/decisions-and-progress.md](docs/decisions-and-progress.md).
 
-**Roadmap (D-78, in order; each later step needs its own owner approval):** 1. legacy cleanup: Plans, Brainstorms,
-the old `/connections` page and unneeded repository artifacts removed (done 2026-11-05); 2. Research: general web
-search (Tavily's free API evaluated first, provider not final), deeper and more readable reports, source quality and
-recall; 3. an evolving knowledge graph (Cytoscape.js evaluated first; SQLite and the existing embeddings; concepts,
-evidence-backed relationships, Confirm/Reject/Correct feedback, updates when sources change); 4. Ask and Learn using
-graph relationships, better connection classification and citation quality; 5. proactive discovery of useful new
-connections within bounded processing and cost; 6. personalized learning and practical application from explicit
-learning feedback.
+**Roadmap (D-78), all six steps implemented.** Step 1, legacy cleanup (Plans, Brainstorms and the old
+`/connections` page removed), was done on 2026-11-05. Steps 2–6 were owner-authorized as one run (D-79) and done
+on 2026-11-06 with a separate ₹5 test allowance. See [docs/knowledge-graph.md](docs/knowledge-graph.md) and
+[docs/research.md](docs/research.md).
+2. **Research:** general web search with Tavily (free tier only, a key file of its own, local caps of 40 a day
+   and 800 a month), source-quality ordering, a plain-language **Explained** section, and a list of pages that
+   could not be read. Search snippets are never evidence.
+3. **Knowledge graph:** concepts and evidence-backed connections in SQLite, built locally and incrementally with
+   no AI call. Confirm, Reject and Correct feedback survives revisions and removals.
+4. **Graph-aware Learn and Ask:** confirmed and strong connections join the context, still behind the relevance
+   check. Each cited answer gets one Prism citation-support check.
+5. **Discoveries:** at most 3 per pass, 10 open at a time, each with quotes from both items. A pair you reject is
+   never proposed again.
+6. **Learning path:** progress only as you mark it, next concepts that say why they are suggested, and
+   experiments and applications on request, each grounded in a saved excerpt.
 
 **Phase 3 implementation under the approved plan (D-68), offline only; the workflows below use no real provider.**
 

@@ -7,12 +7,12 @@
 // context (S4): other saved things a relevance check found useful are cited as chips; one-tap follow-ups sit under
 // the latest complete answer.
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useState, type FormEvent, type KeyboardEvent } from "react";
 import { asApiError, useApi } from "@/lib/api/provider";
 import type { LearnConversation, LearnEvent, LearnMessage, LearnSourceRef } from "@/lib/api/types";
 import { useAnswerStream } from "@/lib/answer-stream";
 import { outcomeUnknown, useOperationKey } from "@/lib/operation";
-import { AnswerView, REASONS, REFUSALS, SETUP, TONE, rupees, type Notice } from "./answer-parts";
+import { AnswerView, REASONS, REFUSALS, SETUP, TONE, rupees, useConversationScroll, type Notice } from "./answer-parts";
 import { Dialog } from "./dialog";
 import { Badge, Button, Card, SectionTitle, Skeleton } from "./ui";
 
@@ -52,7 +52,6 @@ export default function LearnPanel({ item, kind = "post", repoUrl }: { item: { i
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [researching, setResearching] = useState(false);
-  const listRef = useRef<HTMLOListElement>(null);
 
   const load = useCallback(async () => {
     if (!api) throw new Error("no client");
@@ -75,10 +74,7 @@ export default function LearnPanel({ item, kind = "post", repoUrl }: { item: { i
   const { busy } = stream;
   const messages = stream.messages ?? [];
 
-  useEffect(() => {
-    const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [stream.messages]);
+  const listRef = useConversationScroll<HTMLOListElement>(stream.messages);
 
   async function send(text: string) {
     const question = text.trim();
@@ -189,7 +185,7 @@ export default function LearnPanel({ item, kind = "post", repoUrl }: { item: { i
                     {m.role === "user" ? (
                       <p dir="auto" className="bidi-isolate whitespace-pre-wrap wrap-anywhere">{m.content}</p>
                     ) : (
-                      <AnswerView message={m} busy={busy} quotes={words.quotes} question={question}
+                      <AnswerView message={m} busy={busy} quotes={words.quotes} question={question} checks={{ feature: "learn", messageId: m.id }}
                         badges={m.revision_id && data.current_revision_id && m.revision_id !== data.current_revision_id ? <Badge tone="warn">{words.earlier}</Badge> : null}
                         continuable={index === lastAnswer && (m.state === "interrupted" || m.state === "failed") && !!m.content.trim()
                           && m.revision_id === data.current_revision_id}

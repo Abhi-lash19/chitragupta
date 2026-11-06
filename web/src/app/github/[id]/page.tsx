@@ -18,6 +18,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 const LearnPanel = dynamic(() => import("@/components/learn-panel"), { ssr: false, loading: () => <Skeleton className="h-40" /> });
 const ItemPlacementsPanel = dynamic(() => import("@/components/item-placements"), { ssr: false });
 const ItemConnections = dynamic(() => import("@/components/item-connections"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
+const ItemConcepts = dynamic(() => import("@/components/item-concepts"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 
 function Facts({ repo }: { repo: GitHubRepo }) {
   const facts = [
@@ -108,6 +109,7 @@ export default function GitHubRepoPage() {
             <LearnPanel key={repo.id} item={{ id: repo.id }} kind="repo" repoUrl={repo.html_url} />
             <StartResearch key={`research-${repo.id}`} itemId={repo.id} subject="repository" />
             <ItemConnections key={`connections-${repo.id}`} itemId={repo.id} />
+            <ItemConcepts key={`concepts-${repo.id}`} itemId={repo.id} noun="repository" />
           </article>
           <aside aria-label="Topics and details" className="flex min-w-0 flex-col gap-6">
             <ItemPlacementsPanel key={`map-${repo.id}`} itemId={repo.id} />

@@ -254,6 +254,23 @@ export class HttpApiClient implements ApiClient {
   getAiSpending: ApiClient["getAiSpending"] = () => this.request("GET", "/ai/spending");
   setAiLimits: ApiClient["setAiLimits"] = (feature, body, expectedVersion) =>
     this.request("PUT", `/ai/spending/${segment(feature)}`, { json: body, headers: ifMatch(expectedVersion) });
+
+  getKnowledgeGraph: ApiClient["getKnowledgeGraph"] = () => this.request("GET", "/knowledge");
+  getConcept: ApiClient["getConcept"] = (id) => this.request("GET", `/knowledge/concepts/${segment(id)}`);
+  getItemConcepts: ApiClient["getItemConcepts"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/concepts`);
+  setGraphFeedback: ApiClient["setGraphFeedback"] = (body) => this.request("POST", "/knowledge/feedback", { json: body });
+  listDiscoveries: ApiClient["listDiscoveries"] = () => this.request("GET", "/knowledge/discoveries");
+  updateDiscovery: ApiClient["updateDiscovery"] = (id, state) => this.request("POST", `/knowledge/discoveries/${segment(id)}`, { json: { state } });
+  getLearningPath: ApiClient["getLearningPath"] = () => this.request("GET", "/learning-path");
+  setConceptProgress: ApiClient["setConceptProgress"] = (id, status) =>
+    this.request("PUT", `/learning-path/concepts/${segment(id)}`, { json: { status } });
+  correctRecommendation: ApiClient["correctRecommendation"] = (id, action) =>
+    this.request("POST", `/learning-path/concepts/${segment(id)}/correction`, { json: { action } });
+  listSuggestions: ApiClient["listSuggestions"] = (conceptId) => this.request("GET", `/learning-path/concepts/${segment(conceptId)}/suggestions`);
+  generateSuggestions: ApiClient["generateSuggestions"] = (conceptId) => this.request("POST", `/learning-path/concepts/${segment(conceptId)}/suggestions`);
+  getCitationChecks: ApiClient["getCitationChecks"] = (feature, messageId) =>
+    this.request("GET", `/answers/${segment(feature)}/${segment(messageId)}/citation-checks`);
+  getWebSearchStatus: ApiClient["getWebSearchStatus"] = () => this.request("GET", "/web-search");
 }
 
 function ifMatch(version: number): Record<string, string> {

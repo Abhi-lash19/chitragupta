@@ -17,6 +17,8 @@ export const SCENARIOS = [
   // and limits refuse (and the first spending edit meets a change made elsewhere); "ai-training" lacks the
   // training opt-out line; "map-ready" has a small topic map so Home search can be exercised.
   "ai-ready", "ai-failing", "ai-training", "map-ready",
+  // Knowledge graph (D-78): new or changed sources are still being added to the graph.
+  "graph-pending",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
