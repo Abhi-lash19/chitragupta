@@ -85,6 +85,12 @@ class ItemConnection(Response):
     feedback: Literal["confirmed", "corrected"] | None = Field(description="The owner's feedback on this pair")
     feedback_outdated: bool = Field(description="An item changed since the owner gave that feedback")
     shared_concepts: list[SharedConcept] = Field(description="Concepts both items mention (knowledge graph)")
+    strength: Literal["strong", "moderate", "weak"] = Field(
+        description="strong: specific shared evidence (or your confirmation); moderate: some shared evidence or the "
+                    "same topic; weak: only similar wording, the same author or the same library-map topic")
+    kind: Literal["shared_concepts", "same_topic", "similar", "duplicate", "owner", "same_author", "shared_topic"] = \
+        Field(description="What the connection rests on")
+    why: str = Field(description="Plain-English reason, from the stored evidence only (no model)")
 
 
 class Connections(Response):

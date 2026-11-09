@@ -592,3 +592,37 @@ class LibraryTests(OfflineCase):
         self.assertEqual(execute(parser().parse_args(args + ["--check"]))[1], 2)
         self.assertEqual(execute(parser().parse_args(args)), ({"items": 1, "mismatches": 0}, 0))
         self.assertEqual(execute(parser().parse_args(args + ["--check"]))[1], 0)
+
+
+class MigrationEncodingTests(OfflineCase):
+    """D-80 defect: migrations were read with the platform code page, so a library migrated in Docker (Linux,
+    UTF-8) failed ``migration_checksum_mismatch`` on Windows (cp1252), where 0009–0012 hold non-ASCII comments."""
+
+    def test_checksums_do_not_depend_on_the_platform_code_page(self):
+        from pathlib import Path
+        folder = Path(__file__).resolve().parent.parent / "src" / "chitragupta" / "migrations"
+        for name, sql in migration_files(library=True):
+            utf8 = (folder / f"{name}.sql").read_bytes().decode("utf-8").replace("\r\n", "\n")
+            self.assertEqual(sql, utf8, name)
+
+    def test_a_library_migrated_by_an_older_windows_build_still_opens_and_tampering_still_fails(self):
+        path = self.root / "windows-legacy.sqlite3"
+        with LibraryRepository(path) as repo:
+            repo.migrate()
+            legacy = 0
+            for name, sql in migration_files(library=True):
+                if not sql.isascii():          # what a cp1252 build recorded for the same file
+                    try:
+                        old = hashlib.sha256(sql.encode().decode("cp1252").encode()).hexdigest()
+                    except UnicodeDecodeError:
+                        continue               # a cp1252 build could not have read it at all
+                    repo.connection.execute("UPDATE schema_migrations SET checksum=? WHERE version=?", (old, name))
+                    legacy += 1
+            repo.connection.commit()
+            self.assertGreater(legacy, 0)
+            repo.verify()
+            repo.migrate()                     # nothing pending, nothing rewritten
+            repo.connection.execute("UPDATE schema_migrations SET checksum='tampered' WHERE version='0009_ai_platform'")
+            repo.connection.commit()
+            with self.assertRaisesRegex(SafeError, "migration_checksum_mismatch"):
+                repo.verify()

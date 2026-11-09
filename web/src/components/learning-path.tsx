@@ -89,8 +89,8 @@ export function LearningPathView({ version, onChanged }: { version: number; onCh
       </Status>
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-ink">Next to learn</h3>
-        {path.basis === "recent" ? (
-          <p className="text-base text-ink-2">Nothing is marked yet, so these come from what you saved recently. Mark a concept Learning or Known to base this on your own progress.</p>
+        {path.basis === "library" ? (
+          <p className="text-base text-ink-2">Nothing is marked yet, so these come from what you saved most about. Mark a concept Learning or Known to base this on your own progress.</p>
         ) : null}
         {path.next.length ? (
           <ol className="flex flex-col gap-3" aria-label="Recommended concepts">

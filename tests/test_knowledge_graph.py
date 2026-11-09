@@ -30,7 +30,8 @@ POSTS = [
     "Invented lemon cake needs fresh zest and a sugar syrup",
 ]
 TABLES = ("graph_sources", "graph_concepts", "graph_mentions", "graph_edges", "graph_feedback", "graph_discoveries",
-          "concept_progress", "recommendation_feedback", "learning_suggestions", "answer_citation_checks")
+          "concept_progress", "recommendation_feedback", "learning_suggestions", "answer_citation_checks",
+          "knowledge_explanations")
 
 
 def completion(payload):
@@ -97,8 +98,12 @@ class GraphTests(GraphCase):
         self.assertIn("readiness probes", shared)
         self.assertIn(shared["readiness probes"]["quote_here"], POSTS[0])
         self.assertIn(shared["readiness probes"]["quote_there"], POSTS[1])
-        cake = self.connections(client, self.ids[4])[self.ids[5]]
-        self.assertIn("invented lemon cake", {s["label"].casefold() for s in cake["shared_concepts"]})
+        # D-80: a shared phrase alone is not a connection when the two texts disagree in meaning (the fake model
+        # puts these two far apart); the concept still links both, with exact quotes.
+        cake = client.get(f"/api/v1/knowledge/concepts/{self.concept_id(client, 'invented lemon cake')}").json()
+        self.assertEqual({m["item"]["id"] for m in cake["mentions"]}, {self.ids[4], self.ids[5]})
+        self.assertNotIn(self.ids[5], {i for i, c in self.connections(client, self.ids[4]).items()
+                                       if c["kind"] == "shared_concepts"})
         self.assertNotIn("lemon", labels)                          # covered by the longer phrase
         concepts = client.get(f"/api/v1/items/{self.ids[4]}/concepts").json()["concepts"]
         self.assertTrue(all(c["quote"] in POSTS[4] for c in concepts))
@@ -253,7 +258,7 @@ class LearningPathTests(GraphCase):
         script = Script(answer("Probes keep pods out."), answer("Probes again."))
         client = self.build(script)
         path = client.get("/api/v1/learning-path").json()
-        self.assertEqual((path["basis"], path["progress"]), ("recent", []))
+        self.assertEqual((path["basis"], path["progress"]), ("library", []))   # D-80: not "recent" (unknown)
         self.ask(client, "What is a readiness probe?", item=self.ids[0])  # reading and asking set nothing
         client.get(f"/api/v1/items/{self.ids[0]}")
         self.assertEqual(self.rows("SELECT count(*) n FROM concept_progress")[0]["n"], 0)

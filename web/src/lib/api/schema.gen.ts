@@ -774,6 +774,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/concepts/{concept_id}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Concept Explanation */
+        get: operations["getConceptExplanation"];
+        put?: never;
+        /**
+         * Explain Concept
+         * @description What the concept means, what your saved items say about it, why it matters and a next step (cached).
+         */
+        post: operations["explainConcept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/discoveries": {
         parameters: {
             query?: never;
@@ -825,6 +846,27 @@ export interface paths {
          * @description Confirm, reject or correct a connection, a concept, or one item's mention of a concept (None clears).
          */
         post: operations["setGraphFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/pairs/{a_id}/{b_id}/explanation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pair Explanation */
+        get: operations["getPairExplanation"];
+        put?: never;
+        /**
+         * Explain Pair
+         * @description How two saved items relate, grounded in both texts, why it matters and what to explore next (cached).
+         */
+        post: operations["explainPair"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2531,6 +2573,55 @@ export interface components {
             /** Sources */
             sources: number;
         };
+        /** ConceptExplanation */
+        ConceptExplanation: {
+            /**
+             * Cached
+             * @description Returned from storage without a new model call
+             */
+            cached: boolean;
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /**
+             * Generated
+             * @description Written by a model from your saved text; not saved content
+             * @constant
+             */
+            generated: true;
+            /** In Your Library */
+            in_your_library: components["schemas"]["GroundedPoint"][];
+            /**
+             * Meaning
+             * @description Interpretation: what it is, in general terms (general knowledge)
+             */
+            meaning: string;
+            /** Model */
+            model: string;
+            /**
+             * Next Step
+             * @description Interpretation
+             */
+            next_step: string;
+            /**
+             * Outdated
+             * @description A source changed since; ask again for a current one
+             */
+            outdated: boolean;
+            /** Sources */
+            sources: components["schemas"]["ExplanationSource"][];
+            /**
+             * Why It Matters
+             * @description Interpretation
+             */
+            why_it_matters: string;
+        };
+        /** ConceptExplanationView */
+        ConceptExplanationView: {
+            explanation: components["schemas"]["ConceptExplanation"] | null;
+        };
         /** ConceptLink */
         ConceptLink: {
             /** A */
@@ -2682,10 +2773,20 @@ export interface components {
              */
             state: "new" | "useful" | "not_useful" | "dismissed";
             /**
+             * Terms
+             * @description Specific terms both items mention, most telling first
+             */
+            terms: string[];
+            /**
              * Trigger Item Id
              * @description The new or changed item that led to it
              */
             trigger_item_id: string;
+            /**
+             * Why
+             * @description Plain-English reason from the stored evidence (no model)
+             */
+            why: string;
         };
         /** DiscoveryList */
         DiscoveryList: {
@@ -2973,6 +3074,19 @@ export interface components {
             title: string;
             /** Why */
             why: string;
+        };
+        /** ExplanationSource */
+        ExplanationSource: {
+            /** Item Id */
+            item_id: string | null;
+            /** Kind */
+            kind: ("post" | "readme" | "evidence") | null;
+            /** Label */
+            label: string;
+            /** Session Id */
+            session_id: string | null;
+            /** Title */
+            title: string | null;
         };
         /** FeatureSpending */
         FeatureSpending: {
@@ -3287,6 +3401,19 @@ export interface components {
              */
             sources: number;
         };
+        /** GroundedPoint */
+        GroundedPoint: {
+            /**
+             * Point
+             * @description What your saved text says (model wording)
+             */
+            point: string;
+            /**
+             * Sources
+             * @description The labels (S1…, or A/B) it relies on; uncited points are dropped
+             */
+            sources: string[];
+        };
         /** Health */
         Health: {
             /**
@@ -3539,6 +3666,12 @@ export interface components {
             feedback_outdated: boolean;
             item: components["schemas"]["ItemSummary"];
             /**
+             * Kind
+             * @description What the connection rests on
+             * @enum {string}
+             */
+            kind: "shared_concepts" | "same_topic" | "similar" | "duplicate" | "owner" | "same_author" | "shared_topic";
+            /**
              * Outdated
              * @description An item changed since the relation or explanation was made
              */
@@ -3569,10 +3702,21 @@ export interface components {
              */
             similarity: number | null;
             /**
+             * Strength
+             * @description strong: specific shared evidence (or your confirmation); moderate: some shared evidence or the same topic; weak: only similar wording, the same author or the same library-map topic
+             * @enum {string}
+             */
+            strength: "strong" | "moderate" | "weak";
+            /**
              * Uncertain
              * @description Prism's type is low-confidence or contradicts strong shared evidence
              */
             uncertain: boolean;
+            /**
+             * Why
+             * @description Plain-English reason, from the stored evidence only (no model)
+             */
+            why: string;
         };
         /** ItemDetail */
         ItemDetail: {
@@ -3958,10 +4102,10 @@ export interface components {
         LearningPath: {
             /**
              * Basis
-             * @description progress: from what you marked; recent: nothing marked yet, so from what you saved recently
+             * @description progress: from what you marked; library: nothing marked yet, so from what you saved most about
              * @enum {string}
              */
-            basis: "progress" | "recent";
+            basis: "progress" | "library";
             /** Next */
             next: components["schemas"]["Recommendation"][];
             /** Progress */
@@ -4374,6 +4518,21 @@ export interface components {
             /** Views */
             views: number | null;
         };
+        /** NextStep */
+        NextStep: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "explore_repository" | "read" | "explain";
+            /**
+             * Item Id
+             * @description The saved item to start with, if any
+             */
+            item_id: string | null;
+            /** Text */
+            text: string;
+        };
         /** NodeChild */
         NodeChild: {
             /** Depth */
@@ -4580,6 +4739,58 @@ export interface components {
             partial: number;
             /** Quarantined */
             quarantined: number;
+        };
+        /** PairExplanation */
+        PairExplanation: {
+            /**
+             * Cached
+             * @description Returned from storage without a new model call
+             */
+            cached: boolean;
+            /**
+             * Created At
+             * @description UTC ISO 8601 timestamp
+             */
+            created_at: string;
+            /**
+             * Explore Next
+             * @description Interpretation
+             */
+            explore_next: string;
+            /**
+             * Generated
+             * @description Written by a model from your saved text; not saved content
+             * @constant
+             */
+            generated: true;
+            /** Model */
+            model: string;
+            /**
+             * Outdated
+             * @description A source changed since; ask again for a current one
+             */
+            outdated: boolean;
+            /** Points */
+            points: components["schemas"]["GroundedPoint"][];
+            /**
+             * Relationship
+             * @description The model's judgement (may say weak or unrelated)
+             * @enum {string}
+             */
+            relationship: "builds_on" | "alternative_to" | "contradicts" | "same_idea" | "uses" | "related" | "weak" | "unrelated";
+            /** Sources */
+            sources: components["schemas"]["ExplanationSource"][];
+            /** Summary */
+            summary: string;
+            /**
+             * Why It Matters
+             * @description Interpretation
+             */
+            why_it_matters: string;
+        };
+        /** PairExplanationView */
+        PairExplanationView: {
+            explanation: components["schemas"]["PairExplanation"] | null;
         };
         /** PathEntry */
         PathEntry: {
@@ -4941,6 +5152,12 @@ export interface components {
              * @description Concepts you are learning or know that appear with it
              */
             because: components["schemas"]["Reason"][];
+            evidence: components["schemas"]["RecommendationEvidence"];
+            /**
+             * Explained
+             * @description An explanation was generated for it earlier (GET .../explanation)
+             */
+            explained: boolean;
             /** Id */
             id: string;
             /**
@@ -4955,8 +5172,32 @@ export interface components {
              * @description A confirmed learning memory names it
              */
             memory_match: boolean;
+            next_step: components["schemas"]["NextStep"];
             /** Score */
             score: number;
+            /**
+             * Why
+             * @description Plain-English reason from counts you can check (no model)
+             */
+            why: string;
+        };
+        /** RecommendationEvidence */
+        RecommendationEvidence: {
+            /**
+             * Authors
+             * @description Different authors among them
+             */
+            authors: number;
+            /**
+             * Items
+             * @description Saved items that mention it
+             */
+            items: number;
+            /**
+             * Repositories
+             * @description Starred repositories among them
+             */
+            repositories: number;
         };
         /** ReconcileRequest */
         ReconcileRequest: {
@@ -9939,6 +10180,178 @@ export interface operations {
             };
         };
     };
+    getConceptExplanation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptExplanationView"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    explainConcept: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                concept_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptExplanation"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listDiscoveries: {
         parameters: {
             query?: never;
@@ -10184,6 +10597,180 @@ export interface operations {
             };
             /** @description Fixed error code */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPairExplanation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                a_id: string;
+                b_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairExplanationView"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    explainPair: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                a_id: string;
+                b_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairExplanation"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

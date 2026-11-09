@@ -1849,6 +1849,99 @@
         "title": "Concept",
         "type": "object"
       },
+      "ConceptExplanation": {
+        "additionalProperties": false,
+        "properties": {
+          "cached": {
+            "description": "Returned from storage without a new model call",
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "generated": {
+            "const": true,
+            "description": "Written by a model from your saved text; not saved content",
+            "title": "Generated",
+            "type": "boolean"
+          },
+          "in_your_library": {
+            "items": {
+              "$ref": "#/components/schemas/GroundedPoint"
+            },
+            "title": "In Your Library",
+            "type": "array"
+          },
+          "meaning": {
+            "description": "Interpretation: what it is, in general terms (general knowledge)",
+            "title": "Meaning",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "next_step": {
+            "description": "Interpretation",
+            "title": "Next Step",
+            "type": "string"
+          },
+          "outdated": {
+            "description": "A source changed since; ask again for a current one",
+            "title": "Outdated",
+            "type": "boolean"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ExplanationSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "why_it_matters": {
+            "description": "Interpretation",
+            "title": "Why It Matters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generated",
+          "model",
+          "created_at",
+          "outdated",
+          "cached",
+          "sources",
+          "meaning",
+          "in_your_library",
+          "why_it_matters",
+          "next_step"
+        ],
+        "title": "ConceptExplanation",
+        "type": "object"
+      },
+      "ConceptExplanationView": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConceptExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "explanation"
+        ],
+        "title": "ConceptExplanationView",
+        "type": "object"
+      },
       "ConceptLink": {
         "additionalProperties": false,
         "properties": {
@@ -2287,10 +2380,23 @@
             "title": "State",
             "type": "string"
           },
+          "terms": {
+            "description": "Specific terms both items mention, most telling first",
+            "items": {
+              "type": "string"
+            },
+            "title": "Terms",
+            "type": "array"
+          },
           "trigger_item_id": {
             "description": "The new or changed item that led to it",
             "pattern": "^[0-9a-f]{32}$",
             "title": "Trigger Item Id",
+            "type": "string"
+          },
+          "why": {
+            "description": "Plain-English reason from the stored evidence (no model)",
+            "title": "Why",
             "type": "string"
           }
         },
@@ -2299,6 +2405,8 @@
           "state",
           "score",
           "similarity",
+          "why",
+          "terms",
           "item_a",
           "item_b",
           "trigger_item_id",
@@ -3109,6 +3217,75 @@
           "sources"
         ],
         "title": "Experiment",
+        "type": "object"
+      },
+      "ExplanationSource": {
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "post",
+                  "readme",
+                  "evidence"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "label",
+          "item_id",
+          "kind",
+          "session_id",
+          "title"
+        ],
+        "title": "ExplanationSource",
         "type": "object"
       },
       "FeatureSpending": {
@@ -4032,6 +4209,30 @@
         "title": "GraphOverview",
         "type": "object"
       },
+      "GroundedPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "point": {
+            "description": "What your saved text says (model wording)",
+            "title": "Point",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The labels (S1…, or A/B) it relies on; uncited points are dropped",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "point",
+          "sources"
+        ],
+        "title": "GroundedPoint",
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
@@ -4726,6 +4927,20 @@
           "item": {
             "$ref": "#/components/schemas/ItemSummary"
           },
+          "kind": {
+            "description": "What the connection rests on",
+            "enum": [
+              "shared_concepts",
+              "same_topic",
+              "similar",
+              "duplicate",
+              "owner",
+              "same_author",
+              "shared_topic"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "outdated": {
             "description": "An item changed since the relation or explanation was made",
             "title": "Outdated",
@@ -4796,10 +5011,25 @@
             "description": "Cosine similarity of the two items' meaning vectors (0–1)",
             "title": "Similarity"
           },
+          "strength": {
+            "description": "strong: specific shared evidence (or your confirmation); moderate: some shared evidence or the same topic; weak: only similar wording, the same author or the same library-map topic",
+            "enum": [
+              "strong",
+              "moderate",
+              "weak"
+            ],
+            "title": "Strength",
+            "type": "string"
+          },
           "uncertain": {
             "description": "Prism's type is low-confidence or contradicts strong shared evidence",
             "title": "Uncertain",
             "type": "boolean"
+          },
+          "why": {
+            "description": "Plain-English reason, from the stored evidence only (no model)",
+            "title": "Why",
+            "type": "string"
           }
         },
         "required": [
@@ -4814,7 +5044,10 @@
           "outdated",
           "feedback",
           "feedback_outdated",
-          "shared_concepts"
+          "shared_concepts",
+          "strength",
+          "kind",
+          "why"
         ],
         "title": "ItemConnection",
         "type": "object"
@@ -5991,10 +6224,10 @@
         "additionalProperties": false,
         "properties": {
           "basis": {
-            "description": "progress: from what you marked; recent: nothing marked yet, so from what you saved recently",
+            "description": "progress: from what you marked; library: nothing marked yet, so from what you saved most about",
             "enum": [
               "progress",
-              "recent"
+              "library"
             ],
             "title": "Basis",
             "type": "string"
@@ -7073,6 +7306,44 @@
         "title": "Metrics",
         "type": "object"
       },
+      "NextStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "explore_repository",
+              "read",
+              "explain"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The saved item to start with, if any",
+            "title": "Item Id"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "item_id",
+          "text"
+        ],
+        "title": "NextStep",
+        "type": "object"
+      },
       "NodeChild": {
         "additionalProperties": false,
         "properties": {
@@ -7731,6 +8002,114 @@
           "conflict"
         ],
         "title": "OutcomeCounts",
+        "type": "object"
+      },
+      "PairExplanation": {
+        "additionalProperties": false,
+        "properties": {
+          "cached": {
+            "description": "Returned from storage without a new model call",
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "created_at": {
+            "description": "UTC ISO 8601 timestamp",
+            "title": "Created At",
+            "type": "string"
+          },
+          "explore_next": {
+            "description": "Interpretation",
+            "title": "Explore Next",
+            "type": "string"
+          },
+          "generated": {
+            "const": true,
+            "description": "Written by a model from your saved text; not saved content",
+            "title": "Generated",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "outdated": {
+            "description": "A source changed since; ask again for a current one",
+            "title": "Outdated",
+            "type": "boolean"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/GroundedPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "relationship": {
+            "description": "The model's judgement (may say weak or unrelated)",
+            "enum": [
+              "builds_on",
+              "alternative_to",
+              "contradicts",
+              "same_idea",
+              "uses",
+              "related",
+              "weak",
+              "unrelated"
+            ],
+            "title": "Relationship",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ExplanationSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "why_it_matters": {
+            "description": "Interpretation",
+            "title": "Why It Matters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "generated",
+          "model",
+          "created_at",
+          "outdated",
+          "cached",
+          "sources",
+          "relationship",
+          "summary",
+          "points",
+          "why_it_matters",
+          "explore_next"
+        ],
+        "title": "PairExplanation",
+        "type": "object"
+      },
+      "PairExplanationView": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "explanation"
+        ],
+        "title": "PairExplanationView",
         "type": "object"
       },
       "PathEntry": {
@@ -8724,6 +9103,14 @@
             "title": "Because",
             "type": "array"
           },
+          "evidence": {
+            "$ref": "#/components/schemas/RecommendationEvidence"
+          },
+          "explained": {
+            "description": "An explanation was generated for it earlier (GET .../explanation)",
+            "title": "Explained",
+            "type": "boolean"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
@@ -8746,9 +9133,17 @@
             "title": "Memory Match",
             "type": "boolean"
           },
+          "next_step": {
+            "$ref": "#/components/schemas/NextStep"
+          },
           "score": {
             "title": "Score",
             "type": "number"
+          },
+          "why": {
+            "description": "Plain-English reason from counts you can check (no model)",
+            "title": "Why",
+            "type": "string"
           }
         },
         "required": [
@@ -8757,9 +9152,40 @@
           "score",
           "because",
           "items",
-          "memory_match"
+          "memory_match",
+          "why",
+          "evidence",
+          "next_step",
+          "explained"
         ],
         "title": "Recommendation",
+        "type": "object"
+      },
+      "RecommendationEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "authors": {
+            "description": "Different authors among them",
+            "title": "Authors",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Saved items that mention it",
+            "title": "Items",
+            "type": "integer"
+          },
+          "repositories": {
+            "description": "Starred repositories among them",
+            "title": "Repositories",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "authors",
+          "repositories"
+        ],
+        "title": "RecommendationEvidence",
         "type": "object"
       },
       "ReconcileRequest": {
@@ -16697,6 +17123,216 @@
         "summary": "Knowledge Concept"
       }
     },
+    "/api/v1/knowledge/concepts/{concept_id}/explanation": {
+      "get": {
+        "operationId": "getConceptExplanation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptExplanationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Concept Explanation"
+      },
+      "post": {
+        "description": "What the concept means, what your saved items say about it, why it matters and a next step (cached).",
+        "operationId": "explainConcept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "concept_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Concept Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptExplanation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Explain Concept"
+      }
+    },
     "/api/v1/knowledge/discoveries": {
       "get": {
         "operationId": "listDiscoveries",
@@ -17017,6 +17653,236 @@
           }
         },
         "summary": "Graph Feedback"
+      }
+    },
+    "/api/v1/knowledge/pairs/{a_id}/{b_id}/explanation": {
+      "get": {
+        "operationId": "getPairExplanation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "a_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "A Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "b_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "B Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairExplanationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Pair Explanation"
+      },
+      "post": {
+        "description": "How two saved items relate, grounded in both texts, why it matters and what to explore next (cached).",
+        "operationId": "explainPair",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "a_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "A Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "b_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "B Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairExplanation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Explain Pair"
       }
     },
     "/api/v1/learn/messages/{answer_id}/continue": {

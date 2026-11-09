@@ -1,8 +1,8 @@
 """Knowledge graph, discoveries, learning path, citation checks and web-search status under `/api/v1` (D-78).
 
 Local backend only. Reading never calls a provider or changes anything. Feedback, progress and corrections are
-owner writes. Generating experiment/application suggestions is the only provider call here (one Sarvam request,
-charged to the shared allowance, feature "learn").
+owner writes. Generating suggestions or an explanation (D-80) are the only provider calls here (one Sarvam request each,
+charged to the shared allowance: feature "learn", or "connections" for a pair explanation).
 """
 from typing import Literal
 
@@ -93,3 +93,31 @@ def citation_checks(request: Request, feature: Literal["learn", "ask"], message_
             operation_id="getWebSearchStatus")
 def web_search(request: Request) -> k.WebSearchStatus:
     return service(request).call("web_search_status")
+
+
+# --- explanations (D-80): reading is free; asking is one Sarvam call only when nothing current is stored ---------
+
+@router.get("/knowledge/concepts/{concept_id}/explanation", response_model=k.ConceptExplanationView,
+            responses=READ_ERRORS, operation_id="getConceptExplanation")
+def concept_explanation(request: Request, concept_id: ID) -> k.ConceptExplanationView:
+    return service(request).call("concept_explanation", concept_id=concept_id)
+
+
+@router.post("/knowledge/concepts/{concept_id}/explanation", response_model=k.ConceptExplanation, responses=ACTION,
+             operation_id="explainConcept")
+def explain_concept(request: Request, concept_id: ID, _csrf: CSRF) -> k.ConceptExplanation:
+    """What the concept means, what your saved items say about it, why it matters and a next step (cached)."""
+    return service(request).call("explain_concept", concept_id=concept_id)
+
+
+@router.get("/knowledge/pairs/{a_id}/{b_id}/explanation", response_model=k.PairExplanationView,
+            responses=READ_ERRORS, operation_id="getPairExplanation")
+def pair_explanation(request: Request, a_id: ID, b_id: ID) -> k.PairExplanationView:
+    return service(request).call("pair_explanation", a_id=a_id, b_id=b_id)
+
+
+@router.post("/knowledge/pairs/{a_id}/{b_id}/explanation", response_model=k.PairExplanation, responses=ACTION,
+             operation_id="explainPair")
+def explain_pair(request: Request, a_id: ID, b_id: ID, _csrf: CSRF) -> k.PairExplanation:
+    """How two saved items relate, grounded in both texts, why it matters and what to explore next (cached)."""
+    return service(request).call("explain_pair", a_id=a_id, b_id=b_id)

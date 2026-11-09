@@ -67,8 +67,21 @@ def migration_files(*, library=False) -> list[tuple[str, str]]:
     LibraryRepository explicitly opts into the local-only Phase 2 extension.
     Unknown applied migrations still fail verification rather than being ignored.
     """
-    return [(p.stem, p.read_text()) for p in sorted(Path(__file__).with_name("migrations").glob("*.sql"))
+    # Always UTF-8: the platform code page (cp1252 on Windows) gave non-ASCII migrations a different checksum
+    # than Linux/Docker, so a library migrated in one could not be opened by the other (D-80).
+    return [(p.stem, p.read_text(encoding="utf-8")) for p in sorted(Path(__file__).with_name("migrations").glob("*.sql"))
             if library or p.name.startswith("0001")]
+
+
+def legacy_checksums(sql: str) -> set[str]:
+    """Checksums a Windows build before D-80 recorded for this migration (read as cp1252). Accepted for an applied
+    migration so libraries created on Windows keep opening; anything else still fails as tampering."""
+    if sql.isascii():
+        return set()
+    try:
+        return {hashlib.sha256(sql.encode().decode("cp1252").encode()).hexdigest()}
+    except UnicodeDecodeError:          # such a file could not have been read as cp1252 at all
+        return set()
 
 
 def statements(script: str):
@@ -196,7 +209,9 @@ class Repository:
             raise SafeError("unknown_schema_version")
         if sorted(applied) != names[:len(applied)]:
             raise SafeError("migration_history_gap")
-        if any(applied[name] != expected[name] for name in applied):
+        texts = dict(migrations)
+        if any(applied[name] != expected[name] and applied[name] not in legacy_checksums(texts[name])
+               for name in applied):
             raise SafeError("migration_checksum_mismatch")
         return expected, applied
 

@@ -178,7 +178,9 @@ class ConnectionTests(AskCase):
         typed = client.post(f"/api/v1/items/{anchor}/connections/classify")
         self.assertEqual(typed.status_code, 200, typed.text)
         self.assertEqual(len(calls), 1)
-        self.assertTrue(all(c["relation"] == "builds_on" for c in typed.json()["connections"]))
+        for c in typed.json()["connections"]:      # D-80: author/topic-only neighbours are not sent (nothing to judge)
+            self.assertEqual(c["relation"], None if c["kind"] in ("same_author", "shared_topic") else "builds_on")
+        self.assertTrue(any(c["relation"] == "builds_on" for c in typed.json()["connections"]))
         other = others[0]
         response = client.post(f"/api/v1/items/{anchor}/connections/{other}/explain")
         self.assertEqual(response.status_code, 200, response.text)
