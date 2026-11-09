@@ -93,9 +93,94 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-76 | **Owner-requested: simpler agent development permissions (2026-11-03)** | Routine development needs no per-command approval: Docker builds/Compose/container tests, `.venv` Python and dependency installs, npm, Playwright, local servers, public-network requests, read-only Git and `git fetch origin`. **Still prohibited:** `git add/commit/push/merge/pull`, publishing (`gh pr create/merge`, `docker push`, `npm publish`), Git forms that discard work, credential exposure (key files are never displayed or copied; applications load them themselves). **Confirmed per command, never silent:** deleting Docker volumes or database/backup files, history-rewriting Git, branch switching on a dirty tree. The Claude Code guard became a short denylist; the `.claude/task-permissions.json` approval cache is retired. AGENTS.md rule 9 and the Git paragraph are aligned. | Paid APIs, live/private data, deployment and Phase 4 boundaries are unchanged. The guard is a backstop, not a sandbox (interpreted code can still do anything its runtime allows). |
 | D-77 | **Owner-approved: Revision 2 direction of the Learn/Research/Ask plan; S0 only authorized (2026-11-04)** | **Authorization:** [learn-research-ask-plan.md](learn-research-ask-plan.md) revision 2 is approved as the direction, and **S0 only** is authorized.<br>**O1/O6:** at most **₹5 additional** across all Sarvam calls combined (105B, Prism, checks and retries), enforced; no paid third-party search.<br>**O2:** relevant saved library information may be shared with Sarvam for Learn, Research and Ask My Library: saved posts, repositories, notes, evidence, reports and earlier answers when useful.<br>**O3:** one investigation-level approval replaces per-page approval; 6 searches, 12 pages and 2 rounds are configurable starting defaults.<br>**O5:** keep the existing runners; no GPT Researcher, LangGraph or investigator container for this build.<br>**O7:** the owner confirms the Sarvam training opt-out; the zero-retention configuration is to be verified.<br>**O4 (general web search) stays open.** | **S0 result: PASS** (self-review), ₹0.5872 spent. Results in [plan section 16](learn-research-ask-plan.md#16-s0-results-2026-11-04-claude-code-self-review).<br>**Not authorized:** S1 and later stages, paid search, commits.<br>**Note on O2:** it widens the D-71 Learn disclosure rule (notes were never sent). Implementing it in S4/S5 must follow this decision. |
 | D-78 | **Owner-authorized legacy cleanup; agreed roadmap order (2026-11-05)** | **Retired:** Plans and Brainstorms (pages, nav links, `/api/v1/plans*` and `/api/v1/brainstorms*`, `action_plans.py`, their schemas, brainstorm/plan draft kinds and fake outputs, the drafts panel) and the library-wide lexical `/connections` page with `/api/v1/connections*` and `connections.py`. Item-level Connections (S5, `knowledge/links.py`, `/api/v1/items/{id}/connections*`) replace it on item and repository pages. **Kept:** migrations `0003d_plans`/`0003da_assist_runs` and every historical row (no data-removal decision); owner erasure still deletes those rows (`RETIRED_TABLES` in `library.py`); historical brainstorm/plan draft runs are never claimed, sent, listed, adopted, dismissed or cancelled. Research drafts (`/api/v1/drafts`, `research_draft` only) stay as an API with no UI. **Roadmap, in order (only step 1 is authorized):** 1. legacy cleanup (this decision); 2. Research improvements: general web search (evaluate Tavily's free API first; provider not final), report depth and readability, source quality and recall; 3. evolving knowledge graph: evaluate Cytoscape.js before adopting it, reuse SQLite and the existing embeddings, concepts and evidence-backed relationships with Confirm/Reject/Correct feedback, automatic updates of affected knowledge when sources change; 4. better Ask and Learn: graph relationships for retrieval and context, fix weak connection classification, assess citation quality; 5. proactive knowledge discovery: genuinely useful new connections with bounded processing and cost; 6. personalized learning and application: recommend concepts, experiments and practical applications from explicit learning feedback. | Steps 2–6 are roadmap only and each needs its own owner approval (paid APIs and provider choice included). Dropping the retired tables needs a separate, explicit data-removal decision. Evidence: Current handover below. |
+| D-80 | **Owner-authorized knowledge quality milestone (2026-11-09)** | **Scope:** better concepts, connections, discoveries and learning recommendations; plain-English, evidence-grounded explanations of concepts and connections (cached, on request); verification of the Sarvam 105B, Prism and Tavily integrations through the real application path. No UI redesign, graph visualisation change, new database, framework or service. **Spending:** a new ₹5 cumulative allowance for Sarvam 105B and Prism together (retries and verification included), ledger `tmp/kq/spend.json`; Tavily free tier only. **Real library (owner answer in session):** a read-only copy of the Docker volume's library in ignored `tmp/kq/`, analysed locally with concept labels, counts and short quotes visible to the agent; nothing copied into docs, fixtures or chats beyond short examples; up to about 10 real items may reach Sarvam/Prism for explanation tests. No deletion of real data, no staging, commit, push or deployment. | Results, spend and limits: Current handover below and [knowledge-graph.md](knowledge-graph.md#quality-rules-d-80). The `synthetic-620` items found in the real library stay until the owner decides (see the handover). |
 | D-79 | **Owner-authorized D-78 roadmap steps 2–6 in one continuous run (2026-11-06)** | Approved for this run: (2) Research improvements with Tavily alongside the scholarly providers, keeping the app's own safe fetching and citation validation (search snippets are never evidence); (3) an evolving knowledge graph in SQLite (no graph database), reusing embeddings, indexing and item-level Connections, with Confirm/Reject/Correct feedback, revised/deleted-source handling and incremental updates (evaluate Cytoscape.js first); (4) graph-aware Learn and Ask with citation-support checks; (5) bounded proactive discovery with feedback and no uncontrolled AI calls; (6) a personalized learning path from explicit owner progress only (never inferred from saving, reading or asking). Routine implementation, dependencies, local testing and fixes need no further approval. **Spending:** a new ₹5 cumulative testing allowance for Sarvam 105B and Prism combined (retries and verification included), separate from the S0–S7 spend, ledger `tmp/d78/spend.json`. **Tavily:** free-tier API testing only, no paid fallback; key in its own Git-ignored `.env.chitragupta-tavily-local`, mounted as a read-only Docker secret, loaded only by the app and never inspected, printed, copied or committed; no private notes or library content as queries. Plan and Brainstorm are not revived. No staging, commit, push, merge or deployment. | Results, limitations and spend: Current handover below; [knowledge-graph.md](knowledge-graph.md), [research.md](research.md#web-search-with-tavily-d-79-free-tier-only). |
 
-### Current handover (2026-11-06)
+### Current handover (2026-11-09)
+
+- **Knowledge quality (D-80) done; self-review PASS; live verification PASS within ₹0.27 of the new ₹5
+  (2026-11-09, Claude Code).** Branch `feat/knowledge-quality` from clean `main` @
+  `b9918ee`; everything unstaged (owner commits). Nothing staged, committed, pushed, merged or deployed.
+  - **Found in the real library (read-only copy, D-80):**
+    - 620 of its 1,308 items come from the invented `synthetic-620` test export (`tests/synthetic620.py`,
+      envelope owner `synthetic-owner`). They arrived on 2026-10-31 in an import 38 minutes before the owner's
+      real export. They are the "test-like" concepts and recommendations ("Query Planner Log", "honest
+      caveats", "laptop-sized dataset").
+    - Nothing was deleted. Owner decision needed: remove those items (item removal is soft and reversible) or
+      keep them.
+    - Defect: the Windows app could not open the Docker library (`migration_checksum_mismatch`). Migrations
+      0009–0012 were read as cp1252 on Windows; they are now read as UTF-8, and old Windows checksums are still
+      accepted.
+  - **What changed** ([knowledge-graph.md](knowledge-graph.md#quality-rules-d-80)):
+    - Concept rules: an ordinary-English lexicon taken from the embedding model's own vocabulary, plus boilerplate,
+      link, number, platform and contraction filters, and sentence-start and SHOUTED-text handling.
+    - Connections are judged by the specificity of shared concepts (inverse document frequency, phrase bonus,
+      broad-topic discount) together with meaning similarity. Each has a strength, a kind and a plain-English
+      why, and is never repeated or double-counted. Reposts are labelled `duplicate`.
+    - Discoveries: strong and non-duplicate only, preferring a post with a repository, at most one per item; an
+      open one that no longer qualifies is hidden.
+    - Recommendations: association with your marks, push-down from *not interested*, de-duplication, `basis:
+      library` instead of the mislabelled `recent`, and `why`, `evidence` and `next_step` on each.
+    - Cached, grounded Sarvam explanations of a concept or a pair (`/knowledge/concepts/{id}/explanation`,
+      `/knowledge/pairs/{a}/{b}/explanation`).
+    - Prism typing skips neighbours that only share an author or topic.
+    - Migration `0014_knowledge_quality`: rebuilds derived graph rows, keeps concept ids and every owner decision,
+      and adds `knowledge_explanations`.
+    - Web: only mocks, generated types and the one basis sentence; no redesign.
+  - **Real-library evaluation** (`scripts/kq/evaluate.py`, owner's 688 real items, synthetic import excluded in
+    the work copy; agent-judged samples of 40 random connections):
+
+    | Measure | Before | After |
+    | --- | --- | --- |
+    | Connections | 3,303 | 840 |
+    | Median per item | 10 | 3 |
+    | Repeated evidence quotes | 26% | 7% |
+    | Meaningful on a fresh sample | 18/40 (45%), no strength labels | 24/40 (60%) |
+    | by strength | — | strong 12/19, moderate 9/14, weak 3/7 |
+
+    - A later platform and boilerplate filter removed 4 judged-bad connections and kept all 24 judged-good ones
+      on that same sample (optimistic: the sample motivated it).
+    - Recall: 8 of 18 baseline connections judged meaningful are still connections. The rest are still listed
+      among item neighbours as weak "similar in meaning".
+    - Discoveries, before: two reposts and a job post. After: a repository with the post explaining it (twice),
+      and two posts about one product.
+    - Recommendations with nothing marked, before: "state, click, install.sh, hooks…". After: "system design,
+      coding agents, Codex, CLI, Python, MCP server…". With *system design* and *kubernetes* marked: "kubectl,
+      ArgoCD, namespace, design interviews…".
+  - **Live** (`scripts/kq/live_check.py`, ledger `tmp/kq/spend.json`; ₹0.187 synthetic run, ₹0.0196 + ₹0.0617
+    real runs, total **₹0.268**, 0 open holds, usage reported by the provider; **1 Tavily free-tier search**):
+    - Prism: typing, relevance gate and citation check.
+    - Sarvam: Ask, and concept and pair explanations.
+    - Synthetic run: unrelated pairs explained as `unrelated`, contradiction as `contradicts`, follow-up as
+      `builds_on`. A repeated request was cached with no new charge, and no progress was inferred.
+    - Real run: 8 real items reached Sarvam (allowed: about 10).
+    - Harness defect found and corrected: the first real run summed the copy's historical spend into the ledger.
+      The entry was corrected to the actual ₹0.0196, and the harness now counts only its own rows and sets caps
+      relative to past spend.
+  - **Evidence:**
+    - Focused suites (`test_knowledge_quality`, `test_knowledge_graph`, `test_ask`, `test_api_contract`,
+      `test_learn_context`, `test_knowledge_index`, `test_library`): 71 run / 71 pass.
+    - The new concept tests fail on the old `extract` (reproduced).
+    - Full offline suite: **not completed**. Claude Code stopped it under low system memory with no failure
+      reported, and it was not rerun. The owner should run it before committing.
+    - Web `tsc` and `eslint` clean. Mocked Playwright specs were not rerun (one spec's basis text was updated).
+  - **Limits:**
+    - Product-name overlaps ("ChatGPT Pro", "Claude Opus") can still be called strong.
+    - Moderate connections are plausible, not established.
+    - Recall loss on same-topic pairs.
+    - Lexical concepts (no synonyms or word forms).
+    - Explanations are model text.
+    - The integrated Playwright suite was not rerun.
+    - `tmp/kq/` holds private library copies (owner's to delete).
+  - **Owner next steps:**
+    1. Decide on the 620 `synthetic-620` items.
+    2. Review and commit.
+    3. Back up, then migrate (0014 rebuilds the graph in the background).
+    4. Delete `tmp/kq/` when done.
+  - **Next milestone (needs an owner decision):** desktop UI/UX redesign, including a focused graph explorer with
+    a side detail panel that uses `strength`, `kind`, `why`, `next_step` and the explanation endpoints.
+
+### Earlier handover (2026-11-06)
 
 - **D-78 roadmap steps 2–6 (D-79) done; self-review PASS on every milestone; live verification PASS within
   ₹1.53 of the new ₹5 (2026-11-06, Claude Code; frontend slice by the `chitragupta-developer` subagent, reviewed

@@ -125,6 +125,7 @@ def neighbours(repo, owner, item_id, model: str | None) -> list[dict]:
             if entry["relation"] in (None, "unrelated"):
                 entry["relation"], origin = None, "owner"
         flip = a != item_id                   # quotes are stored as (item_a, item_b): show "here" first
+        entry |= _quality(entry, edge, f)
         entry |= {"relation_origin": origin, "uncertain": bool(uncertain),
                   "feedback": f["action"] if f else None,
                   "feedback_outdated": bool(f) and (f.get("revision_a"), f.get("revision_b")) != (live[a], live[b]),
@@ -133,8 +134,28 @@ def neighbours(repo, owner, item_id, model: str | None) -> list[dict]:
                                        "quote_there": s["quote_a"] if flip else s["quote_b"]} for s in shared]}
         shown.append(entry)
     order = sorted(shown, key=lambda e: (e["feedback"] not in ("confirmed", "corrected"),
+                                         graph.STRENGTHS.index(e["strength"]),
                                          -((e["similarity"] or 0) + 0.05 * len(e["shared_concepts"])), e["item_id"]))
     return order[:K + 4]
+
+
+def _quality(entry: dict, edge: dict, fb: dict | None) -> dict:
+    """strength, kind and a plain-English why (D-80). Graph edges carry their own; a neighbour found only by
+    meaning, author or library-map topic is weak and says so. The owner's confirmation makes any pair strong."""
+    from . import graph
+    if edge:
+        out = {"strength": edge["strength"], "kind": edge["kind"], "why": edge["why"]}
+    elif "same_author" in entry["reasons"] and (entry["similarity"] or 0) < graph.SIMILAR_ALONE:
+        out = {"strength": "weak", "kind": "same_author",
+               "why": "Saved from the same author; nothing in the two texts links them directly."}
+    elif "shared_topic" in entry["reasons"] and (entry["similarity"] or 0) < graph.SIMILAR_ALONE:
+        out = {"strength": "weak", "kind": "shared_topic",
+               "why": "Both are filed under the same topic in your library map; nothing more specific links them."}
+    else:
+        out = {"strength": "weak", "kind": "similar", "why": graph.why_connected("similar", [], entry["similarity"])}
+    if fb and fb["action"] in ("confirmed", "corrected"):
+        out = out | {"strength": "strong", "why": "You confirmed this connection. " + out["why"]}
+    return out
 
 
 RELATION_NAMES = ("builds_on", "alternative_to", "contradicts", "same_idea", "uses", "related")
@@ -195,8 +216,10 @@ class Links:
 
         def read(repo):
             found = neighbours(repo, owner, item_id, TAG if embedder_ready else None)
-            # Pairs the owner has already confirmed, corrected or rejected are never re-typed.
-            todo = [e["item_id"] for e in found if e["feedback"] is None and (e["relation"] is None or e["outdated"])][:K]
+            # Pairs the owner has already confirmed, corrected or rejected are never re-typed. A neighbour linked only
+            # by author or library-map topic is not sent either (D-80: nothing in the texts to judge, a wasted call).
+            todo = [e["item_id"] for e in found if e["feedback"] is None and (e["relation"] is None or e["outdated"])
+                    and e["kind"] not in ("same_author", "shared_topic")][:K]
             hints = {e["item_id"]: [s["label"] for s in e["shared_concepts"]][:4] for e in found}
             return todo, texts(repo, owner, [item_id, *todo]), hints
         todo, data, hints = self.runs.read(read)

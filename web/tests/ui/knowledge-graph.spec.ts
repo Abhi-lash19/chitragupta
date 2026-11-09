@@ -105,8 +105,8 @@ test("the learning path uses only explicit marks; corrections can be undone", as
   await page.goto("/knowledge");
   await ready(page, "ready");
   const path = page.getByTestId("learning-path");
-  await expect(path).toHaveAttribute("data-basis", "recent");
-  await expect(path.getByText("Nothing is marked yet, so these come from what you saved recently.")).toBeVisible();
+  await expect(path).toHaveAttribute("data-basis", "library");
+  await expect(path.getByText("Nothing is marked yet, so these come from what you saved most about.")).toBeVisible();
   await expect(path.getByText("You have not marked any concept yet.")).toBeVisible();
   const next = path.getByRole("list", { name: "Recommended concepts" }).locator(":scope > li");
   const label = (await next.first().locator("p").first().innerText()).trim();
@@ -128,7 +128,7 @@ test("the learning path uses only explicit marks; corrections can be undone", as
   await expect(path.getByRole("list", { name: "Recommended concepts" }).getByText(target, { exact: true })).toHaveCount(1);
 
   await marks.first().getByRole("combobox", { name: `Your mark for ${label}` }).selectOption("");
-  await expect(path).toHaveAttribute("data-basis", "recent");
+  await expect(path).toHaveAttribute("data-basis", "library");
 });
 
 test("suggestions are one explicit Sarvam call: refused when Sarvam is off, labelled generated with their sources when it runs", async ({ page }) => {

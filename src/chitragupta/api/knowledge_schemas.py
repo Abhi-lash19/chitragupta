@@ -100,11 +100,16 @@ class SharedEvidence(Response):
     quote_b: str | None = Field(description="Exact text in item B")
 
 
+Strength = Literal["strong", "moderate", "weak"]
+
+
 class Discovery(Response):
     id: ItemId
     state: Literal["new", "useful", "not_useful", "dismissed"]
     score: float
     similarity: float | None
+    why: str = Field(description="Plain-English reason from the stored evidence (no model)")
+    terms: list[str] = Field(description="Specific terms both items mention, most telling first")
     item_a: ItemSummary
     item_b: ItemSummary
     trigger_item_id: ItemId = Field(description="The new or changed item that led to it")
@@ -138,6 +143,18 @@ class EvidenceItem(Response):
     quote: str
 
 
+class RecommendationEvidence(Response):
+    items: int = Field(description="Saved items that mention it")
+    authors: int = Field(description="Different authors among them")
+    repositories: int = Field(description="Starred repositories among them")
+
+
+class NextStep(Response):
+    action: Literal["explore_repository", "read", "explain"]
+    item_id: ItemId | None = Field(description="The saved item to start with, if any")
+    text: str
+
+
 class Recommendation(Response):
     id: ItemId
     label: str
@@ -145,11 +162,15 @@ class Recommendation(Response):
     because: list[Reason] = Field(description="Concepts you are learning or know that appear with it")
     items: list[EvidenceItem] = Field(description="Saved items that mention it, with the exact text")
     memory_match: bool = Field(description="A confirmed learning memory names it")
+    why: str = Field(description="Plain-English reason from counts you can check (no model)")
+    evidence: RecommendationEvidence
+    next_step: NextStep
+    explained: bool = Field(description="An explanation was generated for it earlier (GET .../explanation)")
 
 
 class LearningPath(Response):
-    basis: Literal["progress", "recent"] = Field(description="progress: from what you marked; recent: nothing "
-                                                             "marked yet, so from what you saved recently")
+    basis: Literal["progress", "library"] = Field(description="progress: from what you marked; library: nothing "
+                                                              "marked yet, so from what you saved most about")
     progress: list[ProgressEntry]
     next: list[Recommendation]
 
@@ -226,3 +247,49 @@ class WebSearchStatus(Response):
     month: int
     day_cap: int
     month_cap: int
+
+
+class GroundedPoint(Response):
+    point: str = Field(description="What your saved text says (model wording)")
+    sources: list[str] = Field(description="The labels (S1…, or A/B) it relies on; uncited points are dropped")
+
+
+class ExplanationSource(Response):
+    label: str
+    item_id: ItemId | None
+    kind: SourceKind | None = None
+    session_id: ItemId | None = None
+    title: str | None = None
+
+
+class ExplanationBase(Response):
+    generated: Literal[True] = Field(description="Written by a model from your saved text; not saved content")
+    model: str
+    created_at: Timestamp
+    outdated: bool = Field(description="A source changed since; ask again for a current one")
+    cached: bool = Field(description="Returned from storage without a new model call")
+    sources: list[ExplanationSource]
+
+
+class ConceptExplanation(ExplanationBase):
+    meaning: str = Field(description="Interpretation: what it is, in general terms (general knowledge)")
+    in_your_library: list[GroundedPoint]
+    why_it_matters: str = Field(description="Interpretation")
+    next_step: str = Field(description="Interpretation")
+
+
+class PairExplanation(ExplanationBase):
+    relationship: Literal["builds_on", "alternative_to", "contradicts", "same_idea", "uses", "related", "weak",
+                          "unrelated"] = Field(description="The model's judgement (may say weak or unrelated)")
+    summary: str
+    points: list[GroundedPoint]
+    why_it_matters: str = Field(description="Interpretation")
+    explore_next: str = Field(description="Interpretation")
+
+
+class ConceptExplanationView(Response):
+    explanation: ConceptExplanation | None
+
+
+class PairExplanationView(Response):
+    explanation: PairExplanation | None

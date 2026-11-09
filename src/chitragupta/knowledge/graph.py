@@ -39,20 +39,62 @@ KINDS = ("post", "readme", "evidence")
 ITEM_KINDS = ("post", "readme")
 TERMS_PER_SOURCE = 24
 MIN_SOURCES = 2
-GENERIC_SHARE = 0.25
+GENERIC_SHARE = 0.08              # D-80: was 0.25; a term in more of the library than this names nothing specific
 GENERIC_FLOOR = 8                 # with few sources, a term in up to 8 of them is still specific enough
+BROAD_SHARE = 0.03                # above this share (and BROAD_FLOOR) a concept is a broad topic: weak evidence
+BROAD_FLOOR = 6
+RARITY_BASE = 50                  # specificity is measured as if the library had at least this many sources
 BATCH_SOURCES = 40
-EDGES_PER_ITEM = 12
+EDGES_PER_ITEM = 8
 SHARED_SHOWN = 4
 QUOTE_CHARS = 220
-SIMILAR_ALONE = 0.72              # similarity with no shared concept: shown as "similar in meaning" only
-SIMILAR_WITH_CONCEPT = 0.65      # one shared concept also needs this similarity (bge: same-domain noise is ~0.6)
-DISCOVERY_SCORE = 0.78
+# D-80 edge rules (calibrated on the owner's library copy; bge-small: unrelated same-domain pairs reach ~0.69).
+# Evidence is the summed specificity of the concepts both items mention (a phrase counts 1.5×, a broad topic 0.25×).
+STRONG_EVIDENCE = 1.2             # one specific phrase, or two specific words
+SOME_EVIDENCE = 0.6
+SIMILAR_WITH_EVIDENCE = 0.55            # with two or more specific terms (evidence >= 2 x STRONG_EVIDENCE)
+SIMILAR_WITH_STRONG_EVIDENCE = 0.65     # with one: below this, every judged sample pair was unrelated
+SIMILAR_WITH_SOME = 0.70
+TOPIC_EVIDENCE = 0.1               # one shared broad topic (Kubernetes, system design)...
+SIMILAR_SAME_TOPIC = 0.72         # ...with wording this close: the same topic, shown as such
+SIMILAR_ALONE = 0.80              # meaning alone: shown as "similar in meaning", never as a relationship
+STRONG_SIMILARITY = 0.68
+DUPLICATE_SIMILARITY = 0.93       # with nearly the same terms: the same text saved twice or reposted
+DUPLICATE_OVERLAP = 0.6
 DISCOVERIES_PER_PASS = 3
 MAX_OPEN = 10
 RELATIONS = ("builds_on", "alternative_to", "contradicts", "same_idea", "uses", "related")
+STRENGTHS = ("strong", "moderate", "weak")
 
 _WORD = re.compile(r"[^\W_](?:[\w+#.'-]*[\w+#])?", re.UNICODE)
+_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'"})          # same length: offsets stay exact
+_URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)+/\S*", re.IGNORECASE)
+_FILE_OR_DOMAIN = re.compile(r"\.(com|org|net|io|dev|ai|app|co|sh|me|xyz|gg|so|ly|in|us|uk|tv|json|ya?ml|toml|txt|"
+                             r"lock|cfg|ini|py|js|ts|tsx|jsx|exe|html?|png|jpe?g|gif|svg|pdf|zip|env)$")
+# Words that are too general to be a concept on their own in a technical library, but name something specific inside
+# a phrase ("system design", "remote job", "coding agents"). README and post boilerplate is in GENERIC instead.
+WEAK = frozenset("""
+code codes coding program programs programming programmer programmers developer developers development dev devs
+engineer engineers engineering software system systems design designs data model models file files project projects
+app apps application applications tool tools team teams job jobs skill skills hour hours million millions billion
+scale source sources web page pages request requests building build builds learn learns learning course courses
+guide guides tip tips resource resources beginner beginners question questions feature features service services
+server servers user users agent agents prompt prompts workflow workflows process processes platform platforms product
+products company companies business businesses interview interviews architecture performance framework frameworks
+library libraries language languages test tests testing cloud database databases network networks memory cost costs
+money price prices api apis state hooks hook access computer computers machine machines run runs runtime fast faster
+slow simple complex easy hard modern production scale scaling stack stacks tutorial tutorials video videos blog blogs
+article articles paper papers book books thread news update updates version versions release releases support
+supports community engineering-team career careers role roles experience experiences company's developer's level
+levels concept concepts pattern patterns principle principles practice practices method methods technique techniques
+solution solutions problem issue issues error errors bug bugs fix fixes
+windows window macos powershell ubuntu debian fedora wsl homebrew x86 x64 arm64 amd64 cpu gpu
+""".split())
+# Boilerplate phrases (README set-up sections, post filler) that say nothing about what two items are about.
+GENERIC_PHRASES = frozenset({
+    "api key", "api keys", "open source", "getting started", "pull request", "pull requests", "source code",
+    "github repo", "github repository", "step by step", "free tier", "pro tip", "pro tips", "quick start",
+    "use case", "use cases", "real world", "next level", "game changer", "full stack"})
 GENERIC = frozenset("""
 add adds added adding remove removes removed removing keeps kept goes went takes took gives gave puts turns turned stays stayed changes changed picks picked lets helps helped tries tried
 alternative alternatives approach wait waiting waits random zero event events task tasks stuck times way ways thing things work works worked working use used uses using usual usually step steps option options result results value values type types kinds sure true false yes allow allows allowed lets instead together whole twice three four five six ten hundred thousand percent once again etc
@@ -78,6 +120,16 @@ wanted wants was way ways week weeks well went were what whatever when where whe
 will wish within without won't wonder word words work worked working works world worth would wow write wrong year
 years yes yet yourself http https www com org html thread threads tweet tweets retweet follow followers today's
 matter answer answers until unless keeps kept along whilst onto etc via per lol imo tbh btw thx
+install installs installation installing installed setup usage license licensed licence mit contributing contribute
+contributor contributors documentation docs doc readme readme.md license.md contributing.md changelog changelog.md
+code_of_conduct.md env config configs configuration configure configured url urls host hosts click clicks example
+examples demo demos quickstart getting npm npx pip yarn pnpm brew clone cloned repo repos repository repositories
+star stars starred fork forks forked pull badge badges bookmark bookmarks bookmarked retweets repost reposts reply
+replies comment comments dm dms bio here's there's it's you're i've i'll we're they're that's what's let's isn't
+don't doesn't can't won't didn't wasn't aren't i'd you'll you've we've who's he's she's someone somebody anybody
+everybody guys folks literally honestly seriously crazy insane wild massive insanely holy shit damn breaking dropped
+drops launched launch launches introducing announced announcing available tomorrow yesterday month months seconds
+figure nbsp amp quot everything's anything's nobody tonight morning night weekend daily weekly monthly yearly via
 """.split())
 
 
@@ -90,6 +142,27 @@ def _stop() -> frozenset:
     return STOP | GENERIC
 
 
+_COMMON: frozenset | None = None
+
+
+def common_words() -> frozenset:
+    """Ordinary English words (the embedding model's whole-word vocabulary; scripts/kq/common_words.py)."""
+    global _COMMON
+    if _COMMON is None:
+        from pathlib import Path
+        _COMMON = frozenset(Path(__file__).with_name("common_words.txt").read_text(encoding="utf-8").split())
+    return _COMMON
+
+
+def _single_ok(key: str, low: str, special: bool) -> bool:
+    """A single word is a concept when it is written as a name (Linux, GPT-4, IAM) or is not ordinary English
+    (kubernetes, sqlite, vllm). "budget", "default" or "harness" alone connect unrelated posts (D-80)."""
+    if key in WEAK or _fold(key) in WEAK:
+        return False
+    common = common_words()
+    return special or (low not in common and key not in common)
+
+
 def _fold(word: str) -> str:
     """Light plural folding so "embeddings" and "embedding" meet; never on short or -ss/-us/-is words."""
     if len(word) >= 4 and word.endswith("s") and not word.endswith(("ss", "us", "is", "ics", "os")):
@@ -97,50 +170,83 @@ def _fold(word: str) -> str:
     return word
 
 
-def _special(surface: str) -> bool:
-    """Capitalised mid-sentence, all caps, CamelCase, or with digits/symbols (GPT-4, C++, k8s): likely a name."""
-    return (surface[:1].isupper() and len(surface) > 1) or any(c.isdigit() or c in "+#." for c in surface) or \
-        (any(c.isupper() for c in surface[1:]))
+def _special(surface: str, *, sentence_start: bool = False, shouting: bool = False) -> bool:
+    """Likely a name: digits/symbols (GPT-4, C++, k8s), CamelCase, an acronym, or capitalised mid-sentence.
+    A capital at the start of a sentence, or anywhere in text written in capitals, says nothing (D-80)."""
+    if any(c.isdigit() or c in "+#." for c in surface):
+        return True
+    if shouting:
+        return False
+    if any(c.isupper() for c in surface[1:]):
+        return True
+    return surface[:1].isupper() and len(surface) > 1 and not sentence_start
+
+
+def _sentence_start(text: str, start: int) -> bool:
+    before = text[max(0, start - 3):start].rstrip(" \t\"'(*-“")
+    return not before or before[-1] in ".!?:;\n•>|#"
+
+
+def _shouting(text: str) -> bool:
+    letters = [c for c in text if c.isalpha()]
+    return len(letters) >= 20 and sum(c.isupper() for c in letters) > 0.6 * len(letters)
+
+
+def _candidate(low: str, stop: frozenset) -> bool:
+    return (len(low) >= 3 and any(c.isalpha() for c in low) and low not in stop and not low.startswith(("http", "www."))
+            and "@" not in low and not _FILE_OR_DOMAIN.search(low))
 
 
 def extract(text: str) -> dict[str, dict]:
-    """Candidate concepts of one source: key -> {label, start, end, quote, weight}. Deterministic."""
+    """Candidate concepts of one source: key -> {label, start, end, quote, weight}. Deterministic.
+
+    Single words from ``WEAK`` (code, system, design…) only count inside a phrase; README and post boilerplate,
+    contractions, file names and domains never count (D-80)."""
+    text = text or ""
     stop = _stop()
+    norm = text.translate(_APOSTROPHES)
+    norm = _URL.sub(lambda m: " " * len(m.group(0)), norm)           # links are not concepts; offsets stay
+    shouting = _shouting(norm)
     tokens = []
-    for m in _WORD.finditer(text or ""):
+    for m in _WORD.finditer(norm):
         surface = m.group(0).strip(".'-")
         if not surface:
             continue
         low = surface.casefold()
-        ok = len(low) >= 3 and not low.isdigit() and low not in stop and not low.startswith(("http", "www."))
-        tokens.append((surface, _fold(low) if ok else None, m.start(), m.start() + len(surface)))
+        start = m.start() + m.group(0).index(surface)
+        special = _special(surface, sentence_start=_sentence_start(norm, start), shouting=shouting)
+        tokens.append((low, _fold(low) if _candidate(low, stop) else None, start, start + len(surface), special))
     score: Counter = Counter()
-    first: dict[str, tuple[str, int, int]] = {}
-    for n, (surface, key, start, end) in enumerate(tokens):
+    first: dict[str, tuple[int, int, bool]] = {}
+    for n, (low, key, start, end, special) in enumerate(tokens):
         if key is None:
             continue
-        weight = 1.5 if _special(surface) else 1.0
-        score[key] += weight
-        first.setdefault(key, (surface, start, end))
+        lower = not special and norm[start].isupper()      # a capital only because a sentence starts here
+        if _single_ok(key, low, special):
+            score[key] += 1.5 if special else 1.0
+            first.setdefault(key, (start, end, lower))
         if n + 1 < len(tokens):
-            nsurface, nkey, nstart, nend = tokens[n + 1]
-            if nkey is not None and _joined(text[end:nstart]):
+            _ns, nkey, nstart, nend, nspecial = tokens[n + 1]
+            if nkey is not None and _joined(norm[end:nstart]):
                 pair = f"{key} {nkey}"
-                score[pair] += 1.6 * (1.3 if _special(surface) or _special(nsurface) else 1.0)
-                first.setdefault(pair, (text[start:nend], start, nend))
+                score[pair] += 1.6 * (1.3 if special or nspecial else 1.0)
+                first.setdefault(pair, (start, nend, lower))
                 if n + 2 < len(tokens):
-                    tsurface, tkey, tstart, tend = tokens[n + 2]
-                    if tkey is not None and _joined(text[nend:tstart]):
+                    _ts, tkey, tstart, tend, tspecial = tokens[n + 2]
+                    if tkey is not None and _joined(norm[nend:tstart]):
                         triple = f"{pair} {tkey}"
-                        score[triple] += 1.8 * (1.3 if _special(surface) or _special(tsurface) else 1.0)
-                        first.setdefault(triple, (text[start:tend], start, tend))
+                        score[triple] += 1.8 * (1.3 if special or tspecial else 1.0)
+                        first.setdefault(triple, (start, tend, lower))
     out = {}
     for key, value in score.most_common(TERMS_PER_SOURCE * 2):
-        if len(out) >= TERMS_PER_SOURCE or len(key) > 80:
+        if len(out) >= TERMS_PER_SOURCE or len(key) > 80 or key in GENERIC_PHRASES:
             continue
-        surface, start, end = first[key]
+        start, end, lower = first[key]
+        label = " ".join(text[start:end].split())[:80]
+        if lower and not shouting:
+            label = label[:1].lower() + label[1:]
         q_start, q_end = _window(text, start, end)
-        out[key] = {"label": " ".join(surface.split())[:80], "start": q_start, "end": q_end,
+        out[key] = {"label": label.lower() if shouting else label, "start": q_start, "end": q_end,
                     "quote": text[q_start:q_end], "weight": round(value, 3)}
     return out
 
@@ -179,6 +285,61 @@ def generic_limit(total: int) -> int:
     return max(GENERIC_FLOOR, int(total * GENERIC_SHARE))
 
 
+def broad_limit(total: int) -> int:
+    return max(BROAD_FLOOR, int(total * BROAD_SHARE))
+
+
+def specificity(sources: int, total: int) -> float:
+    """0–1: how rare a concept is in the library (inverse document frequency, as if there were at least
+    ``RARITY_BASE`` sources so a small library does not make every term look common)."""
+    base = max(total, RARITY_BASE)
+    return max(0.0, min(1.0, math.log((base + 1) / (sources + 0.5)) / math.log(base + 1)))
+
+
+def concept_weight(key: str, sources: int, total: int) -> float:
+    """How much sharing this concept says about two items: specific phrases most, broad topics little."""
+    weight = specificity(sources, total) * (1.5 if " " in key else 1.0)
+    return round(weight * (0.25 if sources > broad_limit(total) else 1.0), 4)
+
+
+def assess(evidence: float, similarity: float | None, *, duplicate: bool = False) -> tuple[str, str] | None:
+    """(strength, kind) of a candidate connection, or None when it is too weak to show (D-80).
+
+    kind: ``shared_concepts`` (both mention specific terms), ``similar`` (meaning only, never asserted as a
+    relationship) or ``duplicate`` (the same text saved twice or reposted)."""
+    if duplicate:
+        return "strong", "duplicate"
+    sim = similarity
+    if evidence >= 2 * STRONG_EVIDENCE and (sim is None or sim >= SIMILAR_WITH_EVIDENCE):
+        return "strong", "shared_concepts"            # several specific terms: little wording agreement needed
+    if evidence >= STRONG_EVIDENCE and (sim is None or sim >= SIMILAR_WITH_STRONG_EVIDENCE):
+        strong = sim is not None and sim >= STRONG_SIMILARITY
+        return ("strong" if strong else "moderate"), "shared_concepts"
+    if evidence >= SOME_EVIDENCE and sim is not None and sim >= SIMILAR_WITH_SOME:
+        return "moderate", "shared_concepts"
+    if evidence >= TOPIC_EVIDENCE and sim is not None and sim >= SIMILAR_SAME_TOPIC:
+        return "weak", "same_topic"                    # the same subject; judged 2/5 meaningful on the owner's copy
+    if sim is not None and sim >= SIMILAR_ALONE:
+        return "weak", "similar"
+    return None
+
+
+def why_connected(kind: str, terms: list[str], similarity: float | None, *, rare: int | None = None) -> str:
+    """One plain-English sentence on why two items are connected, from the stored evidence only (no model)."""
+    quoted = ", ".join(f'"{t}"' for t in terms[:3])
+    sim = f" (meaning similarity {similarity:.2f})" if similarity is not None else ""
+    if kind == "duplicate":
+        return f"These are almost the same text{sim}: probably one post saved twice or a repost."
+    if kind == "similar" or not terms:
+        return (f"Their wording is close in meaning{sim}, but they share no specific term, so this is a possible "
+                f"link rather than an established relationship.")
+    if kind == "same_topic":
+        return (f"Both are about {quoted}, a topic in {rare or 'many'} of your saved sources, and their wording is "
+                f"close{sim}: the same subject, not necessarily a direct link.")
+    rarity = f", which only {rare} of your saved sources mention" if rare is not None and rare <= 12 else ""
+    return f"Both discuss {quoted}{rarity}{sim}."
+
+
 def feedback(repo, owner, target: str | None = None) -> dict[tuple[str, str, str], dict]:
     sql, args = "SELECT * FROM graph_feedback WHERE owner_id=?", [owner]
     if target:
@@ -192,8 +353,10 @@ def rejected_concepts(repo, owner) -> set[str]:
 
 
 def active_concepts(repo, owner) -> dict[str, dict]:
-    """Concepts that currently count: in ≥ 2 sources, not generic, not rejected; label as corrected by the owner."""
-    limit = generic_limit(total_sources(repo, owner))
+    """Concepts that currently count: in ≥ 2 sources, not generic, not rejected; label as corrected by the owner.
+    Each carries its ``weight`` as connection evidence and whether it is a ``broad`` topic."""
+    total = total_sources(repo, owner)
+    limit = generic_limit(total)
     labels = {r[0]: r[1] for r in repo._batch([("SELECT a_id, label FROM graph_feedback WHERE owner_id=? AND "
                                                 "target='concept' AND action='corrected'", (owner,))])[0]}
     rejected = rejected_concepts(repo, owner)
@@ -203,7 +366,9 @@ def active_concepts(repo, owner) -> dict[str, dict]:
                                      "sources BETWEEN ? AND ?", (owner, MIN_SOURCES, limit))])[0]
             if r["id"] not in rejected]
     hidden = _subsumed({r["key"]: (r["id"], r["sources"]) for r in rows}) - kept
-    return {r["id"]: {"id": r["id"], "key": r["key"], "label": labels.get(r["id"], r["label"]), "sources": r["sources"]}
+    broad = broad_limit(total)
+    return {r["id"]: {"id": r["id"], "key": r["key"], "label": labels.get(r["id"], r["label"]), "sources": r["sources"],
+                      "weight": concept_weight(r["key"], r["sources"], total), "broad": r["sources"] > broad}
             for r in rows if r["id"] not in hidden}
 
 
@@ -286,6 +451,10 @@ def write_sources(repo, owner, extracted: list[tuple], forget: list[tuple[str, s
                 concept = new_id()
                 steps.append(("INSERT INTO graph_concepts (owner_id, id, key, label, origin, sources, created_at) "
                               "VALUES (?,?,?,?, 'term', 0, ?)", (owner, concept, key, term["label"], at)))
+            else:     # a concept no source mentions any more takes its next label fresh; ordinary case beats CAPS
+                steps.append(("UPDATE graph_concepts SET label=? WHERE owner_id=? AND id=? AND (sources=0 OR "
+                              "(label=upper(label) AND label<>lower(label) AND ?<>upper(?)))",
+                              (term["label"], owner, concept, term["label"], term["label"])))
             steps += [("UPDATE graph_concepts SET sources=sources+1 WHERE owner_id=? AND id=?", (owner, concept)),
                       ("INSERT INTO graph_mentions VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (owner, concept, ref.kind, ref.source_id, ref.item_id, ref.session_id, ref.revision,
@@ -320,6 +489,35 @@ def _item_mentions(repo, owner, item_ids, active, rejected_mentions) -> dict[str
                 out.setdefault(r["item_id"], {})[r["concept_id"]] = {"quote": r["quote"], "start": r["start"],
                                                                       "end": r["end"], "weight": r["weight"]}
     return out
+
+
+def _unsubsumed(shared: set[str], active: dict) -> list[str]:
+    """Shared concepts, most telling first, without those a longer shared phrase already contains ("system" and
+    "design" next to "system design"): they would only repeat the same evidence."""
+    keys = {c: active[c]["key"] for c in shared}
+    out = [c for c in shared if not any(o != c and f" {keys[c]} " in f" {keys[o]} " for o in shared)]
+    return sorted(out, key=lambda c: (-active[c]["weight"], active[c]["label"]))
+
+
+def _term_overlap(repo, owner, a: str, b: str) -> float:
+    """Jaccard overlap of every term two items mention (active or not): near 1 for the same text."""
+    rows = repo._batch([("SELECT item_id, concept_id FROM graph_mentions WHERE owner_id=? AND kind IN ('post','readme') "
+                         "AND item_id IN (?, ?)", (owner, a, b))])[0]
+    terms = {a: set(), b: set()}
+    for r in rows:
+        terms[r[0]].add(r[1])
+    union = terms[a] | terms[b]
+    return len(terms[a] & terms[b]) / len(union) if union else 0.0
+
+
+def edge_view(data: dict, similarity: float | None) -> dict:
+    """strength, kind and a plain-English ``why`` for a stored edge (older rows get a conservative reading)."""
+    shared = data.get("shared", [])
+    kind = data.get("kind") or ("shared_concepts" if shared else "similar")
+    strength = data.get("strength") or ("moderate" if shared else "weak")
+    terms = data.get("terms") or [s["label"] for s in shared]
+    return {"strength": strength, "kind": kind,
+            "why": why_connected(kind, terms, similarity, rare=data.get("rarest"))}
 
 
 def compute_edges(repo, owner, item_ids, model: str | None) -> list[str]:
@@ -361,7 +559,7 @@ def compute_edges(repo, owner, item_ids, model: str | None) -> list[str]:
             sims = matrix @ matrix[position[item]]
             for k in np.argsort(-sims)[:EDGES_PER_ITEM * 3]:
                 other = matrix_ids[k]
-                if other != item and other in live and sims[k] >= SIMILAR_WITH_CONCEPT:
+                if other != item and other in live and sims[k] >= SIMILAR_ALONE:
                     similarity[other] = float(sims[k])
             for other in set(partners) | owned:
                 if other in position and other not in similarity:
@@ -369,30 +567,42 @@ def compute_edges(repo, owner, item_ids, model: str | None) -> list[str]:
         theirs = _item_mentions(repo, owner, list(partners), active, rejected_mentions)
         candidates = []
         for other in set(partners) | set(similarity) | owned:
-            shared = sorted(set(partners.get(other, [])), key=lambda c: -active[c]["sources"])
-            sim = similarity.get(other)
-            if other not in owned and not (len(shared) >= 2 or (shared and (sim or 0) >= SIMILAR_WITH_CONCEPT)
-                                           or (sim or 0) >= SIMILAR_ALONE):
-                continue
             a, b = _pair(item, other)
             if fb.get(("edge", a, b), {}).get("action") == "rejected":
                 continue
-            idf = sum(1.0 / math.log(2 + active[c]["sources"]) for c in shared)
-            score = round((sim or 0.0) + 0.12 * min(idf, 4.0), 4)
-            evidence = [{"concept_id": c, "label": active[c]["label"],
-                         "quote_a": (mine if a == item else theirs.get(other, {})).get(c, {}).get("quote"),
-                         "quote_b": (theirs.get(other, {}) if a == item else mine).get(c, {}).get("quote")}
-                        for c in shared[:SHARED_SHOWN]]
-            candidates.append((score, other, sim, evidence, len(shared)))
-        candidates.sort(key=lambda c: (c[1] not in owned, -c[0], c[1]))      # the owner's pairs are never cut
+            shared = _unsubsumed(set(partners.get(other, [])), active)
+            sim = similarity.get(other)
+            evidence_weight = round(sum(active[c]["weight"] for c in shared), 4)
+            duplicate = sim is not None and sim >= DUPLICATE_SIMILARITY and \
+                _term_overlap(repo, owner, item, other) >= DUPLICATE_OVERLAP
+            verdict = assess(evidence_weight, sim, duplicate=duplicate)
+            if verdict is None and other not in owned:
+                continue
+            strength, kind = verdict or ("moderate", "owner")
+            score = round((sim if sim is not None else 0.5) + 0.15 * min(evidence_weight, 3.0), 4)
+            evidence, seen = [], set()
+            for c in shared:                  # one entry per distinct pair of quotes: no repeated evidence
+                quote_a = (mine if a == item else theirs.get(other, {})).get(c, {}).get("quote")
+                quote_b = (theirs.get(other, {}) if a == item else mine).get(c, {}).get("quote")
+                if (quote_a, quote_b) in seen:
+                    continue
+                seen.add((quote_a, quote_b))
+                evidence.append({"concept_id": c, "label": active[c]["label"], "quote_a": quote_a, "quote_b": quote_b})
+                if len(evidence) >= SHARED_SHOWN:
+                    break
+            data = {"shared": evidence, "shared_count": len(shared), "terms": [active[c]["label"] for c in shared][:8],
+                    "rarest": min((active[c]["sources"] for c in shared), default=None),
+                    "evidence": evidence_weight, "strength": strength, "kind": kind}
+            candidates.append((score, other, sim, data))
+        # the owner's pairs are never cut; then strength, then score
+        candidates.sort(key=lambda c: (c[1] not in owned, STRENGTHS.index(c[3]["strength"]), -c[0], c[1]))
         repo._batch([("DELETE FROM graph_edges WHERE owner_id=? AND (item_a=? OR item_b=?)", (owner, item, item))])
         steps = []
-        for score, other, sim, evidence, count in candidates[:EDGES_PER_ITEM]:
+        for score, other, sim, data in candidates[:EDGES_PER_ITEM]:
             a, b = _pair(item, other)
             steps.append(("INSERT OR REPLACE INTO graph_edges VALUES (?,?,?,?,?,?,?,?,?)",
                           (owner, a, b, live[a], live[b], None if sim is None else round(sim, 4),
-                           json.dumps({"shared": evidence, "shared_count": count}, ensure_ascii=False)[:8000],
-                           score, at)))
+                           json.dumps(data, ensure_ascii=False)[:8000], score, at)))
         if steps:
             repo._batch(steps)
         after = {_pair(item, c[1]) for c in candidates[:EDGES_PER_ITEM]}
@@ -413,23 +623,19 @@ def discover(repo, owner, triggers: list[str], *, limit: int = DISCOVERIES_PER_P
     from ..organize import store
     live = store.visible(repo, owner)
     fb = feedback(repo, owner, "edge")
-    made = 0
+    busy = {i for r in repo._batch([("SELECT item_a, item_b FROM graph_discoveries WHERE owner_id=? AND state='new'",
+                                     (owner,))])[0] for i in r}
     at = now()
-    best = {}
+    best: dict[str, tuple] = {}              # trigger -> its most valuable qualifying pair
     for item in dict.fromkeys(triggers):
-        top = repo._batch([("SELECT max(score) FROM graph_edges WHERE owner_id=? AND (item_a=? OR item_b=?)",
-                            (owner, item, item))])[0][0][0]
-        best[item] = top or 0.0
-    for item in sorted(best, key=lambda i: (-best[i], i)):        # the strongest new connections first
-        if made >= room or item not in live:
+        if item not in live:
             continue
-        rows = repo._batch([("SELECT * FROM graph_edges WHERE owner_id=? AND (item_a=? OR item_b=?) ORDER BY score DESC",
-                             (owner, item, item))])[0]
-        for r in rows:
+        for r in repo._batch([("SELECT * FROM graph_edges WHERE owner_id=? AND (item_a=? OR item_b=?)",
+                               (owner, item, item))])[0]:
             other = r["item_b"] if r["item_a"] == item else r["item_a"]
             data = json.loads(r["shared_json"])
             evidence = [e for e in data["shared"] if e.get("quote_a") and e.get("quote_b")]
-            if (r["score"] < DISCOVERY_SCORE or not evidence or other not in live
+            if (not qualifies(data) or not evidence or other not in live
                     or ("edge", r["item_a"], r["item_b"]) in fb):
                 continue
             known = repo._batch([
@@ -438,13 +644,59 @@ def discover(repo, owner, triggers: list[str], *, limit: int = DISCOVERIES_PER_P
                  (owner, r["item_a"], r["item_b"]))])
             if known[0] or known[1]:
                 continue
-            repo._batch([("INSERT INTO graph_discoveries VALUES (?,?,?,?,?,?,?, 'new', ?, ?)",
-                          (owner, new_id(), r["item_a"], r["item_b"], item, r["score"],
-                           json.dumps({"shared": evidence[:SHARED_SHOWN], "similarity": r["similarity"]},
-                                      ensure_ascii=False)[:8000], at, at))])
-            made += 1
+            value = r["score"] + _novelty(repo, owner, r["item_a"], r["item_b"])
+            if item not in best or value > best[item][0]:
+                best[item] = (value, r, evidence, data)
+    made = 0
+    for item, (value, r, evidence, data) in sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0])):
+        if made >= room:
             break
+        if r["item_a"] in busy or r["item_b"] in busy:       # one open discovery per item: no near-repeats
+            continue
+        repo._batch([("INSERT INTO graph_discoveries VALUES (?,?,?,?,?,?,?, 'new', ?, ?)",
+                      (owner, new_id(), r["item_a"], r["item_b"], item, r["score"],
+                       json.dumps({"shared": evidence[:SHARED_SHOWN], "similarity": r["similarity"],
+                                   "terms": data.get("terms", []), "rarest": data.get("rarest"),
+                                   "strength": data.get("strength"), "kind": data.get("kind")},
+                                  ensure_ascii=False)[:8000], at, at))])
+        busy |= {r["item_a"], r["item_b"]}
+        made += 1
     return made
+
+
+def qualifies(data: dict) -> bool:
+    """A discovery must be a strong, evidence-backed connection between different texts (not a repost)."""
+    return data.get("strength") == "strong" and data.get("kind") == "shared_concepts" and \
+        data.get("evidence", 0) >= STRONG_EVIDENCE
+
+
+def still_qualifies(repo, owner, a: str, b: str) -> bool:
+    """An open discovery is shown only while its connection still qualifies (rules, sources or feedback change)."""
+    first, second = _pair(a, b)
+    row = repo._batch([("SELECT shared_json FROM graph_edges WHERE owner_id=? AND item_a=? AND item_b=?",
+                        (owner, first, second))])[0]
+    return bool(row) and qualifies(json.loads(row[0][0]))
+
+
+def origin(repo, owner, item_id) -> tuple[str, str | None]:
+    """(kind, author): a starred repository's owner or a post's author handle (for novelty, never shown)."""
+    rows = repo._batch([("SELECT full_name FROM github_repos WHERE owner_id=? AND item_id=?", (owner, item_id)),
+                        ("SELECT json_extract(r.content_json,'$.author.author') FROM items i JOIN item_revisions r ON "
+                         "r.owner_id=i.owner_id AND r.id=i.current_revision_id WHERE i.owner_id=? AND i.id=?",
+                         (owner, item_id))])
+    if rows[0]:
+        return "readme", (rows[0][0][0] or "").split("/")[0].casefold() or None
+    author = (rows[1][0][0] or "").casefold() if rows[1] else ""
+    return "post", author or None
+
+
+def _novelty(repo, owner, a: str, b: str) -> float:
+    """A post and a repository, or two authors, connect more than two posts by the same person."""
+    (kind_a, author_a), (kind_b, author_b) = origin(repo, owner, a), origin(repo, owner, b)
+    value = 0.15 if kind_a != kind_b else 0.0
+    if author_a and author_a == author_b:
+        value -= 0.2
+    return value
 
 
 # --- the background pass -------------------------------------------------------------------------------------------
@@ -496,7 +748,7 @@ def rebuild_edges(repo, owner, model: str | None) -> int:
 def erase(repo, owner) -> tuple[str, ...]:
     tables = ("learning_suggestions", "recommendation_feedback", "concept_progress", "graph_discoveries",
               "graph_feedback", "graph_edges", "graph_mentions", "graph_concepts", "graph_sources",
-              "answer_citation_checks")
+              "answer_citation_checks", "knowledge_explanations")
     repo._batch([(f"DELETE FROM {t} WHERE owner_id=?", (owner,)) for t in tables])
     return tables
 
@@ -537,7 +789,9 @@ def neighbours(repo, owner, item_id) -> list[dict]:
         outdated = bool(f) and (f.get("revision_a"), f.get("revision_b")) != (live[r["item_a"]], live[r["item_b"]])
         out.append({"item_id": other, "score": r["score"], "similarity": r["similarity"], "shared": data["shared"],
                     "shared_count": data["shared_count"], "relation": relation, "relation_origin": origin,
-                    "feedback": f["action"] if f else None, "feedback_outdated": outdated})
+                    "feedback": f["action"] if f else None, "feedback_outdated": outdated}
+                   | edge_view(data, r["similarity"]))
+    out.sort(key=lambda e: (STRENGTHS.index(e["strength"]), -e["score"]))
     return out
 
 
@@ -559,7 +813,7 @@ def graph_context(repo, owner, anchors: list[str], *, limit: int = 3) -> dict[st
                 tier = 0
             elif e["relation_origin"] == "model":
                 tier = 1
-            elif e["score"] >= DISCOVERY_SCORE and e["shared_count"] >= 2:
+            elif e["strength"] == "strong" and e["kind"] == "shared_concepts":
                 tier = 2
             else:
                 continue

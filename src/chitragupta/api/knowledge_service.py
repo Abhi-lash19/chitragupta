@@ -12,9 +12,9 @@ from ..dev_database import open_library
 from .errors import ApiError
 
 READS = {"knowledge_overview", "knowledge_concept", "item_concepts", "list_discoveries", "learning_path",
-         "list_suggestions", "citation_checks", "web_search_status"}
+         "list_suggestions", "citation_checks", "web_search_status", "concept_explanation", "pair_explanation"}
 WRITES = {"graph_feedback", "update_discovery", "set_concept_progress", "correct_recommendation"}
-ACTIONS = {"generate_suggestions"}
+ACTIONS = {"generate_suggestions", "explain_concept", "explain_pair"}
 OPERATIONS = READS | WRITES | ACTIONS
 
 
@@ -41,6 +41,13 @@ class Knowledge:
             issue = self.service.learn.setup_issue()
             if issue is not None:
                 raise SafeError(issue)
+            if operation == "explain_concept":
+                from ..knowledge import explain
+                return explain.generate(self.runs, self.provider_factory, owner, "concept", arguments["concept_id"])
+            if operation == "explain_pair":
+                from ..knowledge import explain
+                return explain.generate(self.runs, self.provider_factory, owner, "pair", arguments["a_id"],
+                                        arguments["b_id"])
             from ..knowledge import learning_path
             result = learning_path.generate(self.runs, self.provider_factory, owner, arguments["concept_id"])
             return result | {"created_at": None}
@@ -89,7 +96,9 @@ class Knowledge:
         if operation == "list_discoveries":
             rows = repo._batch([("SELECT id FROM graph_discoveries WHERE owner_id=? AND state='new' "
                                  "ORDER BY score DESC, created_at DESC LIMIT 10", (owner,))])[0]
-            found = [d for d in (self._discovery(repo, owner, r[0], missing_ok=True) for r in rows) if d]
+            from ..knowledge import graph
+            found = [d for d in (self._discovery(repo, owner, r[0], missing_ok=True) for r in rows)
+                     if d and graph.still_qualifies(repo, owner, d["item_a"]["id"], d["item_b"]["id"])]
             return {"discoveries": found, "open": len(found)}
         if operation == "learning_path":
             return self._path(repo, owner, learning_path.recommendations(repo, owner))
@@ -103,6 +112,13 @@ class Knowledge:
                                  (owner, arguments["message_id"]))])[0]:
                 raise SafeError("not_found")
             return citations.checks(repo, owner, arguments["feature"], arguments["message_id"])
+        if operation == "concept_explanation":
+            from ..knowledge import explain
+            graph.concept(repo, owner, arguments["concept_id"])            # owner-scoped existence
+            return {"explanation": explain.read(repo, owner, "concept", arguments["concept_id"])}
+        if operation == "pair_explanation":
+            from ..knowledge import explain
+            return {"explanation": explain.read(repo, owner, "pair", arguments["a_id"], arguments["b_id"])}
         if operation == "web_search_status":
             from ..research import search
             issue = search.web_search_issue()
@@ -125,14 +141,22 @@ class Knowledge:
                 return None                           # an item was removed since: not shown
             raise SafeError("not_found")
         data = json.loads(r["evidence_json"])
+        from ..knowledge import graph
+        terms = data.get("terms") or [s["label"] for s in data.get("shared", [])]
+        why = graph.why_connected(data.get("kind") or "shared_concepts", terms, data.get("similarity"),
+                                  rare=data.get("rarest"))
         return {"id": r["id"], "state": r["state"], "score": r["score"], "similarity": data.get("similarity"),
+                "why": why, "terms": terms[:6],
                 "item_a": summaries[r["item_a"]], "item_b": summaries[r["item_b"]], "trigger_item_id": r["trigger_item"],
                 "shared": data.get("shared", []), "created_at": r["created_at"]}
 
     def _path(self, repo, owner, path: dict) -> dict:
         ids = [e["item_id"] for rec in path["next"] for e in rec["items"]]
         summaries = self._summaries(repo, owner, ids)
+        explained = {r[0] for r in repo._batch([("SELECT a_id FROM knowledge_explanations WHERE owner_id=? AND "
+                                                 "target='concept'", (owner,))])[0]}
         for rec in path["next"]:
+            rec["explained"] = rec["id"] in explained
             rec["items"] = [{"item": summaries[e["item_id"]], "quote": e["quote"]} for e in rec["items"]
                             if e["item_id"] in summaries]
         return path

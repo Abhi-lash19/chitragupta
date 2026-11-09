@@ -23,4 +23,4 @@ chitragupta = "chitragupta.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-chitragupta = ["migrations/*.sql"]
+chitragupta = ["migrations/*.sql", "knowledge/common_words.txt"]

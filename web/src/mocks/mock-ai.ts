@@ -361,7 +361,13 @@ export class MockAi {
       return [{ item: this.summary(e), similarity, reasons, relation, relation_origin: origin, uncertain, confidence: typed?.confidence ?? null,
         explanation: typed?.explanation ?? null,
         outdated: Boolean(typed && typed.revision !== `${entry.detail.current_revision_id}|${e.detail.current_revision_id}`),
-        feedback: feedback?.action ?? null, feedback_outdated: Boolean(feedback?.outdated), shared_concepts: shared }];
+        feedback: feedback?.action ?? null, feedback_outdated: Boolean(feedback?.outdated), shared_concepts: shared,
+        // D-80: like links.py, a neighbour with shared concepts is backed by evidence; one by wording alone is weak.
+        strength: feedback?.action === "confirmed" || feedback?.action === "corrected" ? "strong" as const
+          : shared.length ? "moderate" as const : "weak" as const,
+        kind: shared.length ? "shared_concepts" as const : "similar" as const,
+        why: shared.length ? `Both discuss ${shared.slice(0, 3).map((s) => `"${s.label}"`).join(", ")} (meaning similarity ${similarity.toFixed(2)}).`
+          : `Their wording is close in meaning (meaning similarity ${similarity.toFixed(2)}), but they share no specific term, so this is a possible link rather than an established relationship.` }];
     });
     return structuredClone({ item_id: id, connections, embeddings_ready: true });
   }

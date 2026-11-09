@@ -115,58 +115,147 @@ def _memory_texts(repo, owner) -> list[str]:
 
 
 def _items_for(repo, owner, concept_id, live, limit=3) -> list[dict]:
-    out = []
+    """Up to ``limit`` saved items that mention the concept, best first, preferring different authors."""
+    picked, authors, spare = [], set(), []
     for r in repo._batch([("SELECT item_id, quote FROM graph_mentions WHERE owner_id=? AND concept_id=? AND "
                            "item_id IS NOT NULL ORDER BY weight DESC LIMIT 30", (owner, concept_id))])[0]:
-        if r[0] in live and r[0] not in {o["item_id"] for o in out}:
-            out.append({"item_id": r[0], "quote": r[1]})
-        if len(out) >= limit:
+        if r[0] not in live or r[0] in {o["item_id"] for o in picked + spare}:
+            continue
+        kind, author = graph.origin(repo, owner, r[0])
+        entry = {"item_id": r[0], "quote": r[1], "kind": kind}
+        if author and author in authors:
+            spare.append(entry)
+            continue
+        authors.add(author)
+        picked.append(entry)
+        if len(picked) >= limit:
             break
+    return (picked + spare)[:limit]
+
+
+def _concept_sources(repo, owner, active, live) -> dict[str, set]:
+    """Active concept -> the saved items (and research extracts) that mention it, live items only."""
+    out: dict[str, set] = {}
+    for r in repo._batch([("SELECT concept_id, kind, source_id, item_id FROM graph_mentions WHERE owner_id=?",
+                           (owner,))])[0]:
+        if r[0] in active and (r[3] is None or r[3] in live):
+            out.setdefault(r[0], set()).add(r[3] or f"{r[1]}:{r[2]}")
     return out
 
 
+def _association(a: set, b: set) -> float:
+    """How strongly two concepts go together in the library (cosine of their source sets)."""
+    return len(a & b) / math.sqrt(len(a) * len(b)) if a and b else 0.0
+
+
 def recommendations(repo, owner, *, at: datetime | None = None) -> dict:
-    """The owner's marked concepts and the next concepts to look at, each with its reasons and evidence."""
+    """The owner's marked concepts and the next concepts to look at, each with why, its evidence and a next step.
+
+    D-80: candidates must be specific (a broad single-word topic such as "Linux" is not a next step), appear in at
+    least two saved items, and be associated with the owner's *learning*/*known* marks (cosine of the sources they
+    share, so a concept that is everywhere does not win by size). *Not interested* marks and "not relevant"
+    corrections push their close neighbours down. With nothing marked, the start list is what the owner saved most
+    about (``basis: library``). Similar picks are skipped: a recommendation never repeats another's words or items.
+    Nothing is inferred about mastery."""
     from ..organize import store
     at = at or datetime.now(timezone.utc)
     active = graph.active_concepts(repo, owner)
     marks = progress(repo, owner)
     live = store.visible(repo, owner)
     blocked = _blocked(repo, owner, at)
-    seeds = {c: (1.0 if s == "learning" else 0.6) for c, s in marks.items() if s in ("learning", "known") and c in active}
+    never = {r[0] for r in repo._batch([("SELECT concept_id FROM recommendation_feedback WHERE owner_id=? AND "
+                                         "action='not_relevant'", (owner,))])[0]}
+    sources = _concept_sources(repo, owner, active, live)
+    seeds = {c: (1.0 if s == "learning" else 0.6) for c, s in marks.items() if s in ("learning", "known") and c in sources}
+    negative = {c: 0.8 for c, s in marks.items() if s == "not_interested" and c in sources}
+    negative |= {c: 0.5 for c in never if c in sources and c not in negative}
     memories = _memory_texts(repo, owner)
-    scores: Counter = Counter()
-    because: dict[str, list[str]] = {}
-    for seed, weight in seeds.items():
-        for other, shared in graph.co_mentioned(repo, owner, [seed], active).items():
-            scores[other] += weight * shared / math.sqrt(active[other]["sources"])
-            because.setdefault(other, []).append(seed)
-    basis = "progress"
-    if not seeds:
-        basis = "recent"           # nothing marked yet: concepts in the most recently saved items, labelled so
-        recent = [r[0] for r in repo._batch([("SELECT item_id FROM graph_sources WHERE owner_id=? AND item_id IS NOT NULL "
-                                              "ORDER BY updated_at DESC LIMIT 15", (owner,))])[0] if r[0] in live]
-        for item in recent:
-            for c in graph.item_concepts(repo, owner, item, limit=6):
-                scores[c["id"]] += 1.0 / math.sqrt(c["sources"])
-    for concept_id in list(scores):
-        if concept_id in marks or concept_id in blocked or concept_id not in active:
-            del scores[concept_id]
+    total = graph.total_sources(repo, owner)
+    scores: dict[str, float] = {}
+    because: dict[str, list[tuple[float, str]]] = {}
+    for concept_id, found in sources.items():
+        c = active[concept_id]
+        items = {s for s in found if ":" not in s}
+        if (concept_id in marks or concept_id in blocked or len(items) < 2
+                or (c["broad"] and " " not in c["key"])):
             continue
-        if any(active[concept_id]["label"].casefold() in m for m in memories):
-            scores[concept_id] *= 1.3
-    ranked = sorted(scores.items(), key=lambda kv: (-kv[1], active[kv[0]]["label"]))[:RECOMMENDATIONS]
+        quality = 0.5 + 0.5 * min(1.0, c["weight"])
+        if seeds:
+            links = [(w * _association(sources[s], found), s) for s, w in seeds.items()]
+            score = sum(v for v, _ in links)
+            if score <= 0:
+                continue
+            because[concept_id] = sorted(((v, s) for v, s in links if v > 0), reverse=True)
+        else:
+            score = math.log2(1 + len(items))
+        score -= sum(w * _association(sources[n], found) for n, w in negative.items())
+        if score <= 0:
+            continue
+        if any(c["label"].casefold() in m for m in memories):
+            score *= 1.3
+        scores[concept_id] = score * quality
+    chosen: list[str] = []
+    marked_keys = [active[c]["key"] for c in marks if c in active]
+    for concept_id in sorted(scores, key=lambda c: (-scores[c], active[c]["label"])):
+        key, found = active[concept_id]["key"], sources[concept_id]
+        if any(f" {m} " in f" {key} " or f" {key} " in f" {m} " for m in marked_keys):
+            continue                                  # only restates something the owner already marked
+        if any(f" {key} " in f" {active[o]['key']} " or f" {active[o]['key']} " in f" {key} "
+               or len(found & sources[o]) / len(found | sources[o]) >= 0.5 for o in chosen):
+            continue                                  # the same idea in other words, or the same few posts
+        chosen.append(concept_id)
+        if len(chosen) >= RECOMMENDATIONS:
+            break
+    basis = "progress" if seeds else "library"
+    out = []
+    for concept_id in chosen:
+        c = active[concept_id]
+        evidence = _items_for(repo, owner, concept_id, live)
+        reasons = [s for _, s in because.get(concept_id, [])][:3]
+        found = {s for s in sources[concept_id] if ":" not in s}
+        authors = {graph.origin(repo, owner, i)[1] for i in found} - {None}
+        repos = [i for i in found if graph.origin(repo, owner, i)[0] == "readme"]
+        out.append({"id": concept_id, "label": c["label"], "score": round(scores[concept_id], 4),
+                    "because": [{"id": s, "label": active[s]["label"]} for s in reasons],
+                    "items": evidence,
+                    "memory_match": any(c["label"].casefold() in m for m in memories),
+                    "why": _why(c["label"], [active[s]["label"] for s in reasons], marks, reasons, len(found),
+                                len(authors), len(repos)),
+                    "evidence": {"items": len(found), "authors": len(authors), "repositories": len(repos)},
+                    "next_step": _next_step(c["label"], evidence)})
     return {
         "basis": basis,
         "progress": sorted(({"id": c, "label": active[c]["label"] if c in active else _label(repo, owner, c),
                              "status": s, "active": c in active} for c, s in marks.items()),
                            key=lambda p: (STATUSES.index(p["status"]), p["label"])),
-        "next": [{"id": c, "label": active[c]["label"], "score": round(score, 4),
-                  "because": [{"id": s, "label": active[s]["label"]} for s in dict.fromkeys(because.get(c, []))][:3],
-                  "items": _items_for(repo, owner, c, live),
-                  "memory_match": any(active[c]["label"].casefold() in m for m in memories)}
-                 for c, score in ranked],
+        "next": out,
     }
+
+
+def _why(label, seed_labels, marks, seed_ids, items, authors, repos) -> str:
+    """Plain English: why this concept is recommended, from counts the owner can check (no model)."""
+    saved = f"{items} of your saved items" + (f" from {authors} different authors" if authors > 1 else "")
+    if repos:
+        saved += f", including {repos} starred repositor{'y' if repos == 1 else 'ies'}"
+    if seed_labels:
+        status = {"learning": "you are learning", "known": "you know"}
+        first = f'"{seed_labels[0]}" ({status.get(marks.get(seed_ids[0]), "you marked")})'
+        more = f" and {len(seed_labels) - 1} more of your marked concepts" if len(seed_labels) > 1 else ""
+        return f'"{label}" keeps appearing next to {first}{more}; it is in {saved}.'
+    return f'You saved several things about "{label}": it is in {saved}.'
+
+
+def _next_step(label: str, evidence: list[dict]) -> dict:
+    """A concrete first action from the owner's own library: a repository to try, or the clearest saved post."""
+    for e in evidence:
+        if e["kind"] == "readme":
+            return {"action": "explore_repository", "item_id": e["item_id"],
+                    "text": f'Open the starred repository that uses "{label}" and try its example.'}
+    if evidence:
+        return {"action": "read", "item_id": evidence[0]["item_id"],
+                "text": f'Read the saved post that mentions "{label}" most directly, then mark it Learning '
+                        f'if you want experiments for it.'}
+    return {"action": "explain", "item_id": None, "text": f'Ask for an explanation of "{label}".'}
 
 
 def _label(repo, owner, concept_id) -> str:

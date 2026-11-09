@@ -196,8 +196,10 @@ export class MockGraph {
   private discovery(d: MockDiscovery): Discovery {
     const a = this.entries.get(d.a)!, b = this.entries.get(d.b)!;
     const shared = this.shared(d.a, d.b).map((s) => ({ concept_id: s.concept_id, label: s.label, quote_a: s.quote_here, quote_b: s.quote_there }));
+    const terms = shared.map((s) => s.label);
     return structuredClone({ id: d.id, state: d.state, score: d.score, similarity: 0.71, item_a: this.summary(a), item_b: this.summary(b),
-      trigger_item_id: d.b, shared, created_at: d.created_at });
+      trigger_item_id: d.b, shared, created_at: d.created_at, terms,
+      why: `Both discuss ${terms.slice(0, 3).map((t) => `"${t}"`).join(", ")} (meaning similarity 0.71).` });
   }
 
   listDiscoveries(): DiscoveryList {
@@ -219,6 +221,21 @@ export class MockGraph {
 
   // ---- learning path ---------------------------------------------------------------------------
 
+  // D-80: why, evidence counts and a next step, as learning_path.py words them (from counts, no model).
+  private explained(id: string, because: string[]) {
+    const items = this.live(id).length, label = this.label(id);
+    const first = this.live(id)[0];
+    return {
+      why: because.length ? `"${label}" keeps appearing next to "${because[0]}" (you are learning); it is in ${items} of your saved items.`
+        : `You saved several things about "${label}": it is in ${items} of your saved items.`,
+      evidence: { items, authors: items, repositories: 0 },
+      next_step: { action: first ? "read" as const : "explain" as const, item_id: first?.itemId ?? null,
+        text: first ? `Read the saved post that mentions "${label}" most directly, then mark it Learning if you want experiments for it.`
+          : `Ask for an explanation of "${label}".` },
+      explained: false,
+    };
+  }
+
   learningPath(): LearningPath {
     const ids = this.ids();
     const marked = ids.filter((id) => this.progress.get(id) === "learning" || this.progress.get(id) === "known");
@@ -231,13 +248,14 @@ export class MockGraph {
         const because = marked.filter((m) => this.together(id, m) > 0);
         const score = because.reduce((sum, m) => sum + this.together(id, m), 0) / Math.max(this.live(id).length, 1);
         return { id, label: this.label(id), score: Math.round(score * 1000) / 1000, because: because.map((m) => ({ id: m, label: this.label(m) })),
-          items: evidence(id), memory_match: false };
+          items: evidence(id), memory_match: false, ...this.explained(id, because.map((m) => this.label(m))) };
       }).filter((r) => r.because.length).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, 5);
     } else {
-      next = open.slice(0, 5).map((id) => ({ id, label: this.label(id), score: 0.5, because: [], items: evidence(id), memory_match: false }));
+      next = open.slice(0, 5).map((id) => ({ id, label: this.label(id), score: 0.5, because: [], items: evidence(id), memory_match: false,
+        ...this.explained(id, []) }));
     }
     return structuredClone({
-      basis: marked.length ? "progress" as const : "recent" as const, next,
+      basis: marked.length ? "progress" as const : "library" as const, next,
       progress: [...this.progress].map(([id, status]) => ({ id, label: this.label(id), status, active: this.active(id) })),
     });
   }
