@@ -1,7 +1,7 @@
 // S5 Connections on an item page in mock mode (UI evidence only). Reading is free and never names a relationship;
 // typing and explaining are owner actions whose labels are shown as model judgements; failures name their code.
 import type { Page } from "@playwright/test";
-import { DATA, ITEMS, axeViolations, expect, ready, targetOffenders, test } from "./support";
+import { DATA, ITEMS, axeViolations, expect, ready, targetOffenders, test, openOrganize } from "./support";
 
 test.beforeEach(({}, info) => {
   test.skip(!["mobile-360", "desktop-1024"].includes(info.project.name), "connection flows run at 360 and 1024 px");
@@ -11,7 +11,7 @@ const card = (page: Page) => page.getByTestId("item-connections");
 const rows = (page: Page) => card(page).getByRole("list", { name: "Connected items" }).locator(":scope > li");
 
 test("connections read for free, then are typed and explained as model judgements", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready#connections`);
   await ready(page, "ready");
   await expect(rows(page)).toHaveCount(4);
   await expect(rows(page).first().getByTestId("connection-reasons")).toContainText("similar in meaning");
@@ -34,14 +34,14 @@ test("connections read for free, then are typed and explained as model judgement
 });
 
 test("typing and explaining fail visibly: Sarvam off, or the provider failing (HTTP 502)", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}`);
+  await page.goto(`/items/${ITEMS.typical}#connections`);
   await ready(page, "ready");
   await expect(rows(page)).toHaveCount(4);
   await card(page).getByRole("button", { name: "Type these connections" }).click();
   await expect(card(page).getByText("Sarvam is turned off on this server. Start it with Learn enabled. (learn_disabled)")).toBeVisible();
   await expect(card(page).getByText(/model judgement ·/)).toHaveCount(0);
 
-  await page.goto(`/items/${ITEMS.typical}?scenario=ai-failing`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=ai-failing#connections`);
   await ready(page, "ready");
   await rows(page).first().getByRole("button", { name: /^Explain how this relates to / }).click();
   await expect(card(page).getByText("Sarvam failed while doing this. Anything it charged is recorded in the allowance. Try again later. (ai_provider_failed)")).toBeVisible();
@@ -51,7 +51,7 @@ test("typing and explaining fail visibly: Sarvam off, or the provider failing (H
 // D-78: the owner's feedback on a connection. Confirm keeps it, Correct relation replaces the model's type (shown as
 // set by you), Reject hides it (undoable at once); shared concepts quote both items exactly; doubt is shown.
 test("the owner confirms, corrects and rejects connections; shared concepts quote both items", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready#connections`);
   await ready(page, "ready");
   await expect(rows(page)).toHaveCount(4);
   await card(page).getByRole("button", { name: "Type these connections" }).click();
@@ -99,16 +99,18 @@ test("the owner confirms, corrects and rejects connections; shared concepts quot
 });
 
 test("feedback given before the item changed says so", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.conflict}`);
+  await page.goto(`/items/${ITEMS.conflict}#connections`);
   await ready(page, "ready");
   const first = rows(page).first();
   const title = (await first.getByRole("link").innerText()).trim();
   await first.getByRole("button", { name: `Confirm the connection to ${title}` }).click();
   await expect(first.getByText("Confirmed by you")).toBeVisible();
   await expect(first.getByText("Your feedback was given on an older version")).toHaveCount(0);
+  await openOrganize(page);
   await page.getByRole("radio", { name: /Revision 3/ }).check();
   await page.getByRole("button", { name: "Show this revision" }).click();
   await expect(page.getByRole("group", { name: "Revisions" }).getByText("Your choice", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Connections" }).click();
   // Any later feedback rereads the list: the earlier confirmation is now marked as given on an older version.
   const second = rows(page).nth(1);
   await second.getByRole("button", { name: /^Confirm the connection to / }).click();

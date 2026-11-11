@@ -1,15 +1,15 @@
 // Section 11 mock-browser interaction flows (UI evidence only; never P2-05 backend security evidence).
 import { IMAGE_PREFERENCE_KEY } from "../../src/lib/images";
 import { MOCK_LAUNCH_TOKEN } from "../../src/mocks/mock-client";
-import { ITEMS, expect, ready, test } from "./support";
+import { ITEMS, expect, ready, test, openOrganize } from "./support";
 
 test.beforeEach(({}, info) => {
   test.skip(!["mobile-360", "desktop-1024"].includes(info.project.name), "interaction flows run at 360 and 1024 px");
 });
 
-// All posts (/library) holds the paged, filterable list since D-72; Home (/) is the topic map.
+// Saved > Posts (/library?view=posts) holds the paged, filterable list since D-72; Home (/) is the topic map.
 test("load more pages to the 200-item cap, then asks to refine", async ({ page }) => {
-  await page.goto("/library");
+  await page.goto("/library?view=posts");
   await ready(page, "ready");
   const rows = page.locator("main ul > li");
   for (let shown = 25; shown < 200; shown += 25) {
@@ -21,7 +21,7 @@ test("load more pages to the 200-item cap, then asks to refine", async ({ page }
 });
 
 test("filters narrow results and reset restores them", async ({ page }) => {
-  await page.goto("/library");
+  await page.goto("/library?view=posts");
   await ready(page, "ready");
   await page.getByRole("button", { name: /^Filters/ }).click();   // below 1280 px filters live in a sheet
   await page.getByRole("combobox", { name: "Content" }).selectOption("metadata_only");
@@ -47,12 +47,14 @@ test("long text expands and collapses", async ({ page }) => {
 test("triage saves, and a 412 version conflict is explained", async ({ page }) => {
   await page.goto(`/items/${ITEMS.typical}`);
   await ready(page, "ready");
+  await openOrganize(page);
   await page.getByRole("textbox", { name: "Your title" }).fill("Read before the prototype");
   await page.getByRole("button", { name: "Save triage" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Read before the prototype" })).toBeVisible();
 
   await page.goto(`/items/${ITEMS.typical}?scenario=annotation-conflict`);
   await ready(page, "ready");
+  await openOrganize(page);
   await page.getByRole("button", { name: "Save triage" }).click();
   await expect(page.getByText("This item changed elsewhere.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reload item" })).toBeVisible();
@@ -61,6 +63,7 @@ test("triage saves, and a 412 version conflict is explained", async ({ page }) =
 test("revision choice succeeds, and a 409 revision change is explained", async ({ page }) => {
   await page.goto(`/items/${ITEMS.conflict}`);
   await ready(page, "ready");
+  await openOrganize(page);
   await page.getByRole("radio", { name: /Revision 3/ }).check();
   await expect(page.getByText("Update 2: the author revised this claim")).toBeVisible();
   await page.getByRole("button", { name: "Show this revision" }).click();
@@ -69,6 +72,7 @@ test("revision choice succeeds, and a 409 revision change is explained", async (
 
   await page.goto(`/items/${ITEMS.conflict}?scenario=revision-changed`);
   await ready(page, "ready");
+  await openOrganize(page);
   await page.getByRole("radio", { name: /Revision 2/ }).check();
   await page.getByRole("button", { name: "Show this revision" }).click();
   await expect(page.getByText("The current revision changed since you opened this item.")).toBeVisible();
@@ -77,6 +81,7 @@ test("revision choice succeeds, and a 409 revision change is explained", async (
 test("remove and restore an item", async ({ page }) => {
   await page.goto(`/items/${ITEMS.typical}`);
   await ready(page, "ready");
+  await openOrganize(page);
   await page.getByRole("button", { name: "Remove from library" }).click();
   await expect(page.getByText("Removed", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Restore to library" }).click();
@@ -142,7 +147,7 @@ test("library cards show eligible images and nothing for other media", async ({ 
 });
 
 test("unlock explains a rejected token, exchanges the launch token, and end session returns to unlock", async ({ page }) => {
-  await page.goto("/library?scenario=unauthenticated");
+  await page.goto("/library?view=posts&scenario=unauthenticated");
   await ready(page, "error");
   await page.getByRole("link", { name: "Unlock" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your library" })).toBeVisible();
@@ -154,10 +159,13 @@ test("unlock explains a rejected token, exchanges the launch token, and end sess
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();   // unlocking lands on Home
   await ready(page, "ready");
-  await page.getByRole("link", { name: "Data" }).first().click();
+  const more = page.getByRole("button", { name: "More" });   // phones keep Import and Data under More
+  const phone = await more.isVisible();
+  if (phone) await more.click();
+  await page.getByRole("link", { name: phone ? "Data controls" : "Data", exact: true }).click();
   await page.getByRole("button", { name: "End session" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your library" })).toBeVisible();
-  await page.getByRole("link", { name: "All posts" }).first().click();   // the ended session no longer reads data
+  await page.getByRole("link", { name: "Knowledge", exact: true }).first().click();   // the ended session no longer reads data
   await expect(page.getByRole("heading", { name: "Your session has ended" })).toBeVisible();
 });
 

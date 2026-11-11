@@ -83,6 +83,12 @@ export const ITEMS = {
     && e.detail.conflict_count === 0),
 };
 
+/** Item pages (v2): Organize sits beside the views from 1280 px and is a view of its own below that. */
+export async function openOrganize(page: Page) {
+  const tab = page.getByRole("tab", { name: "Organize" });
+  if (await tab.isVisible()) await tab.click();
+}
+
 export async function ready(page: Page, state?: string) {
   const selector = state ? `[data-ui-state="${state}"]` : "[data-ui-state]";
   await expect(page.locator(selector).first()).toBeVisible();

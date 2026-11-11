@@ -12,7 +12,7 @@ const learnAnswers = (page: Page) => page.getByRole("region", { name: "Learn", e
 const askAnswers = (page: Page) => page.getByRole("list", { name: "Ask conversation", exact: true }).locator("li[data-role=assistant]");
 
 test("Learn: the linked context chip names its link, and the citation check sits apart from the answer", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready#learn`);
   await ready(page, "ready");
   await page.getByRole("region", { name: "Learn", exact: true }).getByRole("button", { name: "Explain this post simply" }).click();
   const answer = learnAnswers(page).first();

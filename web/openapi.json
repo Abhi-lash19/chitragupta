@@ -2063,6 +2063,40 @@
         "title": "ConceptNode",
         "type": "object"
       },
+      "ConceptPairEvidence": {
+        "additionalProperties": false,
+        "description": "One line of the concept map: the saved sources that mention both concepts, with exact quotes.",
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/PairSide"
+          },
+          "b": {
+            "$ref": "#/components/schemas/PairSide"
+          },
+          "shared": {
+            "description": "Saved sources that mention both (the line's weight)",
+            "minimum": 0.0,
+            "title": "Shared",
+            "type": "integer"
+          },
+          "sources": {
+            "description": "Up to 12 of them, strongest mentions first",
+            "items": {
+              "$ref": "#/components/schemas/SharedSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "shared",
+          "sources"
+        ],
+        "title": "ConceptPairEvidence",
+        "type": "object"
+      },
       "Connections": {
         "additionalProperties": false,
         "properties": {
@@ -8112,6 +8146,26 @@
         "title": "PairExplanationView",
         "type": "object"
       },
+      "PairSide": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "PairSide",
+        "type": "object"
+      },
       "PathEntry": {
         "additionalProperties": false,
         "properties": {
@@ -11043,6 +11097,63 @@
         "title": "SharedEvidence",
         "type": "object"
       },
+      "SharedSource": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The saved post or repository, if the source is one"
+          },
+          "kind": {
+            "enum": [
+              "post",
+              "readme",
+              "evidence"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "quote_a": {
+            "description": "The exact text concept a was found in",
+            "title": "Quote A",
+            "type": "string"
+          },
+          "quote_b": {
+            "description": "The exact text concept b was found in",
+            "title": "Quote B",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The research session, if the source is a research extract",
+            "title": "Session Id"
+          }
+        },
+        "required": [
+          "kind",
+          "item",
+          "session_id",
+          "quote_a",
+          "quote_b"
+        ],
+        "title": "SharedSource",
+        "type": "object"
+      },
       "SharedTopicReason": {
         "additionalProperties": false,
         "properties": {
@@ -13662,6 +13773,117 @@
           }
         },
         "summary": "Erase Library"
+      }
+    },
+    "/api/v1/github/repos": {
+      "get": {
+        "description": "Starred repositories in the library (unstarred ones are kept and marked), most recently starred first.",
+        "operationId": "listGitHubRepos",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "List Github Repos"
       }
     },
     "/api/v1/github/repos/{item_id}": {
@@ -17041,6 +17263,97 @@
           }
         },
         "summary": "Knowledge Overview"
+      }
+    },
+    "/api/v1/knowledge/concepts/{a_id}/shared/{b_id}": {
+      "get": {
+        "description": "The saved sources behind one line of the concept map, with the exact text of both concepts (no provider).",
+        "operationId": "getConceptPairEvidence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "a_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "A Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "b_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "B Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptPairEvidence"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Concept Pair Evidence"
       }
     },
     "/api/v1/knowledge/concepts/{concept_id}": {

@@ -262,6 +262,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/github/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Github Repos
+         * @description Starred repositories in the library (unstarred ones are kept and marked), most recently starred first.
+         */
+        get: operations["listGitHubRepos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/github/repos/{item_id}": {
         parameters: {
             query?: never;
@@ -749,6 +769,26 @@ export interface paths {
         };
         /** Knowledge Overview */
         get: operations["getKnowledgeGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/concepts/{a_id}/shared/{b_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Concept Pair Evidence
+         * @description The saved sources behind one line of the concept map, with the exact text of both concepts (no provider).
+         */
+        get: operations["getConceptPairEvidence"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2667,6 +2707,24 @@ export interface components {
              * @description Saved sources that mention it
              */
             sources: number;
+        };
+        /**
+         * ConceptPairEvidence
+         * @description One line of the concept map: the saved sources that mention both concepts, with exact quotes.
+         */
+        ConceptPairEvidence: {
+            a: components["schemas"]["PairSide"];
+            b: components["schemas"]["PairSide"];
+            /**
+             * Shared
+             * @description Saved sources that mention both (the line's weight)
+             */
+            shared: number;
+            /**
+             * Sources
+             * @description Up to 12 of them, strongest mentions first
+             */
+            sources: components["schemas"]["SharedSource"][];
         };
         /** Connections */
         Connections: {
@@ -4792,6 +4850,13 @@ export interface components {
         PairExplanationView: {
             explanation: components["schemas"]["PairExplanation"] | null;
         };
+        /** PairSide */
+        PairSide: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
         /** PathEntry */
         PathEntry: {
             /** Id */
@@ -5858,6 +5923,31 @@ export interface components {
              * @description Exact text in item B
              */
             quote_b: string | null;
+        };
+        /** SharedSource */
+        SharedSource: {
+            /** @description The saved post or repository, if the source is one */
+            item: components["schemas"]["ItemSummary"] | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "post" | "readme" | "evidence";
+            /**
+             * Quote A
+             * @description The exact text concept a was found in
+             */
+            quote_a: string;
+            /**
+             * Quote B
+             * @description The exact text concept b was found in
+             */
+            quote_b: string;
+            /**
+             * Session Id
+             * @description The research session, if the source is a research extract
+             */
+            session_id: string | null;
         };
         /** SharedTopicReason */
         SharedTopicReason: {
@@ -7570,6 +7660,83 @@ export interface operations {
             };
             /** @description Fixed error code */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listGitHubRepos: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPage"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10064,6 +10231,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GraphOverview"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getConceptPairEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                a_id: string;
+                b_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptPairEvidence"];
                 };
             };
             /** @description Fixed error code */

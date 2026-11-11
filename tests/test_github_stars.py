@@ -171,6 +171,17 @@ class SyncTests(GitHubCase):
                          [("octo/agentkit", "Python", True)])
         found = client.get("/api/v1/library-map/search", params={"q": "migrations"}).json()
         self.assertIn(self.repo_item(9004), [i["item"]["id"] for i in found["items"] if "words" in i["matched"]])
+        # Saved › GitHub Stars: the read-only list pages through every repository, newest star first.
+        first = client.get("/api/v1/github/repos", params={"limit": 2}).json()
+        self.assertEqual((first["total"], len(first["items"])), (3, 2))
+        rest = client.get("/api/v1/github/repos", params={"limit": 2, "cursor": first["next_cursor"]}).json()
+        self.assertEqual((len(rest["items"]), rest["next_cursor"]), (1, None))
+        listed = first["items"] + rest["items"]
+        self.assertEqual({i["id"] for i in listed}, {self.repo_item(r) for r in (9001, 9002, 9004)})
+        self.assertTrue(all(i["source"] == "github" and i["repo"]["starred"] for i in listed))
+        stars = [i["repo"]["starred_at"] or "" for i in listed]
+        self.assertEqual(stars, sorted(stars, reverse=True))
+        self.error(client.get("/api/v1/github/repos", params={"cursor": "bm90LWEtY3Vyc29y"}), 400, "invalid_request")
         # X posts are untouched, and the token is stored nowhere.
         self.assertEqual(client.get("/api/v1/items").json()["total"], posts_before)
         self.assertNotIn(TOKEN.encode(), self.path.read_bytes())

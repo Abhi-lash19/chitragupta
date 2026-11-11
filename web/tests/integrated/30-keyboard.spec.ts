@@ -18,10 +18,10 @@ test("keyboard-only: re-import conflicts, find them, pin a revision and save tri
   await page.keyboard.press("Enter");
   await ready(page, "completed");
 
-  // All posts (/library) is the filterable list since D-72; .last() is the phone bottom bar.
+  // Saved > Posts (/library?view=posts) is the filterable list since D-72; .last() is the phone bottom bar.
   await tabTo(page, page.getByRole("link", { name: "All posts" }).last());
   await page.keyboard.press("Enter");
-  await page.waitForURL((url) => url.pathname === "/library");
+  await page.waitForURL((url) => url.pathname === "/library" && url.searchParams.get("view") === "posts");
   await ready(page, "ready");
   await tabTo(page, page.getByRole("button", { name: /^Filters/ }));
   await page.keyboard.press("Enter");

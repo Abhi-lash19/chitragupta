@@ -256,6 +256,13 @@ def sort_key(repo, owner, item_id) -> tuple[str, str]:
     return row["starred_at"] or row["first_seen_at"], row["full_name"].casefold()
 
 
+def listing(repo, owner) -> list[str]:
+    """Every repository item with a revision, most recently starred first (then A–Z), for the Saved list."""
+    keys = {item_id: sort_key(repo, owner, item_id) for item_id in visible(repo, owner)}
+    by_name = sorted(keys, key=lambda i: (keys[i][1], i))
+    return sorted(by_name, key=lambda i: keys[i][0], reverse=True)
+
+
 def summary(repo, owner, item_id) -> dict | None:
     """A list summary in the same shape as an X post's (``source`` says which it is)."""
     row = repo_row(repo, owner, item_id)

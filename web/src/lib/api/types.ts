@@ -218,3 +218,13 @@ export type CitationChecks = Schemas["CitationChecks"];
 export type CitationCheck = Schemas["CitationCheck"];
 export type AnswerFeature = CitationChecks["feature"];
 export type WebSearchStatus = Schemas["WebSearchStatus"];
+
+// D-80 explanations (explicit, charged requests; reading a stored one is free) and graph line evidence.
+export type ConceptExplanation = Schemas["ConceptExplanation"];
+export type ConceptExplanationView = Schemas["ConceptExplanationView"];
+export type PairExplanation = Schemas["PairExplanation"];
+export type PairExplanationView = Schemas["PairExplanationView"];
+export type GroundedPoint = Schemas["GroundedPoint"];
+export type ExplanationSource = Schemas["ExplanationSource"];
+export type ConceptPairEvidence = Schemas["ConceptPairEvidence"];
+export type SharedSource = Schemas["SharedSource"];

@@ -14,7 +14,8 @@ import type {
   AskEvent, AskHome, AskQuestion, Connections, FeatureSpending, InvestigationReview, InvestigationStart, LimitsUpdate,
   Spending, AnswerFeature, CitationChecks, Concept, ConceptProgress, ConceptSuggestion, Discovery, DiscoveryList,
   DiscoveryResponse, FeedbackIn, FeedbackOut, GraphOverview, ItemConcepts, LearningPath, RecommendationCorrection,
-  SuggestionList, WebSearchStatus,
+  SuggestionList, WebSearchStatus, ConceptExplanation, ConceptExplanationView, PairExplanation, PairExplanationView,
+  ConceptPairEvidence,
 } from "./types";
 
 export interface ApiClient {
@@ -197,6 +198,17 @@ export interface ApiClient {
   generateSuggestions(conceptId: string): Promise<ConceptSuggestion>;
   getCitationChecks(feature: AnswerFeature, messageId: string): Promise<CitationChecks>;
   getWebSearchStatus(): Promise<WebSearchStatus>;
+  /** One line of the concept map: the saved sources that mention both concepts, with exact quotes (free). */
+  getConceptPairEvidence(aId: string, bId: string): Promise<ConceptPairEvidence>;
+  /** D-80: reading a stored explanation is free and never calls a provider; null when none is stored. */
+  getConceptExplanation(conceptId: string): Promise<ConceptExplanationView>;
+  /** One Sarvam call (feature "learn") unless a current explanation is stored. Only on an explicit owner action. */
+  explainConcept(conceptId: string): Promise<ConceptExplanation>;
+  getPairExplanation(aId: string, bId: string): Promise<PairExplanationView>;
+  /** One Sarvam call (feature "connections") unless a current explanation is stored. Explicit owner action only. */
+  explainPair(aId: string, bId: string): Promise<PairExplanation>;
+  /** Starred repositories in the library, most recently starred first (local library only). */
+  listGitHubRepos(cursor?: string): Promise<ItemPage>;
 }
 
 const STATUS: Partial<Record<ErrorCode, number>> = {

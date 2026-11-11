@@ -1,16 +1,22 @@
 "use client";
+// Saved (v2): every saved post and starred repository, in four views. Everything browses the topic map, Posts is the
+// full list with search, filters and triage, GitHub Stars lists starred repositories with their sync state, and Review
+// holds the posts the organizer could not place. The view is in the address (?view=), so each one can be linked.
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@/components/dialog";
 import { CloseIcon, FilterIcon, InboxIcon, SearchIcon } from "@/components/icons";
 import { ItemRow, ItemRowSkeleton } from "@/components/item-row";
 import { DEFAULT_FILTERS, LibraryFilters, activeFilterCount, type Filters } from "@/components/library-filters";
+import { GitHubStars } from "@/components/github-stars";
+import { LibraryMapHome } from "@/components/library-map";
+import { ReviewInbox } from "@/components/review-inbox";
 import { ErrorState } from "@/components/states";
-import { Button, LiveStatus, PageHeader, StatePanel } from "@/components/ui";
+import { Button, LiveStatus, PageHeader, StatePanel, Tabs, buttonClass, tabPanelProps } from "@/components/ui";
 import type { ApiClient, ApiError } from "@/lib/api/client";
-import { asApiError, useApi } from "@/lib/api/provider";
-import type { ItemSummary } from "@/lib/api/types";
+import { asApiError, useApi, useResource } from "@/lib/api/provider";
+import type { ItemSummary, LibraryMap } from "@/lib/api/types";
 import { CATEGORY_IDS, CATEGORY_LABELS, INTENT_LABELS, labelFor, plural } from "@/lib/format";
 
 const PAGE_SIZE = 25;
@@ -47,7 +53,100 @@ function linkedFilters(params: Pick<URLSearchParams, "get">): Filters {
   };
 }
 
-export default function LibraryPage() {
+type View = "everything" | "posts" | "stars" | "review";
+const VIEW_KEYS: View[] = ["everything", "posts", "stars", "review"];
+
+/** Links that preset a category or topic filter open the Posts view; otherwise Saved opens on Everything. */
+function viewFrom(params: Pick<URLSearchParams, "get">): View {
+  const asked = params.get("view") as View | null;
+  if (asked && VIEW_KEYS.includes(asked)) return asked;
+  return params.get("topic") || params.get("category") ? "posts" : "everything";
+}
+
+export default function SavedPage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const view = viewFrom(params);
+  const [map] = useResource<LibraryMap>((c) => c.getLibraryMap(), []);
+  const review = map.status === "ready" ? map.data.review_count : 0;
+  // Posts and Review report their own state; Everything follows the topic map and Stars is ready once shown.
+  const mapState = map.status === "loading" ? "loading" : map.status === "error"
+    ? (map.error.code === "library_map_unavailable" ? "empty" : "error") : map.data.total_items ? "ready" : "empty";
+  const panelState = view === "everything" ? mapState : view === "stars" ? "ready" : undefined;
+  return (
+    <div className="flex flex-col gap-5" data-view={view}>
+      <PageHeader title="Saved" description="Everything you saved, in its original words. Browse by topic, search the full list, or place what still needs a topic." />
+      <Tabs label="Saved views" idPrefix="saved" value={view} onChange={(key) => router.replace(`/library?view=${key}`, { scroll: false })}
+        className="self-start"
+        items={[{ key: "everything", label: "Everything" }, { key: "posts", label: "Posts" }, { key: "stars", label: "GitHub Stars" },
+          { key: "review", label: "Review", count: review }]} />
+      <div {...tabPanelProps("saved", view)} data-ui-state={panelState} className="outline-none">
+        {view === "everything" ? (
+          <LibraryMapHome empty={map.status === "error" && map.error.code === "library_map_unavailable" ? (
+            <StatePanel icon={<InboxIcon />} title="Topics run with the local library"
+              action={<Link href="/library?view=posts" prefetch={false} className={buttonClass("primary")}>Open all posts</Link>}>
+              Browsing by topic needs the topic map on this computer. Every saved post is still listed under Posts.
+            </StatePanel>
+          ) : (
+            <StatePanel icon={<InboxIcon />} title="Nothing saved yet"
+              action={<Link href="/import" prefetch={false} className={buttonClass("primary")}>Import your bookmarks</Link>}>
+              Import your saved posts, or sync your GitHub Stars, and they are sorted into topics automatically.
+            </StatePanel>
+          )} />
+        ) : view === "posts" ? <PostsView /> : view === "stars" ? (
+          <div className="flex flex-col gap-5"><GitHubStars /><StarredRepos /></div>
+        ) : <ReviewInbox />}
+      </div>
+    </div>
+  );
+}
+
+/** Starred repositories, most recently starred first, a page at a time. */
+function StarredRepos() {
+  const client = useApi();
+  const [first, reload] = useResource((c) => c.listGitHubRepos(), []);
+  const [more, setMore] = useState<{ items: ItemSummary[]; cursor: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (first.status === "loading") {
+    return <><LiveStatus>Loading starred repositories…</LiveStatus><ul className={GRID}>{Array.from({ length: 4 }, (_, i) => <ItemRowSkeleton key={i} />)}</ul></>;
+  }
+  if (first.status === "error") {
+    return first.error.code === "github_unavailable"
+      ? <p className="text-base text-ink-2">Starred repositories are listed only with the local library.</p>
+      : <ErrorState error={first.error} onRetry={reload} />;
+  }
+  const items = [...first.data.items, ...(more?.items ?? [])];
+  const cursor = more ? more.cursor : first.data.next_cursor;
+  async function loadMore() {
+    if (!client || !cursor) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const page = await client.listGitHubRepos(cursor);
+      setMore({ items: [...(more?.items ?? []), ...page.items], cursor: page.next_cursor });
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-labelledby="repos-heading" className="flex flex-col gap-3" data-testid="starred-repos">
+      <h2 id="repos-heading" className="font-serif text-xl font-semibold text-ink">Starred repositories</h2>
+      {items.length ? (
+        <>
+          <LiveStatus>Showing {items.length} of {plural(first.data.total, "repository", "repositories")}.</LiveStatus>
+          <ul className={GRID}>{items.map((item) => <ItemRow key={item.id} item={item} />)}</ul>
+          {cursor ? <Button className="self-center" busy={busy} onClick={() => void loadMore()}>{busy ? "Loading…" : "Load more"}</Button> : null}
+          {failed ? <p role="alert" className="text-base text-danger">More repositories could not be loaded. Try again.</p> : null}
+        </>
+      ) : <p className="text-base text-ink-2">No starred repositories yet. Once GitHub Stars is set up, Sync now brings them in.</p>}
+    </section>
+  );
+}
+
+function PostsView() {
   const client = useApi();
   const params = useSearchParams();
   const [draft, setDraft] = useState("");
@@ -128,8 +227,6 @@ export default function LibraryPage() {
 
   return (
     <div data-ui-state={uiState} className="flex flex-col gap-5">
-      <PageHeader title="All posts" description="Every saved post, in its original words. Search, filter and triage them here." />
-
       <div className="flex flex-col gap-3 sm:flex-row">
         <form role="search" onSubmit={submit} className="flex min-w-0 flex-1 gap-2">
           <label htmlFor="library-search" className="sr-only">Search your library</label>
@@ -149,11 +246,11 @@ export default function LibraryPage() {
 
       <fieldset>
         <legend className="sr-only">Workflow view</legend>
-        <div className="grid grid-cols-4 gap-2 rounded-lg bg-subtle p-1 sm:inline-grid sm:auto-cols-fr sm:grid-flow-col">
+        <div className="grid grid-cols-4 gap-2 rounded-lg border border-line bg-surface p-1 sm:inline-grid sm:auto-cols-fr sm:grid-flow-col">
           {VIEWS.map(([value, label]) => {
             const selected = filters.workflow === value;
             return (
-              <label key={label} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus sm:px-4 ${selected ? "bg-accent text-on-accent shadow-sm" : "text-ink-2 hover:bg-surface hover:text-ink"}`}>
+              <label key={label} className={`flex min-h-11 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus sm:px-4 ${selected ? "bg-accent-soft text-ink" : "text-ink-2 hover:bg-subtle hover:text-ink"}`}>
                 <input type="radio" name={viewName} checked={selected} onChange={() => setFilters({ ...filters, workflow: value })} className="sr-only" />
                 {label}
               </label>
@@ -176,7 +273,7 @@ export default function LibraryPage() {
 
       <div className="flex gap-8">
         <aside aria-labelledby="filters-heading" className="hidden w-70 shrink-0 xl:block">
-          <div className="sticky top-8 flex flex-col gap-4 rounded-lg border border-line bg-surface p-5 shadow-sm">
+          <div className="sticky top-24 flex flex-col gap-4 rounded-lg border border-edge bg-surface p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <h2 id="filters-heading" className="font-serif text-lg font-semibold">Filters</h2>
               {refined ? <Button variant="ghost" onClick={clearAll}>Reset</Button> : null}
@@ -198,7 +295,7 @@ export default function LibraryPage() {
             <ErrorState error={error} onRetry={() => setAttempt((n) => n + 1)} />
           ) : uiState === "empty" ? (
             <StatePanel icon={<InboxIcon />} title="Your library is empty"
-              action={<Link href="/import" prefetch={false} className="inline-flex min-h-11 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">Import an export</Link>}>
+              action={<Link href="/import" prefetch={false} className={buttonClass("primary")}>Import an export</Link>}>
               Import an XUtil JSON export to review, search and triage your saved posts here.
             </StatePanel>
           ) : uiState === "no-results" ? (

@@ -41,7 +41,7 @@ LIBRARY_MAP_READS = {"library_map", "map_node", "map_review", "map_search", "map
 LIBRARY_MAP_WRITES = {"map_organize", "map_decide", "map_cancel", "create_map_node", "update_map_node",
                       "archive_map_node", "set_item_placement"}
 # GitHub Stars: read-only sync from GitHub's API in the in-process sync thread; local backend only.
-GITHUB_READS = {"github_status", "github_repo"}
+GITHUB_READS = {"github_status", "github_repo", "github_repos"}
 GITHUB_WRITES = {"github_sync"}
 # Ask My Library and connections (S5): answers stream from the in-process runner; typing and explaining a
 # connection are explicit owner actions. Local backend only.
@@ -135,6 +135,25 @@ def visible_summaries(repository, owner, item_ids):
             if error.code != "not_found":
                 raise
     return found
+
+
+def github_page(repository, owner, cursor, limit):
+    """Starred repositories (read-only list for Saved › GitHub Stars): newest star first, with a position cursor."""
+    from ..github import store as github
+    from ..library import cursor_key, decode_cursor, encode_cursor
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise SafeError("invalid_request")
+    key = cursor_key(owner, "github_repos", {})
+    after = decode_cursor(cursor, key)
+    if after is not None and (len(after) != 1 or type(after[0]) is not int or after[0] < 1):
+        raise SafeError("invalid_request")
+    ids = github.listing(repository, owner)
+    start = after[0] if after else 0
+    page = ids[start:start + limit]
+    found = visible_summaries(repository, owner, page)
+    end = start + len(page)
+    return {"items": [found[i] for i in page if i in found], "total": len(ids),
+            "next_cursor": encode_cursor(key, [end]) if end < len(ids) else None}
 
 
 def topic_page(repository, owner, topic_id, cursor, limit):
@@ -807,6 +826,9 @@ class LocalService:
                         self.github.start()        # the schedule runs while the server does (token configured)
                         return status
                     from ..github import store as github
+                    if operation == "github_repos":
+                        with repository.snapshot():
+                            return github_page(repository, owner, arguments["cursor"], arguments["limit"])
                     with repository.snapshot():
                         detail = github.detail(repository, owner, arguments["item_id"])
                         if detail is None:

@@ -70,7 +70,7 @@ export default function ItemConceptsPanel({ itemId, noun = "post" }: { itemId: s
         </ul>
       ) : <p className="text-base text-ink-2">No concepts found in this {noun} yet.</p>}
       {data?.concepts.length ? (
-        <Link href="/knowledge" prefetch={false} className="inline-flex min-h-11 items-center self-start font-medium text-accent-strong underline underline-offset-2">
+        <Link href="/knowledge?view=concepts" prefetch={false} className="inline-flex min-h-11 items-center self-start font-medium text-accent-strong underline underline-offset-2">
           See all concepts in Knowledge
         </Link>
       ) : null}

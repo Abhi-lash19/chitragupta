@@ -27,7 +27,14 @@ def knowledge_concept(request: Request, concept_id: ID) -> k.Concept:
     return service(request).call("knowledge_concept", concept_id=concept_id)
 
 
-@router.get("/items/{item_id}/concepts", response_model=k.ItemConcepts, responses=READ_ERRORS,
+@router.get("/knowledge/concepts/{a_id}/shared/{b_id}", response_model=k.ConceptPairEvidence, responses=READ_ERRORS,
+            operation_id="getConceptPairEvidence")
+def concept_pair_evidence(request: Request, a_id: ID, b_id: ID) -> k.ConceptPairEvidence:
+    """The saved sources behind one line of the concept map, with the exact text of both concepts (no provider)."""
+    return service(request).call("concept_pair_evidence", a_id=a_id, b_id=b_id)
+
+
+@router.get("/items/{item_id}/concepts",response_model=k.ItemConcepts, responses=READ_ERRORS,
             operation_id="getItemConcepts")
 def item_concepts(request: Request, item_id: ID) -> k.ItemConcepts:
     return service(request).call("item_concepts", item_id=item_id)

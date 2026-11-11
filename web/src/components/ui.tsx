@@ -1,15 +1,24 @@
 // Application-owned primitives. Every interactive control is at least 44 x 44 CSS px (V4).
+// Ledger (v2): ink outlines; primary and danger actions carry a hard ink offset and press into it.
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { useId } from "react";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "paid";
 
+const PRESS = "active:translate-x-0.5 active:translate-y-0.5 active:shadow-none";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-on-accent hover:bg-accent-strong shadow-sm",
-  secondary: "bg-surface text-ink border border-control hover:bg-subtle",
-  ghost: "bg-transparent text-ink-2 hover:bg-subtle hover:text-ink",
-  danger: "bg-danger text-on-accent hover:bg-ink shadow-sm",
+  primary: `border border-edge bg-block text-on-block shadow-sm hover:bg-accent-strong hover:text-on-accent ${PRESS}`,
+  secondary: "border border-edge bg-surface text-ink hover:bg-accent-soft",
+  ghost: "bg-transparent text-ink-2 hover:bg-accent-soft hover:text-ink",
+  danger: `border border-edge bg-danger text-on-accent shadow-sm hover:bg-ink ${PRESS}`,
+  // A paid action (one provider call): marigold-dashed so a cost is never a surprise.
+  paid: "border border-dashed border-warn bg-warn-soft text-ink hover:bg-surface",
 };
+
+/** Shared class string for links styled as buttons (Link elements cannot use <Button>). */
+export function buttonClass(variant: Variant = "secondary", extra = "") {
+  return `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-4 text-base font-medium ${VARIANTS[variant]} ${extra}`;
+}
 
 /**
  * `busy` blocks activation while work is in flight without `disabled`: browsers drop keyboard focus from a
@@ -25,7 +34,7 @@ export function Button({ variant = "secondary", className = "", busy = false, on
         if (busy) { event.preventDefault(); return; }
         onClick?.(event);
       }}
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-4 text-base font-medium disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
+      className={`${buttonClass(variant, className)} disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50`}
     />
   );
 }
@@ -45,11 +54,24 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
 }
 
 export function Card({ children, className = "", as: Tag = "section", ...rest }: { children: ReactNode; className?: string; as?: "section" | "div" | "article" | "aside" } & Record<string, unknown>) {
-  return <Tag {...rest} className={`rounded-lg border border-line bg-surface p-5 shadow-sm ${className}`}>{children}</Tag>;
+  return <Tag {...rest} className={`rounded-lg border border-line bg-surface p-5 ${className}`}>{children}</Tag>;
+}
+
+/** A bento tile: ink outline and the hard offset. `tone` picks the tile's own surface. */
+export function Tile({ children, className = "", tone = "surface", ...rest }: {
+  children: ReactNode; className?: string; tone?: "surface" | "block" | "inverse" | "review" | "graph";
+} & Record<string, unknown>) {
+  const surface = { surface: "bg-surface text-ink", block: "bg-block text-on-block", inverse: "bg-inverse text-on-inverse",
+    review: "bg-review text-on-review", graph: "bg-graph text-ink" }[tone];
+  return (
+    <section {...rest} className={`relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-lg border-2 border-edge p-5 shadow-md ${surface} ${className}`}>
+      {children}
+    </section>
+  );
 }
 
 export function SectionTitle({ children, id }: { children: ReactNode; id?: string }) {
-  return <h2 id={id} className="font-serif text-lg font-semibold text-ink">{children}</h2>;
+  return <h2 id={id} className="font-serif text-xl font-semibold text-ink">{children}</h2>;
 }
 
 const FIELD = "min-h-11 w-full rounded-md border border-control bg-surface px-3 text-base text-ink placeholder:text-ink-3";
@@ -123,8 +145,53 @@ export function PageHeader({ title, description, children }: { title: string; de
   return (
     <header className="flex flex-col gap-2 pb-5">
       <h1 className="font-serif text-2xl font-semibold text-ink lg:text-3xl">{title}</h1>
-      {description ? <div className="text-base text-ink-2">{description}</div> : null}
+      {description ? <div className="reading-measure text-base text-ink-2">{description}</div> : null}
       {children}
     </header>
   );
+}
+
+/**
+ * Workspace views (tabs): a segmented control with roving keyboard focus (arrow keys, Home/End). Each tab names its
+ * panel; the caller renders only the selected panel with `role="tabpanel"` and `aria-labelledby={tabId(key)}`.
+ */
+export function Tabs<K extends string>({ label, items, value, onChange, idPrefix, className = "" }: {
+  label: string; items: { key: K; label: ReactNode; count?: number }[]; value: K; onChange: (key: K) => void;
+  idPrefix: string; className?: string;
+}) {
+  function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const index = items.findIndex((i) => i.key === value);
+    const next = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1
+      : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : null;
+    if (next === null) return;
+    event.preventDefault();
+    const target = items[(next + items.length) % items.length]!;
+    onChange(target.key);
+    requestAnimationFrame(() => document.getElementById(`${idPrefix}-tab-${target.key}`)?.focus());
+  }
+  return (
+    <div role="tablist" aria-label={label} onKeyDown={onKeyDown}
+      className={`flex min-w-0 flex-wrap gap-2 rounded-lg border border-edge bg-surface p-1 ${className}`}>
+      {items.map((item) => {
+        const selected = item.key === value;
+        return (
+          <button key={item.key} type="button" role="tab" id={`${idPrefix}-tab-${item.key}`} aria-selected={selected}
+            aria-controls={`${idPrefix}-panel`} tabIndex={selected ? 0 : -1} onClick={() => onChange(item.key)}
+            className={`inline-flex min-h-11 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium sm:grow-0 sm:px-4 sm:text-base ${selected ? "bg-inverse text-on-inverse" : "text-ink-2 hover:bg-accent-soft hover:text-ink"}`}>
+            {item.label}
+            {item.count ? <span className="rounded-full bg-review px-1.5 text-sm font-medium text-on-review">{item.count}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function tabPanelProps(idPrefix: string, key: string) {
+  return { role: "tabpanel", id: `${idPrefix}-panel`, "aria-labelledby": `${idPrefix}-tab-${key}`, tabIndex: -1 } as const;
+}
+
+/** A marigold coin that marks a cost; the text beside it always says what it costs. */
+export function Coin() {
+  return <span aria-hidden="true" className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-gold text-sm font-semibold text-on-gold">₹</span>;
 }

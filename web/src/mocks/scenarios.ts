@@ -19,6 +19,8 @@ export const SCENARIOS = [
   "ai-ready", "ai-failing", "ai-training", "map-ready",
   // Knowledge graph (D-78): new or changed sources are still being added to the graph.
   "graph-pending",
+  // A large invented concept map (about 370 concepts), only for graph layout and performance checks.
+  "graph-large",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 

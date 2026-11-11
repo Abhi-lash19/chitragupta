@@ -7,6 +7,7 @@ import { useState } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { Discovery, DiscoveryList, DiscoveryResponse } from "@/lib/api/types";
 import { itemHref, itemTitle } from "@/lib/items";
+import { PairExplain } from "./explanations";
 import { Quote } from "./knowledge-parts";
 import { Button, Skeleton } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
@@ -31,6 +32,7 @@ export function Discoveries({ limit, quiet = false, onAnswered, onLoaded }: {
   const [answered, setAnswered] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
+  const [explaining, setExplaining] = useState<Set<string>>(new Set());
 
   async function respond(d: Discovery, state: DiscoveryResponse) {
     if (!api || busy) return;
@@ -64,7 +66,7 @@ export function Discoveries({ limit, quiet = false, onAnswered, onLoaded }: {
       {shown.length ? (
         <ul className="flex flex-col gap-3" aria-label="Discoveries">
           {shown.map((d) => (
-            <li key={d.id} className="flex flex-col gap-3 rounded-md border border-line p-3" data-discovery={d.id}>
+            <li key={d.id} className="flex flex-col gap-3 rounded-md border border-edge bg-surface p-4 shadow-sm" data-discovery={d.id}>
               <div className="flex flex-col">
                 <Link href={itemHref(d.item_a)} prefetch={false} className={LINK}>{itemTitle(d.item_a)}</Link>
                 <span className="text-sm text-ink-3">shares ideas with</span>
@@ -81,6 +83,13 @@ export function Discoveries({ limit, quiet = false, onAnswered, onLoaded }: {
                   ))}
                 </ul>
               ) : null}
+              {quiet ? null : (
+                <details className="rounded-md border border-dashed border-warn p-3"
+                  onToggle={(e) => { const open = (e.currentTarget as HTMLDetailsElement).open; setExplaining((cur) => { const next = new Set(cur); if (open) next.add(d.id); else next.delete(d.id); return next; }); }}>
+                  <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink">How these two items relate</summary>
+                  {explaining.has(d.id) ? <div className="mt-2"><PairExplain aId={d.item_a.id} bId={d.item_b.id} /></div> : null}
+                </details>
+              )}
               <div className="flex flex-wrap gap-2" role="group" aria-label="Your response">
                 <Button busy={busy === `${d.id}:useful`} onClick={() => void respond(d, "useful")}>Useful</Button>
                 <Button busy={busy === `${d.id}:not_useful`} onClick={() => void respond(d, "not_useful")}>Not useful</Button>

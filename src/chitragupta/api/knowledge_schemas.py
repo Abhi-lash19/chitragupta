@@ -293,3 +293,24 @@ class ConceptExplanationView(Response):
 
 class PairExplanationView(Response):
     explanation: PairExplanation | None
+
+
+class PairSide(Response):
+    id: ItemId
+    label: str
+
+
+class SharedSource(Response):
+    kind: SourceKind
+    item: ItemSummary | None = Field(description="The saved post or repository, if the source is one")
+    session_id: ItemId | None = Field(description="The research session, if the source is a research extract")
+    quote_a: str = Field(description="The exact text concept a was found in")
+    quote_b: str = Field(description="The exact text concept b was found in")
+
+
+class ConceptPairEvidence(Response):
+    """One line of the concept map: the saved sources that mention both concepts, with exact quotes."""
+    a: PairSide
+    b: PairSide
+    shared: int = Field(ge=0, description="Saved sources that mention both (the line's weight)")
+    sources: list[SharedSource] = Field(description="Up to 12 of them, strongest mentions first")

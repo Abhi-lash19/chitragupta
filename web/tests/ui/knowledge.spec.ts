@@ -2,7 +2,7 @@
 // mock is visibly fake fixture output; nothing here is evidence of real generation quality (E5).
 import { MockApiClient } from "../../src/mocks/mock-client";
 import { hexId } from "../../src/mocks/mock-knowledge";
-import { DATA, ITEMS, expect, ready, test } from "./support";
+import { DATA, ITEMS, expect, ready, test, openOrganize } from "./support";
 
 test.beforeEach(({}, info) => {
   test.skip(!["mobile-360", "desktop-1024"].includes(info.project.name), "knowledge flows run at 360 and 1024 px");
@@ -46,7 +46,7 @@ test("regenerating queues a new card without hiding the current one; an item wit
 
   // D-72 retired the offline card workflow: existing cards stay readable, but an item without one shows no card
   // panel and offers no "Generate card" (Learn on the post is the way to ask about it).
-  await page.goto(`/items/${ITEMS.typical}?scenario=learning-off`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=learning-off#learn`);
   await ready(page, "ready");
   await expect(page.getByRole("heading", { level: 2, name: "Learn" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Knowledge card" })).toHaveCount(0);
@@ -66,6 +66,7 @@ test("a metadata-only item shows an honest limited card with no cited claims", a
 test("categories: an explicit empty choice wins over suggestions, clearing restores them, and a 412 is explained", async ({ page }) => {
   await page.goto(`/items/${ITEMS.typical}`);
   await ready(page, "ready");
+  await openOrganize(page);
   const panel = page.getByRole("region", { name: "Labels" });
   await expect(panel.getByTestId("category-summary")).toHaveText("Using AI suggestions.");
   const suggested = await panel.getByRole("checkbox", { checked: true }).count();
@@ -86,6 +87,7 @@ test("categories: an explicit empty choice wins over suggestions, clearing resto
 
   await page.goto(`/items/${ITEMS.typical}?scenario=annotation-conflict`);
   await ready(page, "ready");
+  await openOrganize(page);
   await page.getByRole("region", { name: "Labels" }).getByRole("checkbox").first().check();
   await page.getByRole("region", { name: "Labels" }).getByRole("button", { name: "Save categories" }).click();
   await expect(page.getByText("This item changed elsewhere. Reload it to see the latest labels before saving again.")).toBeVisible();
@@ -93,7 +95,7 @@ test("categories: an explicit empty choice wins over suggestions, clearing resto
 });
 
 test("related items list at most ten, each with its exact reason", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}`);
+  await page.goto(`/items/${ITEMS.typical}#connections`);
   await ready(page, "ready");
   const related = page.getByRole("region", { name: "Related items" });
   const entries = related.locator(":scope > ul > li");
@@ -144,7 +146,7 @@ test("topics: rename, merge with a previewed count, and remove with a previewed 
 test("library filters by category membership and label origin, matching the mock contract", async ({ page }) => {
   const expected = (await new MockApiClient(DATA).listItems({ category: "technology", label_origin: "suggested", limit: 1 })).total;
   expect(expected).toBeGreaterThan(0);
-  await page.goto("/library");
+  await page.goto("/library?view=posts");
   await ready(page, "ready");
   await page.getByRole("button", { name: /^Filters/ }).click();   // below 1280 px filters live in a sheet
   await page.getByRole("combobox", { name: "Category" }).selectOption("technology");

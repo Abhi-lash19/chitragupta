@@ -1,7 +1,18 @@
 // V6: keyboard and focus at 390 and 1440 px, including a keyboard-only import -> search -> detail -> triage flow.
-// The searchable, filterable list of every post is All posts (/library) since D-72; Home (/) is the topic map.
+// The searchable, filterable list of every post is Saved > Posts (/library?view=posts) since D-72; Home (/) is the topic map.
+import type { Page } from "@playwright/test";
 import { focusProblems, tabTo } from "../keyboard-helpers";
 import { ITEMS, expect, ready, test } from "./support";
+
+/** Item views use roving focus: Tab reaches the selected view, arrow keys and Home/End move between views. */
+async function openOrganizeByKeyboard(page: Page) {
+  const organize = page.getByRole("tab", { name: "Organize" });
+  if (!(await organize.isVisible())) return;
+  await tabTo(page, page.getByRole("tab", { selected: true }));
+  await page.keyboard.press("End");
+  await expect(organize).toBeFocused();
+  await expect(organize).toHaveAttribute("aria-selected", "true");
+}
 
 test.beforeEach(({}, info) => {
   test.skip(!["mobile-390", "desktop-1440"].includes(info.project.name), "V6 runs at 390 and 1440 px");
@@ -9,7 +20,7 @@ test.beforeEach(({}, info) => {
 
 
 test("first stop is the skip link, and the first 30 stops show visible, unobscured focus", async ({ page }) => {
-  await page.goto("/library");
+  await page.goto("/library?view=posts");
   await ready(page, "ready");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
@@ -30,7 +41,7 @@ test("keyboard-only flow: import, search, open an item and save triage", async (
   await page.keyboard.press("Enter");
   await ready(page, "completed");
 
-  await page.goto("/library");
+  await page.goto("/library?view=posts");
   await ready(page, "ready");
   await tabTo(page, page.getByRole("searchbox", { name: "Search your library" }));
   await page.keyboard.type("zephyrquill");
@@ -41,6 +52,7 @@ test("keyboard-only flow: import, search, open an item and save triage", async (
   await page.waitForURL(/\/items\/[0-9a-f]{32}$/);   // the library's own "ready" state must not satisfy the wait
   await ready(page, "ready");
 
+  await openOrganizeByKeyboard(page);   // below 1280 px triage is its own view
   await tabTo(page, page.getByRole("combobox", { name: "Intent" }));
   await page.keyboard.press("End");   // last option: Reference
   await tabTo(page, page.getByRole("button", { name: "Save triage" }));
@@ -73,7 +85,7 @@ test("open dialogs hold focus: Tab and Shift+Tab wrap inside the sheet and the c
     }
   };
   if (info.project.name === "mobile-390") {   // the filter sheet exists below 1280 px
-    await page.goto("/library");
+    await page.goto("/library?view=posts");
     await ready(page, "ready");
     await tabTo(page, page.getByRole("button", { name: /^Filters/ }));
     await page.keyboard.press("Enter");
@@ -90,7 +102,7 @@ test("open dialogs hold focus: Tab and Shift+Tab wrap inside the sheet and the c
 
 test("removing filter chips keeps keyboard focus on the next chip, then the search box", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1440", "the persistent filter rail sets filters directly at 1440 px");
-  await page.goto("/library");
+  await page.goto("/library?view=posts");
   await ready(page, "ready");
   const rail = page.getByRole("complementary", { name: "Filters" });
   await rail.getByRole("combobox", { name: "Intent" }).selectOption("learn");
@@ -105,7 +117,7 @@ test("removing filter chips keeps keyboard focus on the next chip, then the sear
 });
 
 test("Load more keeps keyboard focus while the next page is appended", async ({ page }) => {
-  await page.goto("/library");
+  await page.goto("/library?view=posts");
   await ready(page, "ready");
   const more = page.getByRole("button", { name: "Load more" });
   await tabTo(page, more, 200);
@@ -117,6 +129,7 @@ test("Load more keeps keyboard focus while the next page is appended", async ({ 
 test("conflict revisions are selectable by keyboard", async ({ page }) => {
   await page.goto(`/items/${ITEMS.conflict}`);
   await ready(page, "ready");
+  await openOrganizeByKeyboard(page);   // below 1280 px revisions sit under Organize
   await tabTo(page, page.getByRole("radio", { name: /Original revision/ }));
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: /Revision 2/ })).toBeChecked();

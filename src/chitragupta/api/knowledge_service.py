@@ -12,7 +12,8 @@ from ..dev_database import open_library
 from .errors import ApiError
 
 READS = {"knowledge_overview", "knowledge_concept", "item_concepts", "list_discoveries", "learning_path",
-         "list_suggestions", "citation_checks", "web_search_status", "concept_explanation", "pair_explanation"}
+         "list_suggestions", "citation_checks", "web_search_status", "concept_explanation", "pair_explanation",
+         "concept_pair_evidence"}
 WRITES = {"graph_feedback", "update_discovery", "set_concept_progress", "correct_recommendation"}
 ACTIONS = {"generate_suggestions", "explain_concept", "explain_pair"}
 OPERATIONS = READS | WRITES | ACTIONS
@@ -87,6 +88,13 @@ class Knowledge:
             info["mentions"] = [{"kind": m["kind"], "item": summaries.get(m["item_id"]) if m["item_id"] else None,
                                  "session_id": m["session_id"], "quote": m["quote"]}
                                 for m in info["mentions"] if not m["item_id"] or m["item_id"] in summaries]
+            return info
+        if operation == "concept_pair_evidence":
+            info = graph.shared_sources(repo, owner, arguments["a_id"], arguments["b_id"])
+            summaries = self._summaries(repo, owner, [s["item_id"] for s in info["sources"] if s["item_id"]])
+            info["sources"] = [{"kind": s["kind"], "item": summaries.get(s["item_id"]) if s["item_id"] else None,
+                                "session_id": s["session_id"], "quote_a": s["quote_a"], "quote_b": s["quote_b"]}
+                               for s in info["sources"] if not s["item_id"] or s["item_id"] in summaries]
             return info
         if operation == "item_concepts":
             from ..organize import store
