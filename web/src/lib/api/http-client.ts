@@ -271,6 +271,14 @@ export class HttpApiClient implements ApiClient {
   getCitationChecks: ApiClient["getCitationChecks"] = (feature, messageId) =>
     this.request("GET", `/answers/${segment(feature)}/${segment(messageId)}/citation-checks`);
   getWebSearchStatus: ApiClient["getWebSearchStatus"] = () => this.request("GET", "/web-search");
+  getConceptPairEvidence: ApiClient["getConceptPairEvidence"] = (a, b) =>
+    this.request("GET", `/knowledge/concepts/${segment(a)}/shared/${segment(b)}`);
+  getConceptExplanation: ApiClient["getConceptExplanation"] = (id) => this.request("GET", `/knowledge/concepts/${segment(id)}/explanation`);
+  explainConcept: ApiClient["explainConcept"] = (id) => this.request("POST", `/knowledge/concepts/${segment(id)}/explanation`);
+  getPairExplanation: ApiClient["getPairExplanation"] = (a, b) =>
+    this.request("GET", `/knowledge/pairs/${segment(a)}/${segment(b)}/explanation`);
+  explainPair: ApiClient["explainPair"] = (a, b) => this.request("POST", `/knowledge/pairs/${segment(a)}/${segment(b)}/explanation`);
+  listGitHubRepos: ApiClient["listGitHubRepos"] = (cursor) => this.request("GET", `/github/repos${search({ cursor })}`);
 }
 
 function ifMatch(version: number): Record<string, string> {

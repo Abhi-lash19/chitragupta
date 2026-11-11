@@ -108,6 +108,28 @@ class GraphTests(GraphCase):
         concepts = client.get(f"/api/v1/items/{self.ids[4]}/concepts").json()["concepts"]
         self.assertTrue(all(c["quote"] in POSTS[4] for c in concepts))
 
+    def test_a_concept_map_line_lists_its_shared_sources_with_exact_quotes(self):
+        client = self.build()
+        overview = client.get("/api/v1/knowledge").json()
+        probe = self.concept_id(client, "readiness probes")
+        link = next(l for l in overview["links"] if probe in (l["a"], l["b"]))
+        other = link["b"] if link["a"] == probe else link["a"]
+        evidence = client.get(f"/api/v1/knowledge/concepts/{probe}/shared/{other}").json()
+        self.assertEqual((evidence["a"]["id"], evidence["b"]["id"]), (probe, other))
+        self.assertEqual(evidence["shared"], link["weight"])                 # the line's weight, counted the same way
+        self.assertEqual(len(evidence["sources"]), link["weight"])
+        for s in evidence["sources"]:
+            text = self.text(s["item"]["id"])
+            self.assertIn(s["quote_a"], text)                                 # exact source text for both concepts
+            self.assertIn(s["quote_b"], text)
+        rejected = evidence["sources"][0]["item"]["id"]
+        self.feedback(client, "mention", other, rejected, "rejected")         # the owner's rejection hides that source
+        after = client.get(f"/api/v1/knowledge/concepts/{other}/shared/{probe}").json()
+        self.assertNotIn(rejected, [s["item"]["id"] for s in after["sources"]])
+        self.assertEqual(client.get(f"/api/v1/knowledge/concepts/{probe}/shared/{probe}").status_code, 404)
+        bob = self.map_client(Script(), owner="bob")
+        self.assertEqual(bob.get(f"/api/v1/knowledge/concepts/{probe}/shared/{other}").status_code, 404)
+
     def test_feedback_survives_rebuilds_and_rejected_pairs_stay_hidden(self):
         judge = PrismScript()
         client = self.build(judge=judge)

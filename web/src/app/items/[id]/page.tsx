@@ -1,8 +1,10 @@
 "use client";
+// A saved post (v2): Source, Learn, Connections and Concepts as views (the address hash names the view, so /items/<id>#learn
+// opens Learn), with Organize (triage, labels, topics, revisions, removal) beside them from 1280 px and as a fifth view below.
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { LabelsPanel } from "@/components/category-picker";
 import { BackIcon } from "@/components/icons";
 import { ItemBadges, Monogram } from "@/components/item-row";
@@ -10,7 +12,7 @@ import { CapturedDetails, ImageNotice, LinksAndMedia, ProvenancePanel, RemovalPa
 import { DetailImages } from "@/components/post-images";
 import { StartResearch } from "@/components/research-assist";
 import { ErrorState } from "@/components/states";
-import { Button, LiveStatus, Skeleton } from "@/components/ui";
+import { Button, LiveStatus, Skeleton, Tabs, tabPanelProps } from "@/components/ui";
 import { useApi, useResource } from "@/lib/api/provider";
 import type { ItemDetail } from "@/lib/api/types";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -25,6 +27,31 @@ const ItemPlacementsPanel = dynamic(() => import("@/components/item-placements")
 const ItemConnections = dynamic(() => import("@/components/item-connections"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 const ItemConcepts = dynamic(() => import("@/components/item-concepts"), { ssr: false, loading: () => <Skeleton className="h-24" /> });
 
+type View = "source" | "learn" | "connections" | "concepts" | "organize";
+const VIEWS: View[] = ["source", "learn", "connections", "concepts", "organize"];
+const WIDE = "(min-width: 80rem)";
+
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/**
+ * The view named by the address hash (#learn) when the page opens or the hash changes. Switching views does not
+ * rewrite the address: Next.js treats history writes as navigations, which would replace the focused tab (V6).
+ */
+function useHashView(): [View, (next: View) => void] {
+  const [view, setView] = useState<View>("source");
+  useEffect(() => {
+    const read = () => { const asked = window.location.hash.slice(1) as View; setView(VIEWS.includes(asked) ? asked : "source"); };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  return [view, setView];
+}
+
 export default function ItemPage() {
   const params = useParams<{ id: string }>();
   const id = /^[0-9a-f]{32}$/.test(params.id ?? "") ? params.id : null;
@@ -36,6 +63,26 @@ export default function ItemPage() {
   const loaded = resource.status === "ready" ? resource.data : null;
   const item = override && override.id === loaded?.id ? override : loaded;
   const setItem = (next: ItemDetail) => setOverride(next);
+  const wide = useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => false);
+  const [asked, setView] = useHashView();
+  // A removed item offers only its source and Organize (where it is restored); the layout never jumps on removal,
+  // so the removal panel and its confirmation stay in place.
+  const view: View = (wide && asked === "organize") || (item?.removed && ["learn", "connections", "concepts"].includes(asked)) ? "source" : asked;
+
+  const organize = item ? (
+    <div className="flex min-w-0 flex-col gap-6" data-testid="organize">
+      <TriageForm key={item.id} item={item} onSaved={(annotation) => {
+        setItem({ ...item, annotation });
+        // Manual intent and topics change the effective labels: reread them from the server.
+        api?.getItem(item.id).then((fresh) => setItem(fresh), () => undefined);
+      }} />
+      <LabelsPanel key={`labels-${item.id}`} item={item} onSaved={(state) => setItem({ ...item, labels: state.labels, category_override: state.category_override,
+        annotation: { ...item.annotation, version: state.version } })} />
+      {!item.removed ? <ItemPlacementsPanel key={`map-${item.id}`} itemId={item.id} /> : null}
+      <RevisionsPanel item={item} onChanged={setItem} />
+      <RemovalPanel item={item} onChanged={(removed) => setItem({ ...item, removed })} />
+    </div>
+  ) : null;
 
   const uiState = !id ? "not-found" : resource.status === "error" ? (resource.error.code === "not_found" ? "not-found" : "error") : item ? "ready" : "loading";
 
@@ -63,7 +110,7 @@ export default function ItemPage() {
         </div>
       ) : (
         <div key="content" className="grid gap-8 xl:grid-cols-3">
-          <article aria-labelledby="item-title" className="flex min-w-0 flex-col gap-6 xl:col-span-2">
+          <article aria-labelledby="item-title" className="flex min-w-0 flex-col gap-5 xl:col-span-2">
             <header className="flex flex-col gap-3">
               <div className="flex items-center gap-3">
                 <Monogram name={item.author_label} />
@@ -81,39 +128,46 @@ export default function ItemPage() {
               <ItemBadges item={{ ...item, ...item.quality, intent: item.annotation.intent, workflow_state: item.annotation.workflow_state }} />
               {!item.removed ? (
                 <Button variant="primary" className="self-start" onClick={() => {
-                  document.getElementById("learn")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  document.getElementById("learn-question")?.focus({ preventScroll: true });
-                }}>Learn</Button>
+                  setView("learn");
+                  requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("learn-question")?.focus({ preventScroll: true })));
+                }}>Learn from this</Button>
               ) : null}
             </header>
-            <section aria-label="Source text" className="rounded-lg border border-line bg-surface p-5 shadow-sm sm:p-8">
-              <SourceText item={item} />
-            </section>
-            {!item.removed ? <LearnPanel key={item.id} item={item} /> : null}
-            {!item.removed ? <StartResearch key={`research-${item.id}`} itemId={item.id} subject="post" /> : null}
-            <DetailImages media={item.media} />
-            <ImageNotice media={item.media} />
-            {/* Cards from the retired offline card workflow stay readable; no new ones are offered. */}
-            {item.learning.card_id ? <KnowledgeCardPanel item={item} onLearning={(learning) => setItem({ ...item, learning })} /> : null}
-            <LinksAndMedia item={item} />
-            <CapturedDetails item={item} />
-            <RelatedItems itemId={item.id} />
-            {!item.removed ? <ItemConnections key={`connections-${item.id}`} itemId={item.id} /> : null}
-            {!item.removed ? <ItemConcepts key={`concepts-${item.id}`} itemId={item.id} /> : null}
-            <ProvenancePanel itemId={item.id} />
+            {item.removed && wide ? null : (
+              <Tabs label="Item views" idPrefix="item" value={view} onChange={setView}
+                items={[{ key: "source", label: "Source" },
+                  ...(item.removed ? [] : [{ key: "learn" as const, label: "Learn" }, { key: "connections" as const, label: "Connections" }, { key: "concepts" as const, label: "Concepts" }]),
+                  ...(wide ? [] : [{ key: "organize" as const, label: "Organize" }])]} />
+            )}
+            <div {...tabPanelProps("item", view)} className="flex min-w-0 flex-col gap-6 outline-none">
+              {view === "source" ? (
+                <>
+                  <section aria-label="Source text" className="rounded-lg border-2 border-edge bg-surface p-5 shadow-md sm:p-8">
+                    <SourceText item={item} />
+                  </section>
+                  <DetailImages media={item.media} />
+                  <ImageNotice media={item.media} />
+                  {/* Cards from the retired offline card workflow stay readable; no new ones are offered. */}
+                  {item.learning.card_id ? <KnowledgeCardPanel item={item} onLearning={(learning) => setItem({ ...item, learning })} /> : null}
+                  <LinksAndMedia item={item} />
+                  <CapturedDetails item={item} />
+                  <ProvenancePanel itemId={item.id} />
+                </>
+              ) : view === "learn" ? (
+                <>
+                  <LearnPanel key={item.id} item={item} />
+                  <StartResearch key={`research-${item.id}`} itemId={item.id} subject="post" />
+                </>
+              ) : view === "connections" ? (
+                <>
+                  <ItemConnections key={`connections-${item.id}`} itemId={item.id} />
+                  <RelatedItems itemId={item.id} />
+                </>
+              ) : view === "concepts" ? <ItemConcepts key={`concepts-${item.id}`} itemId={item.id} />
+              : organize}
+            </div>
           </article>
-          <aside aria-label="Your triage and actions" className="flex min-w-0 flex-col gap-6">
-            <TriageForm key={item.id} item={item} onSaved={(annotation) => {
-              setItem({ ...item, annotation });
-              // Manual intent and topics change the effective labels: reread them from the server.
-              api?.getItem(item.id).then((fresh) => setItem(fresh), () => undefined);
-            }} />
-            <LabelsPanel key={`labels-${item.id}`} item={item} onSaved={(state) => setItem({ ...item, labels: state.labels, category_override: state.category_override,
-              annotation: { ...item.annotation, version: state.version } })} />
-            {!item.removed ? <ItemPlacementsPanel key={`map-${item.id}`} itemId={item.id} /> : null}
-            <RevisionsPanel item={item} onChanged={setItem} />
-            <RemovalPanel item={item} onChanged={(removed) => setItem({ ...item, removed })} />
-          </aside>
+          {wide ? <aside aria-label="Your triage and actions" className="flex min-w-0 flex-col gap-6">{organize}</aside> : null}
         </div>
       )}
     </div>

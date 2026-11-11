@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api/client";
 import type {
   Concept, ConceptProgress, ConceptSuggestion, Discovery, DiscoveryList, DiscoveryResponse, EdgeRelation, FeedbackIn,
   FeedbackOut, GraphOverview, ItemConcepts, ItemSummary, LearningPath, Recommendation, RecommendationCorrection,
-  SuggestionList, WebSearchStatus,
+  SuggestionList, WebSearchStatus, ConceptExplanation, ConceptPairEvidence, PairExplanation,
 } from "@/lib/api/types";
 import type { MockEntry } from "./mock-client";
 import { hexId } from "./mock-knowledge";
@@ -43,6 +43,10 @@ export class MockGraph {
   private readonly suggestions = new Map<string, ConceptSuggestion[]>();
   private readonly discoveries: MockDiscovery[] = [];
   private counter = 0;
+  private readonly conceptExplanations = new Map<string, ConceptExplanation>();
+  private readonly pairExplanations = new Map<string, PairExplanation>();
+  /** "graph-large": invented extra concepts and links, only to exercise the graph at a realistic large size. */
+  private readonly extra: { concepts: GraphOverview["concepts"]; links: GraphOverview["links"] } = { concepts: [], links: [] };
 
   constructor(private readonly entries: Map<string, MockEntry>, private readonly scenario: Scenario,
               private readonly summary: (entry: MockEntry) => ItemSummary) {
@@ -58,6 +62,7 @@ export class MockGraph {
         this.labels.set(conceptId(label), label);
       }
     }
+    if (scenario === "graph-large") this.buildLarge();
     // Discoveries: the first item pairs that share at least two concepts (sorted ids, so it is deterministic).
     const byItem = new Map<string, Set<string>>();
     for (const [id, list] of this.mentions) for (const m of list) byItem.set(m.itemId, (byItem.get(m.itemId) ?? new Set()).add(id));
@@ -71,6 +76,39 @@ export class MockGraph {
           state: "new", created_at: `2026-10-19T1${n}:00:00Z` });
         if (this.discoveries.length >= 5) break outer;
       }
+    }
+  }
+
+  /** Deterministic invented concepts in groups of 6-14 with a few links between groups (no randomness). */
+  private buildLarge() {
+    const first = ["adaptive", "lazy", "bounded", "sharded", "streaming", "incremental", "probabilistic", "lock-free", "tiered", "columnar",
+      "append-only", "speculative", "hybrid", "sparse", "dense", "causal", "eventual", "strict", "partial", "local"];
+    const second = ["indexing", "compaction", "replication", "batching", "scheduling", "routing", "cache layers", "snapshots", "checkpoints",
+      "queues", "joins", "filters", "sampling", "ranking", "tracing", "retries", "leases", "quorums", "pipelines", "rollouts"];
+    let seed = 7;
+    const next = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const groups: string[][] = [];
+    while (this.extra.concepts.length < 360) {
+      const ids: string[] = [];
+      const size = 6 + Math.floor(next() * 9);
+      for (let i = 0; i < size && this.extra.concepts.length < 360; i++) {
+        const n = this.extra.concepts.length;
+        const label = `${first[(n * 7 + groups.length) % 20]} ${second[(n * 3 + Math.floor(n / 20)) % 20]} ${n}`;
+        const id = hexId("large-concept", String(n));
+        ids.push(id);
+        this.extra.concepts.push({ id, label, sources: 2 + Math.floor(next() * next() * 14), progress: next() < 0.05 ? "learning" : null });
+      }
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+        if (next() < 0.3) this.extra.links.push({ a: ids[i]!, b: ids[j]!, weight: 2 + Math.floor(next() * 4) });
+      }
+      for (let i = 1; i < ids.length; i++) {
+        if (!this.extra.links.some((l) => l.a === ids[i] || l.b === ids[i])) this.extra.links.push({ a: ids[0]!, b: ids[i]!, weight: 2 });
+      }
+      if (groups.length) {
+        const other = groups[Math.floor(next() * groups.length)]!;
+        this.extra.links.push({ a: other[0]!, b: ids[0]!, weight: 2 });
+      }
+      groups.push(ids);
     }
   }
 
@@ -112,9 +150,11 @@ export class MockGraph {
       }
     }
     const sources = new Set(ids.flatMap((id) => this.live(id).map((m) => m.itemId))).size;
+    if (this.extra.concepts.length && ids.length) links.push({ a: ids[0]!, b: this.extra.concepts[0]!.id, weight: 2 });
     return structuredClone({
-      concepts: ids.map((id) => ({ id, label: this.label(id), sources: this.live(id).length, progress: this.progress.get(id) ?? null })),
-      links, concept_count: ids.length, edges: Math.round(links.reduce((sum, l) => sum + l.weight, 0) / 3), sources,
+      concepts: [...ids.map((id) => ({ id, label: this.label(id), sources: this.live(id).length, progress: this.progress.get(id) ?? null })),
+        ...this.extra.concepts],
+      links: [...links, ...this.extra.links], concept_count: ids.length, edges: Math.round(links.reduce((sum, l) => sum + l.weight, 0) / 3), sources,
       pending: this.scenario === "graph-pending", discoveries: this.discoveries.filter((d) => d.state === "new").length,
     });
   }
@@ -123,7 +163,72 @@ export class MockGraph {
     if (!this.mentions.has(id)) throw new ApiError("not_found");
   }
 
+  /** The sources behind one line: items whose live mentions include both concepts, with each exact sentence. */
+  pairEvidence(a: string, b: string): ConceptPairEvidence {
+    this.known(a);
+    this.known(b);
+    if (a === b) throw new ApiError("not_found");
+    const there = new Map(this.live(b).map((m) => [m.itemId, m.quote]));
+    const both = this.live(a).filter((m) => there.has(m.itemId));
+    return structuredClone({
+      a: { id: a, label: this.label(a) }, b: { id: b, label: this.label(b) }, shared: both.length,
+      sources: both.slice(0, 12).map((m) => ({ kind: "post" as const, item: this.summary(this.entries.get(m.itemId)!), session_id: null,
+        quote_a: m.quote, quote_b: there.get(m.itemId)! })),
+    });
+  }
+
+  conceptExplanation(id: string): ConceptExplanation | null {
+    this.known(id);
+    const stored = this.conceptExplanations.get(id);
+    return stored ? structuredClone({ ...stored, cached: true }) : null;
+  }
+
+  /** One invented "Sarvam" explanation, grounded in the concept's own exact sentences; stored, so asking again is free. */
+  explainConcept(id: string, charge: () => void): ConceptExplanation {
+    const stored = this.conceptExplanation(id);
+    if (stored) return stored;
+    charge();
+    const label = this.label(id);
+    const sources = this.live(id).slice(0, 3).map((m, n) => {
+      const entry = this.entries.get(m.itemId)!;
+      return { label: `S${n + 1}`, kind: "post" as const, item_id: m.itemId, session_id: null, title: entry.summary.user_title ?? entry.summary.author_label };
+    });
+    const explanation: ConceptExplanation = {
+      generated: true, model: "sarvam-105b", created_at: "2026-10-19T12:00:00Z", outdated: false, cached: false, sources,
+      meaning: `Invented mock text: what "${label}" means in general terms.`,
+      in_your_library: sources.map((s) => ({ point: `Invented mock point drawn from ${s.label}.`, sources: [s.label] })),
+      why_it_matters: "Invented mock text: it comes up across several saved posts.",
+      next_step: "Invented mock text: reread the first quoted post.",
+    };
+    this.conceptExplanations.set(id, explanation);
+    return structuredClone(explanation);
+  }
+
+  pairExplanation(a: string, b: string): PairExplanation | null {
+    if (!this.entries.has(a) || !this.entries.has(b)) throw new ApiError("not_found");
+    const stored = this.pairExplanations.get(pair(a, b).join("|"));
+    return stored ? structuredClone({ ...stored, cached: true }) : null;
+  }
+
+  explainPair(a: string, b: string, charge: () => void): PairExplanation {
+    const stored = this.pairExplanation(a, b);
+    if (stored) return stored;
+    charge();
+    const title = (id: string) => { const e = this.entries.get(id)!; return e.summary.user_title ?? e.summary.author_label; };
+    const explanation: PairExplanation = {
+      generated: true, model: "sarvam-105b", created_at: "2026-10-19T12:00:00Z", outdated: false, cached: false,
+      sources: [{ label: "A", kind: "post", item_id: a, session_id: null, title: title(a) }, { label: "B", kind: "post", item_id: b, session_id: null, title: title(b) }],
+      relationship: "related", summary: "Invented mock text: both posts discuss overlapping ideas.",
+      points: [{ point: "Invented mock point from the first post.", sources: ["A"] }, { point: "Invented mock point from the second post.", sources: ["B"] }],
+      why_it_matters: "Invented mock text: reading them together shows two angles.", explore_next: "Invented mock text: compare their examples.",
+    };
+    this.pairExplanations.set(pair(a, b).join("|"), explanation);
+    return structuredClone(explanation);
+  }
+
   concept(id: string): Concept {
+    const invented = this.extra.concepts.find((c) => c.id === id);
+    if (invented) return structuredClone({ id, label: invented.label, sources: invented.sources, active: true, feedback: null, progress: invented.progress, related: [], mentions: [] });
     this.known(id);
     const related = this.ids().filter((other) => other !== id).map((other) => ({ id: other, label: this.label(other), shared_sources: this.together(id, other) }))
       .filter((r) => r.shared_sources > 0).sort((a, b) => b.shared_sources - a.shared_sources).slice(0, 5);

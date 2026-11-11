@@ -14,10 +14,14 @@ const ROOT = join(__dirname, "..", "..");
 const TOKENS = readFileSync(join(ROOT, "src", "app", "globals.css"), "utf8");
 const DATA = dataset as unknown as MockDataset;
 
-function color(name: string): number[] {
-  const match = TOKENS.match(new RegExp(`--color-${name}:\\s*#([0-9a-f]{6});`, "i"));
-  if (!match?.[1]) throw new Error(`missing token ${name}`);
-  return [0, 2, 4].map((i) => parseInt(match[1]!.slice(i, i + 2), 16));
+type Theme = "day" | "night";
+
+/** Each color token is one light-dark(#day, #night) pair (the approved Ledger themes). */
+function color(name: string, theme: Theme): number[] {
+  const match = TOKENS.match(new RegExp(`--color-${name}:\\s*light-dark\\(#([0-9a-f]{6}),\\s*#([0-9a-f]{6})\\);`, "i"));
+  const hex = match?.[theme === "day" ? 1 : 2];
+  if (!hex) throw new Error(`missing token ${name}`);
+  return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
 }
 
 function luminance([r, g, b]: number[]): number {
@@ -25,8 +29,8 @@ function luminance([r, g, b]: number[]): number {
   return 0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
 }
 
-function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(color(a)), luminance(color(b))].sort((p, q) => q - p) as [number, number];
+function contrast(a: string, b: string, theme: Theme): number {
+  const [x, y] = [luminance(color(a, theme)), luminance(color(b, theme))].sort((p, q) => q - p) as [number, number];
   return (x + 0.05) / (y + 0.05);
 }
 
@@ -63,21 +67,26 @@ test("D-57: the API transport accepts only a canonical loopback origin", () => {
   ]) expect(isLoopbackOrigin(origin), origin).toBe(false);
 });
 
-test("V5: every text and UI token pair in use meets WCAG 2.2 AA", () => {
+test("V5: every text and UI token pair in use meets WCAG 2.2 AA in both themes", () => {
   const text: [string, string][] = [
     ["ink", "surface"], ["ink", "canvas"], ["ink-2", "surface"], ["ink-2", "canvas"], ["ink-2", "subtle"],
     ["ink-3", "surface"], ["ink-3", "canvas"], ["ink-3", "subtle"], ["accent", "surface"], ["accent-strong", "accent-soft"],
     ["accent-strong", "surface"], ["on-accent", "accent"], ["on-accent", "accent-strong"], ["on-accent", "danger"],
     ["on-accent", "ink"], ["warn", "warn-soft"], ["danger", "danger-soft"], ["danger", "surface"], ["success", "success-soft"],
     ["ink", "danger-soft"],
+    // Ledger: inverse tiles, the Ask block, the Review block, cost marks and text on the graph canvas.
+    ["on-inverse", "inverse"], ["on-block", "block"], ["on-review", "review"], ["on-gold", "gold"], ["ink", "graph"], ["ink-2", "graph"],
+    ["ink", "accent-soft"], ["ink-2", "accent-soft"], ["warn", "surface"], ["success", "surface"], ["ink", "warn-soft"],
     // S1 code highlighting on the subtle code background (globals.css hljs-* rules).
     ["accent-strong", "subtle"], ["success", "subtle"], ["warn", "subtle"], ["danger", "subtle"],
   ];
-  for (const [fg, bg] of text) expect(contrast(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   // Selected segments (workflow view, triage workflow) are accent fills on the subtle track (A11Y-1).
   const ui: [string, string][] = [["control", "surface"], ["control", "canvas"], ["focus", "surface"], ["focus", "canvas"], ["accent", "accent-soft"],
-    ["accent", "subtle"], ["focus", "subtle"]];
-  for (const [fg, bg] of ui) expect(contrast(fg, bg), `${fg} against ${bg}`).toBeGreaterThanOrEqual(3);
+    ["accent", "subtle"], ["focus", "subtle"], ["edge", "surface"], ["edge", "canvas"], ["node", "graph"]];
+  for (const theme of ["day", "night"] as const) {
+    for (const [fg, bg] of text) expect(contrast(fg, bg, theme), `${theme}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    for (const [fg, bg] of ui) expect(contrast(fg, bg, theme), `${theme}: ${fg} against ${bg}`).toBeGreaterThanOrEqual(3);
+  }
 });
 
 function sources(dir: string): string[] {

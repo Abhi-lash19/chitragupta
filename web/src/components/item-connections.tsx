@@ -10,8 +10,9 @@ import { useId, useState } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { Connections, EdgeRelation, FeedbackAction, ItemConnection } from "@/lib/api/types";
 import { itemHref, itemTitle } from "@/lib/items";
+import { PairExplain } from "./explanations";
 import { CORRECTABLE, Quote, RELATION_TEXT } from "./knowledge-parts";
-import { Badge, Button, Card, SectionTitle, Skeleton } from "./ui";
+import { Badge, Button, Card, Coin, SectionTitle, Skeleton } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
 
 const REASON_TEXT: Record<string, string> = { meaning: "similar in meaning", concepts: "shared concepts", shared_topic: "shared topic", same_author: "same author" };
@@ -79,7 +80,7 @@ export default function ItemConnections({ itemId }: { itemId: string }) {
           {list.length ? (
             <ul className="flex flex-col gap-3" aria-label="Connected items">
               {list.map((c) => (
-                <ConnectionRow key={c.item.id} c={c} busy={busy}
+                <ConnectionRow key={c.item.id} here={itemId} c={c} busy={busy}
                   onExplain={() => void act(c.item.id, () => api!.explainConnection(itemId, c.item.id), "Explanation added. It is generated text, not a source claim.")}
                   onFeedback={(action, done, relation) => feedback({ id: c.item.id, title: itemTitle(c.item) }, action, done, relation)} />
               ))}
@@ -109,18 +110,19 @@ export default function ItemConnections({ itemId }: { itemId: string }) {
   );
 }
 
-function ConnectionRow({ c, busy, onExplain, onFeedback }: {
-  c: ItemConnection; busy: string | null; onExplain: () => void;
+function ConnectionRow({ here, c, busy, onExplain, onFeedback }: {
+  here: string; c: ItemConnection; busy: string | null; onExplain: () => void;
   onFeedback: (action: FeedbackAction, done: string, relation?: EdgeRelation) => void;
 }) {
   const [correcting, setCorrecting] = useState(false);
+  const [deeper, setDeeper] = useState(false);
   const [relation, setRelation] = useState<EdgeRelation | "">("");
   const selectId = useId();
   const title = itemTitle(c.item);
   const badge = relationBadge(c);
   const id = c.item.id;
   return (
-    <li className="flex flex-col gap-2 rounded-md bg-canvas p-3" data-relation={c.relation ?? "none"} data-origin={c.relation_origin ?? "none"}
+    <li className="flex flex-col gap-2 rounded-md border border-line bg-surface p-3" data-relation={c.relation ?? "none"} data-origin={c.relation_origin ?? "none"}
       data-feedback={c.feedback ?? "none"}>
       <Link href={itemHref(c.item)} prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2 wrap-anywhere">
         {title}
@@ -169,8 +171,12 @@ function ConnectionRow({ c, busy, onExplain, onFeedback }: {
           <Button variant="ghost" busy={busy === `${id}:clear`} aria-label={`Clear your feedback on ${title}`}
             onClick={() => onFeedback(null, "Your feedback was cleared.")}>Clear feedback</Button>
         ) : null}
-        <Button variant="ghost" busy={busy === id} aria-label={`Explain how this relates to ${title}`} onClick={onExplain}>Explain</Button>
+        <Button variant="paid" busy={busy === id} aria-label={`Explain how this relates to ${title}`} onClick={onExplain}><Coin />Explain</Button>
       </div>
+      <details className="rounded-md border border-dashed border-warn p-3" onToggle={(e) => setDeeper((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink">How these two items relate, in depth</summary>
+        {deeper ? <div className="mt-2"><PairExplain aId={here} bId={id} /></div> : null}
+      </details>
       {correcting ? (
         <form className="flex flex-wrap items-end gap-2" aria-label={`Correct the relation to ${title}`} onSubmit={(event) => {
           event.preventDefault();

@@ -3,6 +3,7 @@
 // accepted reports, earlier answers). The answer streams in like Learn's and cites the saved things it used as chips.
 // When nothing saved covers the question, the answer says so at ₹0 and offers a general answer, which is labelled
 // as general knowledge and never presented as library content. Conversations are kept on the server.
+import { useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { AskEvent, AskHome, AskMessage } from "@/lib/api/types";
@@ -11,7 +12,7 @@ import { formatDateTime } from "@/lib/format";
 import { AnswerView, REASONS, REFUSALS, SETUP, TONE, rupees, useConversationScroll, type Notice } from "./answer-parts";
 import { Dialog } from "./dialog";
 import { ErrorState } from "./states";
-import { Badge, Button, Card, LiveStatus, PageHeader, SectionTitle, Skeleton } from "./ui";
+import { Badge, Coin, Button, Card, LiveStatus, PageHeader, SectionTitle, Skeleton } from "./ui";
 
 const STARTERS = ["What have I saved about caching?", "Which of my saved items disagree with each other?", "Summarise what I saved on databases"];
 
@@ -30,7 +31,9 @@ export function AskView() {
   const [view, setView] = useState("new:0");
   const [active, setActive] = useState<string | null>(null);
   const activeRef = useRef<string | null>(null);
-  const [draft, setDraft] = useState("");
+  // Search hands its words over in ?q=; they only prefill the question. Nothing is sent until the owner asks.
+  const params = useSearchParams();
+  const [draft, setDraft] = useState(() => (params.get("q") ?? "").slice(0, 2000));
   const [notice, setNotice] = useState<Notice | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
 
@@ -207,7 +210,7 @@ export function AskView() {
                   placeholder={messages.length ? "Ask a follow-up…" : "Ask anything about what you saved…"}
                   className="w-full rounded-md border border-control bg-surface px-3 py-2 text-base text-ink placeholder:text-ink-3" />
                 <div className="flex flex-wrap items-center gap-3">
-                  <Button type="submit" variant="primary" busy={busy || !!running}>Ask</Button>
+                  <Button type="submit" variant="paid" busy={busy || !!running}><Coin />Ask</Button>
                   {running ? <Button onClick={() => void stop()}>Stop answer</Button> : null}
                   <span className="text-sm text-ink-3">Enter sends · Shift+Enter adds a line</span>
                 </div>

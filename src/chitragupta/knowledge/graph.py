@@ -975,3 +975,42 @@ def set_feedback(repo, owner, target: str, a_id: str, b_id: str, action: str | N
         state = {"confirmed": "useful", "corrected": "useful", "rejected": "not_useful"}[action]
         repo._batch([("UPDATE graph_discoveries SET state=?, updated_at=? WHERE owner_id=? AND item_a=? AND item_b=? "
                       "AND state='new'", (state, at, owner, a_id, b_id))])
+
+
+def shared_sources(repo, owner, a_id, b_id, *, limit: int = 12) -> dict:
+    """Evidence for one line of the concept map: the saved sources that mention both concepts, each with the exact
+    text each concept was found in. ``shared`` counts every such source the way the map's link weight does;
+    ``sources`` lists at most ``limit`` of them (strongest mentions first). Read-only; owner-scoped; a source whose
+    mention of either concept the owner rejected, or an item no longer in the library, is left out of the list."""
+    from ..organize import store
+    found = {r["id"]: dict(r) for r in repo._batch([(
+        "SELECT id, label FROM graph_concepts WHERE owner_id=? AND id IN (?,?)", (owner, a_id, b_id))])[0]}
+    if a_id == b_id or a_id not in found or b_id not in found:
+        raise SafeError("not_found")
+    active = active_concepts(repo, owner)
+    rows = repo._batch([(
+        "SELECT a.kind, a.source_id, a.item_id, a.session_id, a.quote quote_a, b.quote quote_b, "
+        "a.weight + b.weight w FROM graph_mentions a JOIN graph_mentions b ON b.owner_id=a.owner_id "
+        "AND b.kind=a.kind AND b.source_id=a.source_id AND b.concept_id=? WHERE a.owner_id=? AND a.concept_id=? "
+        "ORDER BY w DESC, a.source_id", (b_id, owner, a_id))])[0]
+    live = store.visible(repo, owner)
+    fb = feedback(repo, owner, "mention")
+    seen, listed, shared = set(), [], 0
+    for r in rows:
+        key = (r["kind"], r["source_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        shared += 1
+        if r["item_id"] and r["item_id"] not in live:
+            continue
+        source = r["item_id"] or r["source_id"]
+        if any((f := fb.get(("mention", c, source))) and f["action"] == "rejected" for c in (a_id, b_id)):
+            continue
+        if len(listed) < limit:
+            listed.append({"kind": r["kind"], "item_id": r["item_id"], "session_id": r["session_id"],
+                           "quote_a": r["quote_a"], "quote_b": r["quote_b"]})
+
+    def side(cid):
+        return {"id": cid, "label": active.get(cid, {}).get("label") or found[cid]["label"]}
+    return {"a": side(a_id), "b": side(b_id), "shared": shared, "sources": listed}

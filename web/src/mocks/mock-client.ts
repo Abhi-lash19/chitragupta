@@ -338,6 +338,7 @@ export class MockApiClient implements ApiClient {
   getGitHubStatus: ApiClient["getGitHubStatus"] = () => this.respond(() => Promise.reject(new ApiError("github_unavailable")));
   syncGitHub: ApiClient["syncGitHub"] = () => this.respond(() => Promise.reject(new ApiError("github_unavailable")));
   getGitHubRepo: ApiClient["getGitHubRepo"] = () => this.respond(() => Promise.reject(new ApiError("not_found")));
+  listGitHubRepos: ApiClient["listGitHubRepos"] = () => this.respond(() => Promise.reject(new ApiError("github_unavailable")));
 
   getMemorySettings = () => this.respond(() => this.lessons.getMemorySettings());
   setMemorySettings: ApiClient["setMemorySettings"] = (body, expected) => this.respond(() => this.lessons.setMemorySettings(body, expected));
@@ -390,6 +391,20 @@ export class MockApiClient implements ApiClient {
   }));
   getCitationChecks: ApiClient["getCitationChecks"] = (feature, messageId) => this.respond(() => this.ai.citationChecks(feature, messageId));
   getWebSearchStatus: ApiClient["getWebSearchStatus"] = () => this.respond(() => this.graph.webSearch());
+  getConceptPairEvidence: ApiClient["getConceptPairEvidence"] = (a, b) => this.respond(() => this.graph.pairEvidence(a, b));
+  getConceptExplanation: ApiClient["getConceptExplanation"] = (id) => this.respond(() => ({ explanation: this.graph.conceptExplanation(id) }));
+  // Explanations: one invented "Sarvam" call each (refused when Sarvam is not set up), charged like the server.
+  explainConcept: ApiClient["explainConcept"] = (id) => this.respond(() => this.graph.explainConcept(id, () => {
+    this.ai.requireReady();
+    if (this.scenario === "ai-failing") throw new ApiError("ai_provider_failed", 502);
+    this.ai.charge("learn", 30_000);
+  }));
+  getPairExplanation: ApiClient["getPairExplanation"] = (a, b) => this.respond(() => ({ explanation: this.graph.pairExplanation(a, b) }));
+  explainPair: ApiClient["explainPair"] = (a, b) => this.respond(() => this.graph.explainPair(a, b, () => {
+    this.ai.requireReady();
+    if (this.scenario === "ai-failing") throw new ApiError("ai_provider_failed", 502);
+    this.ai.charge("connections", 30_000);
+  }));
 
   private filtered(query: ListQuery): ItemSummary[] {
     const origin = query.label_origin ?? undefined;

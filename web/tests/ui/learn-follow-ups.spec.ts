@@ -12,7 +12,7 @@ const learn = (page: Page) => page.getByRole("region", { name: "Learn", exact: t
 const answers = (page: Page) => learn(page).locator("li[data-role=assistant]");
 
 test("a complete answer offers follow-ups: simpler, example, a drawn diagram, and Research this", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=ai-ready#learn`);
   await ready(page, "ready");
   await expect(learn(page)).toContainText("A relevance check may also send excerpts of other things you saved (and your notes on them)");
   await expect(learn(page).getByTestId("learn-setup")).toHaveCount(0);
@@ -42,7 +42,7 @@ test("a complete answer offers follow-ups: simpler, example, a drawn diagram, an
 });
 
 test("refusals keep the question and name the fix: a feature limit, then the missing training opt-out", async ({ page }) => {
-  await page.goto(`/items/${ITEMS.typical}?scenario=ai-failing`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=ai-failing#learn`);
   await ready(page, "ready");
   const box = learn(page).getByRole("textbox", { name: "Your question" });
   await box.fill("Why does this matter?");
@@ -51,7 +51,7 @@ test("refusals keep the question and name the fix: a feature limit, then the mis
   await expect(box).toHaveValue("Why does this matter?");
   await expect(answers(page)).toHaveCount(0);
 
-  await page.goto(`/items/${ITEMS.typical}?scenario=ai-training`);
+  await page.goto(`/items/${ITEMS.typical}?scenario=ai-training#learn`);
   await ready(page, "ready");
   await expect(learn(page).getByTestId("learn-setup")).toContainText("SARVAM_TRAINING=opted_out");
   await expect(learn(page).getByRole("group", { name: "Starter questions" })).toHaveCount(0);

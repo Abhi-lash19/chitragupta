@@ -1,34 +1,50 @@
-/* Token layer (plan section 9.1, V8): the only place raw color, type, radius and shadow values live. */
+/* Token layer (plan section 9.1, V8): the only place raw color, type, radius and shadow values live.
+   "The ledger" (v2 redesign, owner-approved 2026-11-11): neel (indigo ink) is the one interactive hue; marigold marks
+   learning and anything that costs money; sindoor (vermilion) marks what needs attention; jade marks known/supported.
+   Each color token holds its day and night value in one light-dark() pair: the system setting chooses, and the
+   theme switch sets data-theme for the current session only (no browser storage, D-57). */
 @import "tailwindcss";
 
 @theme {
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
-  /* Warm editorial light theme (D-55): ivory surfaces, charcoal ink, one deep teal accent. */
-  --color-canvas: #f7f3ea;
-  --color-surface: #fffcf6;
-  --color-subtle: #efe8da;
-  --color-line: #e3dac9;
-  --color-control: #857b6c;
-  --color-ink: #23211d;
-  --color-ink-2: #4a453d;
-  --color-ink-3: #665e52;
-  --color-accent: #0e5c58;
-  --color-accent-strong: #0a4642;
-  --color-accent-soft: #e1eee9;
-  --color-on-accent: #ffffff;
-  --color-warn: #854a08;
-  --color-warn-soft: #f8ecd5;
-  --color-danger: #a3321f;
-  --color-danger-soft: #f9e8e2;
-  --color-success: #1d6741;
-  --color-success-soft: #e3efe5;
-  --color-focus: #0e5c58;
+  --color-canvas: light-dark(#eceaf6, #0a0b20);
+  --color-surface: light-dark(#ffffff, #15173a);
+  --color-subtle: light-dark(#f3f2fa, #1c1f4a);
+  --color-line: light-dark(#d7d5ea, #2f3369);
+  --color-control: light-dark(#6c6a92, #8d90bd);
+  --color-edge: light-dark(#17163a, #6a6fc0);
+  --color-ink: light-dark(#17163a, #eeefff);
+  --color-ink-2: light-dark(#45446b, #c3c5e8);
+  --color-ink-3: light-dark(#5c5b80, #a3a6cf);
+  --color-accent: light-dark(#3d38e8, #989dff);
+  --color-accent-strong: light-dark(#2a25b8, #c3c6ff);
+  --color-accent-soft: light-dark(#e4e3fd, #262a5e);
+  --color-on-accent: light-dark(#ffffff, #0a0b20);
+  --color-block: light-dark(#3d38e8, #3934d0);
+  --color-on-block: light-dark(#ffffff, #ffffff);
+  --color-inverse: light-dark(#17163a, #eeefff);
+  --color-on-inverse: light-dark(#ffffff, #0a0b20);
+  --color-gold: light-dark(#ffb627, #ffc24d);
+  --color-on-gold: light-dark(#2b1c00, #2b1c00);
+  --color-review: light-dark(#c4351e, #ff6e57);
+  --color-on-review: light-dark(#ffffff, #2a0903);
+  --color-warn: light-dark(#7d5000, #ffc24d);
+  --color-warn-soft: light-dark(#fff1cf, #3a2f17);
+  --color-danger: light-dark(#b22d18, #ff8f7c);
+  --color-danger-soft: light-dark(#fde5e0, #3d1d2a);
+  --color-success: light-dark(#0b7050, #45d6a5);
+  --color-success-soft: light-dark(#dcf5eb, #12342f);
+  --color-focus: light-dark(#3d38e8, #989dff);
+  --color-shadow: light-dark(#17163a, #02030f);
+  --color-graph: light-dark(#f7f6fd, #070818);
+  --color-node: light-dark(#4c47ea, #8a90ff);
+  --color-link: light-dark(#bdbadd, #3a3e7d);
 
-  /* Local/system fonts only: an editorial serif for reading text and headings, a UI sans for controls. */
+  /* System fonts only (approved): an editorial serif for headings and reading text, the UI sans for controls. */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: "Iowan Old Style", "Sitka Text", Charter, "Bitstream Charter", Cambria, Georgia, serif;
+  --font-serif: "Sitka Heading", "Sitka Text", "Iowan Old Style", "New York", ui-serif, Charter, "Noto Serif", Cambria, Georgia, serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   --text-*: initial;
@@ -42,37 +58,47 @@
   --text-xl--line-height: 1.4;
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 1.3333;
-  --text-3xl: 1.875rem;
-  --text-3xl--line-height: 1.2667;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.1111;
 
   /* The phone header shows only the brand mark below this width (app-shell.tsx, D-75). */
   --breakpoint-xs: 22.5rem;
 
   --radius-*: initial;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 20px;
   --radius-full: 9999px;
 
+  /* Restrained neo-brutalism: a hard ink offset for tiles and primary actions; one soft float for overlays. */
   --shadow-*: initial;
-  --shadow-sm: 0 1px 2px rgb(35 33 29 / 0.06);
-  --shadow-md: 0 2px 10px rgb(35 33 29 / 0.08), 0 1px 2px rgb(35 33 29 / 0.05);
-  --shadow-lg: 0 18px 44px rgb(35 33 29 / 0.18);
+  --shadow-sm: 2px 2px 0 var(--color-shadow);
+  --shadow-md: 4px 4px 0 var(--color-shadow);
+  --shadow-lg: 0 18px 44px color-mix(in srgb, var(--color-shadow) 32%, transparent);
 }
 
 @layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
   html {
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
     /* Keyboard focus is never hidden under the sticky header or the fixed bottom bar (WCAG 2.4.11). */
-    scroll-padding-top: 7.5rem;
-    scroll-padding-bottom: 6rem;
+    scroll-padding-top: 6.5rem;
+    scroll-padding-bottom: 7rem;
   }
   @media (min-width: 64rem) {
     html {
-      scroll-padding-top: 1.5rem;
+      scroll-padding-top: 6rem;
       scroll-padding-bottom: 1.5rem;
     }
   }
@@ -80,16 +106,19 @@
     min-height: 100dvh;
     font-size: var(--text-base);
     line-height: 1.5;
+    background:
+      radial-gradient(60% 40% at 8% 0%, color-mix(in srgb, var(--color-block) 14%, transparent), transparent 70%),
+      var(--color-canvas);
   }
   :focus-visible {
-    outline: 2px solid var(--color-focus);
+    outline: 2.5px solid var(--color-focus);
     outline-offset: 2px;
   }
   ::selection {
     background: var(--color-accent-soft);
   }
   dialog::backdrop {
-    background: rgb(35 33 29 / 0.45);
+    background: color-mix(in srgb, var(--color-shadow) 50%, transparent);
   }
 }
 
@@ -107,6 +136,49 @@
   .pb-safe {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
+  /* Liquid glass, only for navigation and floating controls; opaque when transparency is reduced. */
+  .glass {
+    background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+    border: 1px solid color-mix(in srgb, var(--color-edge) 22%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-surface) 40%, transparent), var(--shadow-lg);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass {
+      background: var(--color-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  /* The ruled ledger page behind the Home headline: a sindoor margin line and faint ruling. */
+  .ledger-page {
+    background:
+      linear-gradient(90deg, transparent 2.25rem, var(--color-review) 2.25rem, var(--color-review) calc(2.25rem + 2px), transparent calc(2.25rem + 2px)),
+      repeating-linear-gradient(180deg, transparent 0 31px, color-mix(in srgb, var(--color-accent) 9%, transparent) 31px 32px),
+      var(--color-surface);
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  /* The graph container is positioned by its own class (Cytoscape's injected style element is blocked by CSP). */
+  .graph-canvas {
+    position: absolute;
+    inset: 0;
+  }
+  /* Graph-tier node colors, read by concept-graph.tsx through computed styles. */
+  .tone-node { color: var(--color-node); }
+  .tone-link { color: var(--color-link); }
+  .tone-graph { color: var(--color-graph); }
+  .tone-gold { color: var(--color-gold); }
+  .tone-success { color: var(--color-success); }
+  .tone-accent { color: var(--color-accent); }
+  .tone-ink { color: var(--color-ink); }
+  .tone-ink-2 { color: var(--color-ink-2); }
+  .tone-ink-3 { color: var(--color-ink-3); }
 }
 
 /* Code highlighting in answers (rich-text.tsx): lowlight emits hljs-* classes only, never style attributes.
@@ -119,6 +191,17 @@
   .hljs-title, .hljs-function, .hljs-section, .hljs-name, .hljs-meta, .hljs-deletion { color: var(--color-danger); }
 }
 
+@keyframes ledger-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@layer utilities {
+  /* The one orchestrated moment: Home's tiles settle in once on load. */
+  .rise {
+    animation: ledger-rise 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0s !important;
@@ -126,4 +209,12 @@
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
   }
+}
+@layer utilities {
+  .rise-1 { animation-delay: 50ms; }
+  .rise-2 { animation-delay: 100ms; }
+  .rise-3 { animation-delay: 150ms; }
+  .rise-4 { animation-delay: 200ms; }
+  .rise-5 { animation-delay: 250ms; }
+  .rise-6 { animation-delay: 300ms; }
 }

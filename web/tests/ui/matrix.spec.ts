@@ -21,18 +21,18 @@ async function chooseExport(page: Page) {
 const item = (name: string, id: string, state = "ready"): Cell => ({ name, path: `/items/${id}`, state });
 
 export const CELLS: Cell[] = [
-  { name: "library-ready", path: "/library", state: "ready" },
-  { name: "library-loading", path: "/library?scenario=loading", state: "loading" },
-  { name: "library-empty", path: "/library?scenario=empty", state: "empty" },
+  { name: "library-ready", path: "/library?view=posts", state: "ready" },
+  { name: "library-loading", path: "/library?view=posts&scenario=loading", state: "loading" },
+  { name: "library-empty", path: "/library?view=posts&scenario=empty", state: "empty" },
   {
-    name: "library-no-results", path: "/library", state: "no-results", prepare: async (page) => {
+    name: "library-no-results", path: "/library?view=posts", state: "no-results", prepare: async (page) => {
       await ready(page, "ready");
       await page.getByRole("searchbox", { name: "Search your library" }).fill("nonexistentsynthword");
       await page.getByRole("button", { name: "Search", exact: true }).click();
     },
   },
   {
-    name: "library-filters", path: "/library", state: "ready", dialog: true, prepare: async (page) => {
+    name: "library-filters", path: "/library?view=posts", state: "ready", dialog: true, prepare: async (page) => {
       await ready(page, "ready");
       const button = page.getByRole("button", { name: /^Filters/ });
       if (await button.isVisible()) {
@@ -41,9 +41,9 @@ export const CELLS: Cell[] = [
       }
     },
   },
-  { name: "library-unavailable", path: "/library?scenario=unavailable", state: "error" },
-  { name: "library-session-ended", path: "/library?scenario=unauthenticated", state: "error" },
-  { name: "library-rate-limited", path: "/library?scenario=rate-limited", state: "error" },
+  { name: "library-unavailable", path: "/library?view=posts&scenario=unavailable", state: "error" },
+  { name: "library-session-ended", path: "/library?view=posts&scenario=unauthenticated", state: "error" },
+  { name: "library-rate-limited", path: "/library?view=posts&scenario=rate-limited", state: "error" },
   item("item-typical", ITEMS.typical),
   item("item-conflict", ITEMS.conflict),
   item("item-metadata-only", ITEMS.metadataOnly),
@@ -90,10 +90,16 @@ export const CELLS: Cell[] = [
     },
   },
   { name: "learning-unavailable", path: "/learning?scenario=unavailable", state: "error" },
-  // Home is "/" and All posts "/library" since D-72; /home redirects to "/" without its query, so scenarios use "/".
+  // Home is "/" and Saved "/library" (Posts: ?view=posts); /home redirects to "/" without its query, so scenarios use "/".
   { name: "home-ready", path: "/", state: "ready" },
   { name: "home-empty", path: "/?scenario=empty", state: "empty" },
   { name: "home-unavailable", path: "/?scenario=unavailable", state: "error" },
+  { name: "home-map", path: "/?scenario=map-ready", state: "ready" },
+  // Saved (v2): Everything (the topic map), GitHub Stars and Review; Posts is library-* above.
+  { name: "saved-everything", path: "/library?scenario=map-ready", state: "ready" },
+  { name: "saved-everything-unavailable", path: "/library", state: "empty" },
+  { name: "saved-stars", path: "/library?view=stars", state: "ready" },
+  { name: "saved-review", path: "/library?view=review&scenario=map-ready", state: "empty" },
   { name: "topic-ready", path: `/topics/${hexId("topic", "databases")}`, state: "ready" },
   { name: "topic-not-found", path: `/topics/${"0".repeat(32)}`, state: "not-found" },
   { name: "item-learning-off", path: `/items/${ITEMS.typical}?scenario=learning-off`, state: "ready" },
@@ -138,9 +144,13 @@ export const CELLS: Cell[] = [
       await expect(page.getByRole("dialog", { name: "Research this question?" })).toBeVisible();
     },
   },
-  // D-78: Knowledge (asserted at every viewport, no V12 baselines). The list shows below 768 px, the graph above.
+  // D-78: Knowledge (asserted at every viewport, no V12 baselines): the four views and a large invented graph.
   { name: "knowledge-ready", path: "/knowledge", state: "ready" },
   { name: "knowledge-pending", path: "/knowledge?scenario=graph-pending", state: "ready" },
+  { name: "knowledge-concepts", path: "/knowledge?view=concepts", state: "ready" },
+  { name: "knowledge-discoveries", path: "/knowledge?view=discoveries", state: "ready" },
+  { name: "knowledge-path", path: "/knowledge?view=path", state: "ready" },
+  { name: "knowledge-large", path: "/knowledge?scenario=graph-large", state: "ready" },
   { name: "knowledge-empty", path: "/knowledge?scenario=empty", state: "empty" },
   { name: "knowledge-unavailable", path: "/knowledge?scenario=unavailable", state: "error" },
   { name: "ai-spending-ready", path: "/ai-spending", state: "ready" },
@@ -158,7 +168,7 @@ export const CELLS: Cell[] = [
 // asserted above; it simply takes no screenshot.
 const CORE = ["library-ready", "library-loading", "library-empty", "library-filters", "library-unavailable",
   "item-typical", "item-conflict", "item-metadata-only", "item-images", "item-unbroken",
-  "import-preview", "import-completed", "data-confirm", "unlock-rejected"];
+  "import-preview", "import-completed", "data-confirm", "unlock-rejected", "home-map", "saved-everything"];
 const SNAPSHOTS: Record<string, readonly string[]> = {
   "mobile-390": CORE,
   "tablet-768": ["library-ready", "item-typical", "import-preview"],

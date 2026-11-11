@@ -8,6 +8,7 @@ import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type { Concept, ConceptMention, ConceptSuggestion, FeedbackAction, SuggestionList } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 import { itemHref, itemTitle } from "@/lib/items";
+import { ConceptExplain } from "./explanations";
 import { ProgressSelect, Quote } from "./knowledge-parts";
 import { Badge, Button, Skeleton, TextField } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
@@ -20,9 +21,13 @@ function mentionHref(m: ConceptMention): string | null {
   return m.session_id ? `/research/${m.session_id}` : null;
 }
 
-export function ConceptDetail({ conceptId, onChanged, onSelect }: {
-  conceptId: string; onChanged?: () => void; onSelect?: (id: string) => void;
+/** `section` shows one part (the graph inspector's tabs); "all" shows every part (the Concepts list). */
+export type ConceptSection = "all" | "mentions" | "linked" | "explain" | "manage";
+
+export function ConceptDetail({ conceptId, onChanged, onSelect, onSelectPair, section = "all" }: {
+  conceptId: string; onChanged?: () => void; onSelect?: (id: string) => void; onSelectPair?: (a: string, b: string) => void; section?: ConceptSection;
 }) {
+  const show = (part: ConceptSection) => section === "all" || section === part;
   const api = useApi();
   const [resource, reload] = useResource<Concept>((c) => c.getConcept(conceptId), [conceptId]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -87,6 +92,7 @@ export function ConceptDetail({ conceptId, onChanged, onSelect }: {
           {!concept.active ? <Badge tone="warn">Not in the graph: too rare, too common or rejected</Badge> : null}
         </p>
       </div>
+      {show("manage") ? <>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Your feedback on ${concept.label}`}>
         <Button busy={busy === "confirmed"} aria-pressed={concept.feedback === "confirmed"} aria-label={`Confirm concept ${concept.label}`}
           onClick={() => void act("confirmed", () => feedback("confirmed"), "Confirmed. It stays in your graph.")}>Confirm</Button>
@@ -111,7 +117,8 @@ export function ConceptDetail({ conceptId, onChanged, onSelect }: {
         onChange={(status) => void act("progress", () => api!.setConceptProgress(concept.id, status),
           status ? "Your mark is saved." : "Your mark was cleared.", "Your mark was not saved.")} />
       <Status message={message} />
-      <div className="flex flex-col gap-2">
+      </> : null}
+      {show("mentions") ? <div className="flex flex-col gap-2">
         <h4 className="text-base font-semibold text-ink">Where your saved sources mention it</h4>
         {concept.mentions.length ? (
           <ul className="flex flex-col gap-3" aria-label={`Mentions of ${concept.label}`}>
@@ -127,18 +134,28 @@ export function ConceptDetail({ conceptId, onChanged, onSelect }: {
             })}
           </ul>
         ) : <p className="text-base text-ink-2">No saved source mentions it any more.</p>}
-      </div>
-      {concept.related.length && onSelect ? (
+      </div> : null}
+      {show("linked") && section === "linked" && !concept.related.length ? <p className="text-base text-ink-2">No other concept is mentioned together with it often enough to link.</p> : null}
+      {show("linked") && concept.related.length && onSelect ? (
         <div className="flex flex-col gap-2">
           <h4 className="text-base font-semibold text-ink">Often mentioned with</h4>
           <ul className="flex flex-wrap gap-2" aria-label={`Concepts often mentioned with ${concept.label}`}>
             {concept.related.map((r) => (
-              <li key={r.id}><Button variant="ghost" onClick={() => onSelect(r.id)}>{r.label} · {r.shared_sources}</Button></li>
+              <li key={r.id} className="flex flex-wrap items-center gap-1 rounded-md border border-line pl-1">
+                <Button variant="ghost" onClick={() => onSelect(r.id)}>{r.label} · {r.shared_sources}</Button>
+                {onSelectPair ? <Button variant="ghost" aria-label={`Sources shared by ${concept.label} and ${r.label}`} onClick={() => onSelectPair(concept.id, r.id)}>Shared sources</Button> : null}
+              </li>
             ))}
           </ul>
         </div>
       ) : null}
-      <Suggestions concept={concept} />
+      {show("explain") ? (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-base font-semibold text-ink">Explain it</h4>
+          <ConceptExplain conceptId={concept.id} />
+        </div>
+      ) : null}
+      {show("explain") ? <Suggestions concept={concept} /> : null}
     </div>
   );
 }

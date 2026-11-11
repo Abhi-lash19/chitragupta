@@ -95,8 +95,50 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-78 | **Owner-authorized legacy cleanup; agreed roadmap order (2026-11-05)** | **Retired:** Plans and Brainstorms (pages, nav links, `/api/v1/plans*` and `/api/v1/brainstorms*`, `action_plans.py`, their schemas, brainstorm/plan draft kinds and fake outputs, the drafts panel) and the library-wide lexical `/connections` page with `/api/v1/connections*` and `connections.py`. Item-level Connections (S5, `knowledge/links.py`, `/api/v1/items/{id}/connections*`) replace it on item and repository pages. **Kept:** migrations `0003d_plans`/`0003da_assist_runs` and every historical row (no data-removal decision); owner erasure still deletes those rows (`RETIRED_TABLES` in `library.py`); historical brainstorm/plan draft runs are never claimed, sent, listed, adopted, dismissed or cancelled. Research drafts (`/api/v1/drafts`, `research_draft` only) stay as an API with no UI. **Roadmap, in order (only step 1 is authorized):** 1. legacy cleanup (this decision); 2. Research improvements: general web search (evaluate Tavily's free API first; provider not final), report depth and readability, source quality and recall; 3. evolving knowledge graph: evaluate Cytoscape.js before adopting it, reuse SQLite and the existing embeddings, concepts and evidence-backed relationships with Confirm/Reject/Correct feedback, automatic updates of affected knowledge when sources change; 4. better Ask and Learn: graph relationships for retrieval and context, fix weak connection classification, assess citation quality; 5. proactive knowledge discovery: genuinely useful new connections with bounded processing and cost; 6. personalized learning and application: recommend concepts, experiments and practical applications from explicit learning feedback. | Steps 2–6 are roadmap only and each needs its own owner approval (paid APIs and provider choice included). Dropping the retired tables needs a separate, explicit data-removal decision. Evidence: Current handover below. |
 | D-80 | **Owner-authorized knowledge quality milestone (2026-11-09)** | **Scope:** better concepts, connections, discoveries and learning recommendations; plain-English, evidence-grounded explanations of concepts and connections (cached, on request); verification of the Sarvam 105B, Prism and Tavily integrations through the real application path. No UI redesign, graph visualisation change, new database, framework or service. **Spending:** a new ₹5 cumulative allowance for Sarvam 105B and Prism together (retries and verification included), ledger `tmp/kq/spend.json`; Tavily free tier only. **Real library (owner answer in session):** a read-only copy of the Docker volume's library in ignored `tmp/kq/`, analysed locally with concept labels, counts and short quotes visible to the agent; nothing copied into docs, fixtures or chats beyond short examples; up to about 10 real items may reach Sarvam/Prism for explanation tests. No deletion of real data, no staging, commit, push or deployment. | Results, spend and limits: Current handover below and [knowledge-graph.md](knowledge-graph.md#quality-rules-d-80). The `synthetic-620` items found in the real library stay until the owner decides (see the handover). |
 | D-79 | **Owner-authorized D-78 roadmap steps 2–6 in one continuous run (2026-11-06)** | Approved for this run: (2) Research improvements with Tavily alongside the scholarly providers, keeping the app's own safe fetching and citation validation (search snippets are never evidence); (3) an evolving knowledge graph in SQLite (no graph database), reusing embeddings, indexing and item-level Connections, with Confirm/Reject/Correct feedback, revised/deleted-source handling and incremental updates (evaluate Cytoscape.js first); (4) graph-aware Learn and Ask with citation-support checks; (5) bounded proactive discovery with feedback and no uncontrolled AI calls; (6) a personalized learning path from explicit owner progress only (never inferred from saving, reading or asking). Routine implementation, dependencies, local testing and fixes need no further approval. **Spending:** a new ₹5 cumulative testing allowance for Sarvam 105B and Prism combined (retries and verification included), separate from the S0–S7 spend, ledger `tmp/d78/spend.json`. **Tavily:** free-tier API testing only, no paid fallback; key in its own Git-ignored `.env.chitragupta-tavily-local`, mounted as a read-only Docker secret, loaded only by the app and never inspected, printed, copied or committed; no private notes or library content as queries. Plan and Brainstorm are not revived. No staging, commit, push, merge or deployment. | Results, limitations and spend: Current handover below; [knowledge-graph.md](knowledge-graph.md), [research.md](research.md#web-search-with-tavily-d-79-free-tier-only). |
+| D-81 | **Owner-approved v2 "Ledger" UI/UX redesign; implementation approval (2026-11-11)** | Implement the approved interactive prototype ([tmp/ui-ux-preview](../tmp/ui-ux-preview), design-only) in `web/`. Approved choices: Library leaves primary navigation (Saved views Everything, Posts, GitHub Stars and Review stay reachable from Home, Search and links); phone navigation is five tabs (Home, Knowledge, Ask, Research, More); Ledger day/night themes, bento layout, restrained glass, editorial type with system fonts only; Cytoscape.js with fCoSE and performance safeguards; explicit-only D-80 concept and item-pair explanations that show evidence, stored state and the actual cost; the Devanagari mark; at most ₹3 of live explanation testing. Only demonstrated limits may add small read-only endpoints (no migrations, no change to the graph's intelligence). | Two read-only endpoints were added (line evidence; starred-repository list). Owner acceptance is required before merging or deploying. Revisit if the owner changes navigation, theme or the explanation cost rules. |
 
-### Current handover (2026-11-09)
+### Current handover (2026-11-12)
+
+- **v2 Ledger UI/UX redesign (D-81) implemented; self-review PASS; live explanation check PASS at ₹0.04 of ₹3
+  (2026-11-12, Claude Code).** Branch `feat/ledger-ui-redesign` from clean `main` @ `b5df1b2`; everything
+  unstaged (the owner commits). Nothing staged, committed, pushed, merged or deployed. No migration, no real-library
+  access, no infrastructure change.
+  - **Screens** (`web/src`):
+    - Shell: glass pill navigation from 768 px and a five-tab phone bar with More (Import, Data, theme).
+    - Search library: an overlay opened by the header or Ctrl/Cmd+K, free and local; it hands the words to Ask.
+    - Session-only day/night switch (nothing stored).
+    - Home: a bento of real data only (map, graph, Ask allowance, GitHub Stars, discoveries, path, shelves).
+    - Saved (`/library?view=everything|posts|stars|review`); `/home/review` redirects there.
+    - Knowledge (`?view=graph|concepts|discoveries|path`, `?concept=`):
+      - fCoSE graph with a seeded layout, at most 400 concepts, labels by zoom level, wheel and pinch zoom.
+      - Find, filters, Fit and Tidy.
+      - Inspector tabs Mentions, Linked, Explain and Manage; line evidence with exact quotes.
+    - Item views Source, Learn, Connections, Concepts and Organize (`#learn` and the others open a view;
+      Organize sits beside the views from 1280 px).
+    - Explicit marigold "paid" actions show the stored state and the measured cost of each request.
+  - **Backend (read-only, owner-scoped, no migration):**
+    - `GET /api/v1/knowledge/concepts/{a}/shared/{b}` (`getConceptPairEvidence`): concept reads list at most 20
+      mentions, so intersecting two of them missed shared sources. `shared` equals the link weight.
+    - `GET /api/v1/github/repos` (`listGitHubRepos`): no API listed starred repositories.
+    - Query allowlist entry for the second route. `openapi.json` and generated types were regenerated (no drift).
+  - **Evidence:**
+    - Backend: focused `tests.test_knowledge_graph tests.test_github_stars tests.test_api_contract` 23 OK;
+      `tests.test_api_security` 17 OK. The full Python suite was not rerun (owner instruction).
+    - Web: tsc and eslint clean; `next build` OK; Playwright static 8/8.
+    - Playwright UI: the matrix at 360, 768, 1024, 390 and 1440 passes, with screenshot baselines regenerated after
+      visual review. Every failure from the stopped full run was fixed and rerun per spec/project.
+    - Integrated (live-backend) Playwright suites were updated but not run.
+    - Live check (`tmp/ui-redesign/live_explain.py`, invented posts only):
+      - Concept explanation 200 at ₹0.0212, pair explanation 200 at ₹0.0186; repeats were stored and free.
+      - Ledger: `tmp/ui-redesign/spend.json`.
+  - **Known limits:**
+    - The graph overview still returns at most 40 concepts (the drawing cap is 400).
+    - Starred-repository sort reads one key per repository.
+    - At 390 px the fifth item tab wraps onto its own row.
+    - The Knowledge graph remains a drawing; the Concepts view is the keyboard path.
+  - **Next:** owner review and acceptance, then commit and merge. Nothing else is authorized.
+
+### Earlier handover (2026-11-09)
 
 - **Knowledge quality (D-80) done; self-review PASS; live verification PASS within ₹0.27 of the new ₹5
   (2026-11-09, Claude Code).** Branch `feat/knowledge-quality` from clean `main` @

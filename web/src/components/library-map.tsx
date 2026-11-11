@@ -34,6 +34,9 @@ export const REASON_TEXT: Record<string, string> = {
 
 export const ORIGIN_TEXT: Record<string, string> = { auto: "Auto", sarvam: "Sarvam", manual: "You" };
 
+/** A topic of the map opens its own page (items sorted by newest, its subtopics and controls). */
+export const topicHref = (id: string) => `/home/map/${id}`;
+
 export function rupees(micros: number): string {
   return `₹${(micros / 1_000_000).toFixed(2)}`;
 }
@@ -128,7 +131,7 @@ function SearchResults({ result }: { result: MapSearch }) {
         <ul aria-label="Matching topics" className="flex flex-wrap gap-2">
           {result.topics.map((t) => (
             <li key={t.id}>
-              <Link href={`/home/map/${t.id}`} prefetch={false}
+              <Link href={topicHref(t.id)} prefetch={false}
                 className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-base font-medium text-ink hover:border-control">
                 <span className="wrap-anywhere">{t.path.join(" › ")}</span>
                 <span className="text-sm text-ink-3">{formatCount(t.item_count)}</span>
@@ -163,6 +166,42 @@ function SearchResults({ result }: { result: MapSearch }) {
   );
 }
 
+/** Search over topics and saved items by words or meaning: the form and its results, placed by the caller. */
+export function useMapSearch() {
+  const api = useApi();
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState<{ q: string; result?: MapSearch; error?: ApiError } | null>(null);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const q = draft.trim().slice(0, 256);
+    if (!q || !api) return;
+    setSearch({ q });
+    try {
+      setSearch({ q, result: await api.searchMap(q) });
+    } catch (failure) {
+      setSearch({ q, error: asApiError(failure) });
+    }
+  }
+
+  const form = (
+    <form role="search" onSubmit={submit} className="flex min-w-0 gap-2">
+      <label htmlFor="map-search" className="sr-only">Search topics and posts</label>
+      <div className="relative min-w-0 flex-1">
+        <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
+        <input id="map-search" type="search" value={draft} maxLength={256} placeholder="Search topics and posts by words or meaning"
+          onChange={(e) => setDraft(e.target.value)}
+          className="min-h-11 w-full rounded-md border border-control bg-surface pl-10 pr-3 text-base text-ink placeholder:text-ink-3" />
+      </div>
+      <Button type="submit" variant="primary">Search</Button>
+      {search ? <Button variant="ghost" onClick={() => { setSearch(null); setDraft(""); }}>Clear</Button> : null}
+    </form>
+  );
+  const results = search ? (search.result ? <SearchResults result={search.result} />
+    : search.error ? <p role="alert" className="text-base text-danger">{search.error.code === "invalid_search_query" ? "Try fewer or simpler words." : "Search did not work. Try again."}</p>
+    : <LiveStatus>Searching…</LiveStatus>) : null;
+  return { form, results, active: Boolean(search) };
+}
+
 type Sort = "count" | "name" | "original";
 
 function sortNodes(nodes: MapNode[], sort: Sort): MapNode[] {
@@ -178,7 +217,7 @@ function CategoryCard({ node, sort }: { node: MapNode; sort: Sort }) {
       <Card as="article" aria-labelledby={headingId} className="flex w-full flex-col gap-3" data-category={node.name}>
         <div className="flex items-start justify-between gap-3">
           <h3 id={headingId} className="font-serif text-lg font-semibold text-ink">
-            <Link href={`/home/map/${node.id}`} prefetch={false} className="inline-flex min-h-11 items-center hover:underline">{node.name}</Link>
+            <Link href={topicHref(node.id)} prefetch={false} className="inline-flex min-h-11 items-center hover:underline">{node.name}</Link>
           </h3>
           <Badge tone={node.item_count ? "accent" : "neutral"}>{plural(node.item_count, "post")}</Badge>
         </div>
@@ -187,7 +226,7 @@ function CategoryCard({ node, sort }: { node: MapNode; sort: Sort }) {
           <ul aria-label={`Topics in ${node.name}`} className="flex flex-wrap gap-2">
             {topics.map((t) => (
               <li key={t.id}>
-                <Link href={`/home/map/${t.id}`} prefetch={false}
+                <Link href={topicHref(t.id)} prefetch={false}
                   className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-3 text-sm font-medium text-ink hover:border-control">
                   <span className="wrap-anywhere">{t.name}</span><span className="text-ink-3">{formatCount(t.item_count)}</span>
                 </Link>
@@ -205,11 +244,9 @@ function CategoryCard({ node, sort }: { node: MapNode; sort: Sort }) {
  * (`children`: Recently added, Continue). With no map (remote library), only the supporting sections show.
  */
 export function LibraryMapHome({ children, empty }: { children?: ReactNode; empty?: ReactNode }) {
-  const api = useApi();
   const [map, reloadMap] = useResource<LibraryMap>((c) => c.getLibraryMap(), []);
   const { status, polling } = useMapStatus();
-  const [draft, setDraft] = useState("");
-  const [search, setSearch] = useState<{ q: string; result?: MapSearch; error?: ApiError } | null>(null);
+  const search = useMapSearch();
   const [sort, setSort] = useState<Sort>("count");
   const [seenDone, setSeenDone] = useState<string | null>(null);
 
@@ -218,18 +255,6 @@ export function LibraryMapHome({ children, empty }: { children?: ReactNode; empt
   if (finished && finished !== seenDone) {
     setSeenDone(finished);
     if (seenDone !== null) reloadMap();
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const q = draft.trim().slice(0, 256);
-    if (!q || !api) return;
-    setSearch({ q });
-    try {
-      setSearch({ q, result: await api.searchMap(q) });
-    } catch (failure) {
-      setSearch({ q, error: asApiError(failure) });
-    }
   }
 
   if (map.status === "error") {
@@ -243,20 +268,8 @@ export function LibraryMapHome({ children, empty }: { children?: ReactNode; empt
 
   return (
     <div className="flex flex-col gap-8" data-testid="library-map" data-map-state={data.seeded ? "seeded" : "new"}>
-      <form role="search" onSubmit={submit} className="flex min-w-0 gap-2">
-        <label htmlFor="map-search" className="sr-only">Search topics and posts</label>
-        <div className="relative min-w-0 flex-1">
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
-          <input id="map-search" type="search" value={draft} maxLength={256} placeholder="Search topics and posts by words or meaning"
-            onChange={(e) => setDraft(e.target.value)}
-            className="min-h-11 w-full rounded-md border border-control bg-surface pl-10 pr-3 text-base text-ink placeholder:text-ink-3" />
-        </div>
-        <Button type="submit" variant="primary">Search</Button>
-        {search ? <Button variant="ghost" onClick={() => { setSearch(null); setDraft(""); }}>Clear</Button> : null}
-      </form>
-      {search ? (search.result ? <SearchResults result={search.result} />
-        : search.error ? <p role="alert" className="text-base text-danger">{search.error.code === "invalid_search_query" ? "Try fewer or simpler words." : "Search did not work. Try again."}</p>
-        : <LiveStatus>Searching…</LiveStatus>) : null}
+      {search.form}
+      {search.results}
 
       <section aria-labelledby="categories-heading" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -264,7 +277,7 @@ export function LibraryMapHome({ children, empty }: { children?: ReactNode; empt
             <h2 id="categories-heading" className="font-serif text-2xl font-semibold text-ink">Browse by topic</h2>
             <p className="text-base text-ink-2">
               {formatCount(data.placed_items)} of {plural(data.total_items, "post")} sorted into topics.{" "}
-              <Link href="/library" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">See all posts</Link>
+              <Link href="/library?view=posts" prefetch={false} className="inline-flex min-h-11 items-center font-medium text-accent-strong underline underline-offset-2">See all posts</Link>
             </p>
           </div>
           {data.seeded ? (
@@ -291,13 +304,13 @@ export function LibraryMapHome({ children, empty }: { children?: ReactNode; empt
           </p>
           <div className="flex flex-wrap gap-3">
             {data.review_count ? (
-              <Link href="/home/review" prefetch={false}
+              <Link href="/library?view=review" prefetch={false}
                 className="inline-flex min-h-11 items-center gap-2 rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-strong">
                 <InboxIcon /> Review {formatCount(data.review_count)}
               </Link>
             ) : null}
             {data.unsorted_count ? (
-              <Link href="/home/review?status=unsorted" prefetch={false}
+              <Link href="/library?view=review&status=unsorted" prefetch={false}
                 className="inline-flex min-h-11 items-center rounded-md border border-control px-4 font-medium text-ink hover:bg-subtle">
                 Fits nothing ({formatCount(data.unsorted_count)})
               </Link>
