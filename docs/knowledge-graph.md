@@ -226,6 +226,10 @@ Configuration is checked without exposing keys: the Learn setup reports an issue
   the owner's library (D-80 handover).
 - Edges are computed per item when it changes. A concept that becomes generic as the library grows stops
   counting for new edges at once, and for older edges at the next recomputation of those items.
+- The Knowledge page asks for up to 400 concepts (`GET /api/v1/knowledge?limit=400`; 1–400, default 40 for
+  Home). Measured 2026-11-12 on an invented 400-post library (389 concepts): 52 ms median and 87 KB for the full
+  map with 542 links, against 41 ms and 11 KB at the default. Links are capped at three per concept (120–1,200).
+  A library with more than 400 active concepts shows its 400 best-supported ones.
 - Recommendations are co-occurrence, not a curriculum. They say why they were suggested, so you can judge.
 - Explanations are model text. They are grounded in cited excerpts but can still be wrong; they are always
   labelled generated.

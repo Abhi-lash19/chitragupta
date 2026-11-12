@@ -25,7 +25,8 @@ test("GitHub Stars: automatic and manual sync, topics, README page and repositor
   expect(tree.categories.find((c: { name: string }) => c.name === "GitHub").item_count).toBeGreaterThanOrEqual(3);
   await page.goto("/");
   await ready(page, "ready");
-  await expect(page.locator('article[data-category="GitHub"]')).toBeVisible();
+  // v2 (D-81): Home's Topics tile lists the GitHub category (the category cards live under Saved > Everything).
+  await expect(page.getByTestId("home-topics").getByRole("link", { name: /^GitHub\s*\d/ })).toBeVisible();
   await page.getByRole("searchbox", { name: "Search topics and posts" }).fill("planloop");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const repoCard = page.getByTestId("map-search-results").locator('a[data-source="github"]').filter({ hasText: "e2e-octo/planloop" });

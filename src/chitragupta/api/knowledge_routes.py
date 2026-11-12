@@ -4,9 +4,9 @@ Local backend only. Reading never calls a provider or changes anything. Feedback
 owner writes. Generating suggestions or an explanation (D-80) are the only provider calls here (one Sarvam request each,
 charged to the shared allowance: feature "learn", or "connections" for a pair explanation).
 """
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
 from . import knowledge_schemas as k
 from .routes import CSRF, ID, READ_ERRORS, errors, service
@@ -14,11 +14,14 @@ from .routes import CSRF, ID, READ_ERRORS, errors, service
 router = APIRouter(prefix="/api/v1")
 WRITE = errors(400, 401, 403, 404, 409, 422, 429, 503)
 ACTION = errors(400, 401, 403, 404, 409, 422, 429, 502, 503)
+MAP_MAX = 400                     # the Knowledge drawing's concept cap (D-81); measured in docs/knowledge-graph.md
 
 
 @router.get("/knowledge", response_model=k.GraphOverview, responses=READ_ERRORS, operation_id="getKnowledgeGraph")
-def knowledge_overview(request: Request) -> k.GraphOverview:
-    return service(request).call("knowledge_overview")
+def knowledge_overview(request: Request,
+                       limit: Annotated[int, Query(ge=1, le=MAP_MAX)] = 40) -> k.GraphOverview:
+    """The most mentioned concepts (`limit`, at most 400) and the links between them; Home keeps the default."""
+    return service(request).call("knowledge_overview", limit=limit)
 
 
 @router.get("/knowledge/concepts/{concept_id}", response_model=k.Concept, responses=READ_ERRORS,

@@ -183,7 +183,8 @@ export interface ApiClient {
 
   // Knowledge graph (D-78): reading never calls a provider. Feedback, progress and corrections are owner writes;
   // generating suggestions is the only provider call here (one Sarvam request on the shared allowance).
-  getKnowledgeGraph(): Promise<GraphOverview>;
+  /** The best-supported concepts and their links; Home keeps the server default (40), Knowledge asks for the map. */
+  getKnowledgeGraph(limit?: number): Promise<GraphOverview>;
   getConcept(id: string): Promise<Concept>;
   getItemConcepts(itemId: string): Promise<ItemConcepts>;
   /** Edge: two item ids; concept: the concept id and an empty `b_id`; mention: concept `a_id` in item `b_id`. Null clears. */
@@ -239,4 +240,6 @@ export class ApiError extends Error {
   }
 }
 
+/** The Knowledge map's concept cap; the server allows 1-400 (measured in docs/knowledge-graph.md). */
+export const MAP_LIMIT = 400;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;

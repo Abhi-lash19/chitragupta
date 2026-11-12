@@ -6,15 +6,16 @@ import { expect, ready, test } from "./support";
 test("Learn: one click, streamed answer, follow-up with context, persistence after reload, honest failure", async ({ page }) => {
   const list = await (await page.request.get("/api/v1/items?body_state=text_present&limit=1")).json();
   const id: string = list.items[0].id;
-  await page.goto(`/items/${id}`);
+  // v2 (D-81): Learn is an item view; #learn opens it (the Learn tab is selected).
+  await page.goto(`/items/${id}#learn`);
   await ready(page, "ready");
+  await expect(page.getByRole("tab", { name: "Learn" })).toHaveAttribute("aria-selected", "true");
 
   const learn = page.getByRole("region", { name: "Learn", exact: true });
   await expect(learn.getByTestId("learn-budget")).toHaveText("Learn allowance: ₹0.00 of ₹100.00 used · 0 of 400 requests");
   await expect(learn.getByTestId("learn-setup")).toHaveCount(0);
-  await page.getByRole("button", { name: "Learn", exact: true }).click();
   const box = learn.getByRole("textbox", { name: "Your question" });
-  await expect(box).toBeFocused();
+  await expect(box).toBeVisible();
 
   // A starter question sends immediately: no form, no worker command, no refresh.
   await learn.getByRole("button", { name: "Explain this post simply" }).click();

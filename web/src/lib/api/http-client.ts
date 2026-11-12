@@ -255,7 +255,8 @@ export class HttpApiClient implements ApiClient {
   setAiLimits: ApiClient["setAiLimits"] = (feature, body, expectedVersion) =>
     this.request("PUT", `/ai/spending/${segment(feature)}`, { json: body, headers: ifMatch(expectedVersion) });
 
-  getKnowledgeGraph: ApiClient["getKnowledgeGraph"] = () => this.request("GET", "/knowledge");
+  getKnowledgeGraph: ApiClient["getKnowledgeGraph"] = (limit) =>
+    this.request("GET", limit ? `/knowledge?limit=${limit}` : "/knowledge");
   getConcept: ApiClient["getConcept"] = (id) => this.request("GET", `/knowledge/concepts/${segment(id)}`);
   getItemConcepts: ApiClient["getItemConcepts"] = (itemId) => this.request("GET", `/items/${segment(itemId)}/concepts`);
   setGraphFeedback: ApiClient["setGraphFeedback"] = (body) => this.request("POST", "/knowledge/feedback", { json: body });

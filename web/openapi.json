@@ -17199,7 +17199,22 @@
     },
     "/api/v1/knowledge": {
       "get": {
+        "description": "The most mentioned concepts (`limit`, at most 400) and the links between them; Home keeps the default.",
         "operationId": "getKnowledgeGraph",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 40,
+              "maximum": 400,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

@@ -130,6 +130,19 @@ class GraphTests(GraphCase):
         bob = self.map_client(Script(), owner="bob")
         self.assertEqual(bob.get(f"/api/v1/knowledge/concepts/{probe}/shared/{other}").status_code, 404)
 
+    def test_the_map_size_is_a_bounded_owner_choice(self):
+        # D-81: the Knowledge page asks for up to 400 concepts (its drawing cap); Home keeps the default 40.
+        client = self.build()
+        full = client.get("/api/v1/knowledge").json()
+        self.assertGreater(len(full["concepts"]), 2)
+        small = client.get("/api/v1/knowledge?limit=2").json()
+        self.assertEqual([c["id"] for c in small["concepts"]], [c["id"] for c in full["concepts"][:2]])   # same ranking
+        self.assertTrue(all(l["a"] in {c["id"] for c in small["concepts"]} for l in small["links"]))
+        self.assertEqual(small["concept_count"], full["concept_count"])                # the total is not limited
+        self.assertEqual(client.get("/api/v1/knowledge?limit=400").json()["concepts"], full["concepts"])
+        for bad in ("0", "401", "x"):
+            self.assertIn(client.get(f"/api/v1/knowledge?limit={bad}").status_code, (400, 422), bad)
+
     def test_feedback_survives_rebuilds_and_rejected_pairs_stay_hidden(self):
         judge = PrismScript()
         client = self.build(judge=judge)

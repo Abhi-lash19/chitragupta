@@ -42,12 +42,34 @@ export function ProgressSelect({ label, value, busy, onChange }: {
   );
 }
 
-/** Exact text from a saved source, visibly separate from generated text. */
+/** Exact text from a saved source, visibly separate from generated text (prototype blockquote). */
 export function Quote({ children, label }: { children: ReactNode; label?: string }) {
   return (
-    <figure className="flex flex-col gap-1 border-l-2 border-accent pl-3">
-      {label ? <figcaption className="text-sm text-ink-3">{label}</figcaption> : null}
-      <blockquote dir="auto" className="bidi-isolate text-base text-ink wrap-anywhere">{children}</blockquote>
+    <figure className="flex min-w-0 flex-col gap-0.5 rounded-r-sm border-l-4 border-accent bg-subtle px-3 py-2">
+      {label ? <figcaption className="text-sm font-semibold text-ink-3">{label}</figcaption> : null}
+      <blockquote dir="auto" className="bidi-isolate text-base text-ink-2 wrap-anywhere">{children}</blockquote>
     </figure>
+  );
+}
+
+const MARK_DOT: Record<ConceptProgress, string> = {
+  learning: "bg-gold", known: "bg-success", not_interested: "border border-dashed border-ink-3",
+};
+
+/** The owner's mark as three buttons (prototype .marks); pressing the current one clears it. */
+export function ProgressMarks({ label, value, busy, onChange }: {
+  label: string; value: ConceptProgress | null; busy?: boolean; onChange: (next: ConceptProgress | null) => void;
+}) {
+  return (
+    <div role="group" aria-label={`Your mark for ${label}`} className="grid grid-cols-3 gap-2">
+      {(Object.keys(PROGRESS_TEXT) as ConceptProgress[]).map((key) => (
+        <button key={key} type="button" aria-pressed={value === key} aria-disabled={busy || undefined}
+          onClick={() => { if (!busy) onChange(value === key ? null : key); }}
+          className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md border px-1.5 text-sm font-medium ${value === key ? "border-edge bg-inverse text-on-inverse" : "border-edge bg-surface text-ink hover:bg-accent-soft"}`}>
+          <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${MARK_DOT[key]}`} />
+          <span className="truncate">{PROGRESS_TEXT[key]}</span>
+        </button>
+      ))}
+    </div>
   );
 }

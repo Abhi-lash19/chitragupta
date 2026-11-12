@@ -33,7 +33,10 @@ test("unlock refuses a wrong token, exchanges the launch token once, and scopes 
   expect(setCookie).toMatch(/;\s*Path=\/api(;|$)/i);
   expect(setCookie, "documented loopback exception: no Secure, no Domain").not.toMatch(/;\s*(Secure|Domain=)/i);
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-  await ready(page, "empty");
+  // The server synced the loopback GitHub stand-in at startup (three starred repositories), so Home has data
+  // before any import: the bento, not the empty state.
+  await ready(page, "ready");
+  await expect(page.getByTestId("home-stars")).toContainText(/3\s*repositories/);
 
   const cookies = (await context.cookies()).filter((c) => c.name === "chitragupta_session");
   expect(cookies).toHaveLength(1);

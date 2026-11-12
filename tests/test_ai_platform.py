@@ -3,9 +3,12 @@
 The real Sarvam/Prism adapters run over scripted httpx transports (no socket); refusals are asserted at the
 transport: a refused call never reaches it.
 """
+import contextlib
+import io
 import json
 import threading
 import time
+import unittest
 
 import httpx
 
@@ -213,3 +216,52 @@ class BackgroundRunsTests(PlatformCase):
         runs.join(5)
         self.assertNotIn("r1", runs.active_runs())                    # forgotten when the thread ends
         self.assertTrue(cancel.is_set())
+
+
+class SarvamRequestTextTests(unittest.TestCase):
+    """D-81 repair: Sarvam refuses text that is not valid Unicode (HTTP 400, "unable to parse raw data as a unicode
+    string", confirmed live 2026-11-12), which Learn reported as provider_rejected. Outgoing text is made valid, and a
+    refusal is logged without any request or provider text."""
+
+    def _stream(self, transport, content):
+        chat = sarvam.SarvamChat(Secret(KEY), transport=httpx.MockTransport(transport))
+        try:
+            return list(chat.stream([{"role": "system", "content": content}, {"role": "user", "content": "q"}],
+                                    max_tokens=64, cancel=threading.Event(), deadline=time.monotonic() + 30))
+        finally:
+            chat.close()
+
+    def test_lone_surrogates_never_reach_sarvam_and_split_pairs_are_rejoined(self):
+        sent = []
+
+        def transport(request):
+            sent.append(request.content)
+            return httpx.Response(200, text='data: {"choices": [{"index": 0, "delta": {"content": "ok"}, '
+                                            '"finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
+        # A cut emoji (lone high surrogate) and an emoji whose halves arrived separately (two surrogate code points).
+        events = self._stream(transport, "cut \ud83d end; joined \ud83d\ude00 end")
+        self.assertIn(("delta", "ok"), events)
+        raw = sent[0].decode("utf-8")
+        self.assertNotRegex(raw, r"\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])")     # no unpaired high surrogate escape
+        system = json.loads(raw)["messages"][0]["content"]
+        system.encode("utf-8")                                              # valid Unicode end to end
+        self.assertEqual(system, "cut \ufffd end; joined \U0001f600 end")
+
+    def test_a_refusal_is_logged_with_its_status_and_field_but_no_text(self):
+        echoed = "PRIVATE POST TEXT"
+
+        def transport(request):
+            return httpx.Response(400, json={"error": {
+                "message": f"body.messages.0.system.content : Input should be a valid string, unable to parse raw data "
+                           f"as a unicode string [input_value='{echoed}']",
+                "code": "invalid_request_error", "request_id": "20261112_invented"}})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(sarvam.ProviderFailure) as refused:
+            self._stream(transport, "text")
+        self.assertEqual((refused.exception.code, refused.exception.executed), ("provider_rejected", False))
+        line = out.getvalue()
+        for expected in ("HTTP 400", "invalid_request_error", "messages.0.system.content", "invalid text encoding",
+                         "nothing charged"):
+            self.assertIn(expected, line)
+        for leaked in (echoed, KEY, "input_value", "20261112_invented"):
+            self.assertNotIn(leaked, line)

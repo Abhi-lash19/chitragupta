@@ -58,13 +58,14 @@ export function Card({ children, className = "", as: Tag = "section", ...rest }:
 }
 
 /** A bento tile: ink outline and the hard offset. `tone` picks the tile's own surface. */
-export function Tile({ children, className = "", tone = "surface", ...rest }: {
-  children: ReactNode; className?: string; tone?: "surface" | "block" | "inverse" | "review" | "graph";
+/** A bento tile (prototype .tile): ink outline, hard offset, 14 px padding on phones and 18 px from 768 px; `flush` drops it. */
+export function Tile({ children, className = "", tone = "surface", flush = false, ...rest }: {
+  children: ReactNode; className?: string; tone?: "surface" | "block" | "inverse" | "review" | "graph"; flush?: boolean;
 } & Record<string, unknown>) {
   const surface = { surface: "bg-surface text-ink", block: "bg-block text-on-block", inverse: "bg-inverse text-on-inverse",
     review: "bg-review text-on-review", graph: "bg-graph text-ink" }[tone];
   return (
-    <section {...rest} className={`relative flex min-w-0 flex-col gap-3 overflow-hidden rounded-lg border-2 border-edge p-5 shadow-md ${surface} ${className}`}>
+    <section {...rest} className={`relative flex min-w-0 flex-col gap-2.5 overflow-hidden rounded-lg border-2 border-edge shadow-md ${flush ? "" : "p-3.5 md:p-4.5"} ${surface} ${className}`}>
       {children}
     </section>
   );
@@ -141,10 +142,14 @@ export function StatePanel({ title, children, action, tone = "neutral", icon }: 
   );
 }
 
-export function PageHeader({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {
+/** Prototype sub-header: the title, with the page's views (`aside`) on the same row from 768 px; a short description below. */
+export function PageHeader({ title, description, aside, children }: { title: string; description?: ReactNode; aside?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex flex-col gap-2 pb-5">
-      <h1 className="font-serif text-2xl font-semibold text-ink lg:text-3xl">{title}</h1>
+    <header className="flex flex-col gap-2 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="font-serif text-2xl font-semibold text-ink lg:text-3xl">{title}</h1>
+        {aside}
+      </div>
       {description ? <div className="reading-measure text-base text-ink-2">{description}</div> : null}
       {children}
     </header>
@@ -155,9 +160,9 @@ export function PageHeader({ title, description, children }: { title: string; de
  * Workspace views (tabs): a segmented control with roving keyboard focus (arrow keys, Home/End). Each tab names its
  * panel; the caller renders only the selected panel with `role="tabpanel"` and `aria-labelledby={tabId(key)}`.
  */
-export function Tabs<K extends string>({ label, items, value, onChange, idPrefix, className = "" }: {
+export function Tabs<K extends string>({ label, items, value, onChange, idPrefix, className = "", variant = "pill" }: {
   label: string; items: { key: K; label: ReactNode; count?: number }[]; value: K; onChange: (key: K) => void;
-  idPrefix: string; className?: string;
+  idPrefix: string; className?: string; variant?: "pill" | "underline";
 }) {
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     const index = items.findIndex((i) => i.key === value);
@@ -169,11 +174,22 @@ export function Tabs<K extends string>({ label, items, value, onChange, idPrefix
     onChange(target.key);
     requestAnimationFrame(() => document.getElementById(`${idPrefix}-tab-${target.key}`)?.focus());
   }
+  const underline = variant === "underline";
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown}
-      className={`flex min-w-0 flex-wrap gap-2 rounded-lg border border-edge bg-surface p-1 ${className}`}>
+      className={underline ? `flex min-w-0 shrink-0 gap-2 overflow-x-auto border-b border-line scrollbar-none ${className}`
+        : `flex min-w-0 flex-wrap gap-2 rounded-lg border border-edge bg-surface p-1 ${className}`}>
       {items.map((item) => {
         const selected = item.key === value;
+        if (underline) {
+          return (
+            <button key={item.key} type="button" role="tab" id={`${idPrefix}-tab-${item.key}`} aria-selected={selected}
+              aria-controls={`${idPrefix}-panel`} tabIndex={selected ? 0 : -1} onClick={() => onChange(item.key)}
+              className="subtab -mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-2.5 text-sm font-semibold text-ink-3 hover:text-ink">
+              {item.label}
+            </button>
+          );
+        }
         return (
           <button key={item.key} type="button" role="tab" id={`${idPrefix}-tab-${item.key}`} aria-selected={selected}
             aria-controls={`${idPrefix}-panel`} tabIndex={selected ? 0 : -1} onClick={() => onChange(item.key)}

@@ -97,7 +97,50 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-79 | **Owner-authorized D-78 roadmap steps 2–6 in one continuous run (2026-11-06)** | Approved for this run: (2) Research improvements with Tavily alongside the scholarly providers, keeping the app's own safe fetching and citation validation (search snippets are never evidence); (3) an evolving knowledge graph in SQLite (no graph database), reusing embeddings, indexing and item-level Connections, with Confirm/Reject/Correct feedback, revised/deleted-source handling and incremental updates (evaluate Cytoscape.js first); (4) graph-aware Learn and Ask with citation-support checks; (5) bounded proactive discovery with feedback and no uncontrolled AI calls; (6) a personalized learning path from explicit owner progress only (never inferred from saving, reading or asking). Routine implementation, dependencies, local testing and fixes need no further approval. **Spending:** a new ₹5 cumulative testing allowance for Sarvam 105B and Prism combined (retries and verification included), separate from the S0–S7 spend, ledger `tmp/d78/spend.json`. **Tavily:** free-tier API testing only, no paid fallback; key in its own Git-ignored `.env.chitragupta-tavily-local`, mounted as a read-only Docker secret, loaded only by the app and never inspected, printed, copied or committed; no private notes or library content as queries. Plan and Brainstorm are not revived. No staging, commit, push, merge or deployment. | Results, limitations and spend: Current handover below; [knowledge-graph.md](knowledge-graph.md), [research.md](research.md#web-search-with-tavily-d-79-free-tier-only). |
 | D-81 | **Owner-approved v2 "Ledger" UI/UX redesign; implementation approval (2026-11-11)** | Implement the approved interactive prototype ([tmp/ui-ux-preview](../tmp/ui-ux-preview), design-only) in `web/`. Approved choices: Library leaves primary navigation (Saved views Everything, Posts, GitHub Stars and Review stay reachable from Home, Search and links); phone navigation is five tabs (Home, Knowledge, Ask, Research, More); Ledger day/night themes, bento layout, restrained glass, editorial type with system fonts only; Cytoscape.js with fCoSE and performance safeguards; explicit-only D-80 concept and item-pair explanations that show evidence, stored state and the actual cost; the Devanagari mark; at most ₹3 of live explanation testing. Only demonstrated limits may add small read-only endpoints (no migrations, no change to the graph's intelligence). | Two read-only endpoints were added (line evidence; starred-repository list). Owner acceptance is required before merging or deploying. Revisit if the owner changes navigation, theme or the explanation cost rules. |
 
-### Current handover (2026-11-12)
+### Current handover (2026-11-12, D-81 repair)
+
+- **D-81 repair: prototype fidelity and Sarvam Learn `provider_rejected` (Claude Code). Verdict: PASS for the
+  authorized synthetic and invented-data verification (self-review); the owner's real failing item is unverified.**
+  Branch `feat/ledger-ui-redesign` @ `22ab49d` (owner's D-81 commit); everything unstaged. Nothing staged,
+  committed, pushed, merged or deployed. No migration, no real-library access, no infrastructure change; the owner's
+  stopped Docker containers were not touched.
+  - **Sarvam Learn cause:** live probes with invented text (`tmp/ui-redesign/diag_sarvam.py`) show Sarvam answers HTTP
+    400 "unable to parse raw data as a unicode string" for text holding a lone UTF-16 surrogate. `learn/sarvam.py` now
+    makes outgoing text valid (split pairs rejoined, lone surrogates become U+FFFD) and logs any 4xx refusal as one
+    content-free line (`Sarvam refused a request: HTTP <status> <code>, at <field>, <category> (nothing charged).`).
+    Stored library text cannot hold lone surrogates (ingestion rejects them), so the cause on the owner's library stays
+    unconfirmed until the owner rebuilds the backend (`docker compose -f compose.yaml -f compose.build.yaml build
+    backend`, then `up -d`), presses Learn on that item and reads `docker logs chitragupta-backend-1` for that line.
+  - **Real Sarvam through the real app (2026-11-12):** production Next (`CHITRAGUPTA_E2E` build) → real `chitragupta
+    serve --learn sarvam` → disposable SQLite of invented posts (`tmp/ui-redesign/real_serve.py`, driver
+    `real_check.cjs`; GitHub left unconfigured). App caps set first (Learn ₹0.80, Ask ₹0.60 / ₹0, others ₹0).
+    Unlock, Import page, knowledge graph (8 concepts, 13 sources, 11 links); Learn on an emoji/Devanagari post and a
+    readiness post: complete, shown, stored against the right item, `usage_source` reported, still shown after reload;
+    Ask: complete with 7 citations; concept explanation: generated, "Done. This request cost ₹0.03.", stored after
+    reload. No Sarvam refusal lines, no console errors. New spend ₹0.605459 of the ₹4 (ledger
+    `tmp/ui-redesign/spend-d81-verify.json`; first attempt aborted at unlock, ₹0); with the earlier ₹0.514063
+    (`spend.json`) about ₹1.12 for the repair overall.
+  - **Integrated suite (real Next → FastAPI → SQLite; loopback Sarvam/GitHub stand-ins; one worker):** matrix (5
+    viewports) 96 passed; session, flow, learning, lessons, research, learn, library-map, github, knowledge 16 passed;
+    session, flow, security, erase 14 passed. Free RAM stayed 4.3–6.8 GB. Stale pre-v2 specs updated (test-only):
+    `10-session`, `30-keyboard`, `75-learn`, `78-library-map`, `79-github`, `95-knowledge`.
+  - **Fixes from reproduced integration defects:** `dashboard.tsx` Topics rows `gap-2` and no negative margins on the
+    Stars/Review tile links (real rows were 0 px apart, Stars 6 px from Sync now: V4); `library-map.tsx`
+    `OrganizingNote` counts only an open job or pending sorting (Saved said "Sorting 620 posts… 0 done" while only
+    indexing). Regressions: the integrated reruns, mock `matrix` + `home-search` subset 32 passed / 3 skipped with
+    baselines unchanged, tsc and eslint clean.
+  - **Known defect (pre-existing since D-78, not fixed: needs a scheduling change):** `organize/runner.py` `_loop`
+    finishes a whole index pass (passages, then the knowledge graph) before it claims a newly queued job, so on 620
+    posts an owner-started Sarvam decision waits minutes showing "0 of 0 posts done". `78-library-map` documents it.
+  - **Earlier evidence:** focused Python suites OK (`test_ai_platform` 11, `test_learn` 32, `test_learn_context` 4,
+    `test_ask` 7, `test_knowledge_graph` + `test_api_security` 29, `test_api_contract` 6); mock Playwright batches 1–5
+    pass with intended baselines regenerated after visual review. Map size: `GET /api/v1/knowledge?limit=1..400`.
+  - **Remaining gaps:** Saved (list + preview pane), Ask (three-pane chat), Research, Import and Data keep their
+    pre-prototype layouts apart from the compact title row; Home's search stays the topic-map form.
+  - **Next (owner):** rebuild the backend image and press Learn once on the previously failing item; decide on the
+    organizer queue fix and the remaining layout gaps. Nothing else is authorized.
+
+### Earlier handover (2026-11-12)
 
 - **v2 Ledger UI/UX redesign (D-81) implemented; self-review PASS; live explanation check PASS at ₹0.04 of ₹3
   (2026-11-12, Claude Code).** Branch `feat/ledger-ui-redesign` from clean `main` @ `b5df1b2`; everything

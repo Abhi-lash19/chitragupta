@@ -107,7 +107,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-3 focus:shadow-lg">
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md md:border-0 md:bg-transparent md:backdrop-blur-none">
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur-md md:border-transparent">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 md:px-6 md:py-3 lg:gap-3 lg:px-8">
           <Link href="/" prefetch={false} aria-label="Chitragupta, Home" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2.5 rounded-md text-ink">
             <Mark />

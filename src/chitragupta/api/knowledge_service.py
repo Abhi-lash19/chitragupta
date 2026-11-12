@@ -81,7 +81,7 @@ class Knowledge:
                 self.service.organizer.wake()                  # the background pass catches up (no provider)
             open_count = repo._batch([("SELECT count(*) FROM graph_discoveries WHERE owner_id=? AND state='new'",
                                        (owner,))])[0][0][0]
-            return graph.overview(repo, owner) | {"pending": pending, "discoveries": open_count}
+            return graph.overview(repo, owner, limit=arguments.get("limit", 40)) | {"pending": pending, "discoveries": open_count}
         if operation == "knowledge_concept":
             info = graph.concept(repo, owner, arguments["concept_id"])
             summaries = self._summaries(repo, owner, [m["item_id"] for m in info["mentions"] if m["item_id"]])

@@ -211,6 +211,8 @@ class SecurityMiddleware:
                     allowed.add("q")
             elif method == "GET" and path == "/api/v1/organization/topics":
                 allowed = {"after", "limit"}
+            elif method == "GET" and path == "/api/v1/knowledge":
+                allowed = {"limit"}
             elif method == "GET" and (path.startswith("/api/v1/topics/") and path.endswith("/items")
                                       or path == "/api/v1/github/repos"):
                 allowed = {"cursor", "limit"}
