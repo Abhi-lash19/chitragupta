@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { asApiError, useApi } from "@/lib/api/provider";
-import type { ApiError } from "@/lib/api/client";
+import { type ApiError, MAP_LIMIT } from "@/lib/api/client";
 import type { ConceptNode, ItemSummary, MapSearch } from "@/lib/api/types";
 import { plural } from "@/lib/format";
 import { itemHref, itemTitle } from "@/lib/items";
@@ -100,7 +100,7 @@ export function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => 
         }
       }
       try {
-        concepts.current ??= (await api.getKnowledgeGraph()).concepts;
+        concepts.current ??= (await api.getKnowledgeGraph(MAP_LIMIT)).concepts;
       } catch {
         concepts.current = [];
       }

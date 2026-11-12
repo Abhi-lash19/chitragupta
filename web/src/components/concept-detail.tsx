@@ -3,14 +3,14 @@
 // reject, rename), the owner's progress mark, related concepts, and generated experiments and applications. Only
 // "Suggest experiments and applications" calls a provider (one Sarvam request); its output is labelled generated.
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
-import type { Concept, ConceptMention, ConceptSuggestion, FeedbackAction, SuggestionList } from "@/lib/api/types";
+import type { Concept, ConceptMention, ConceptProgress, ConceptSuggestion, FeedbackAction, SuggestionList } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 import { itemHref, itemTitle } from "@/lib/items";
 import { ConceptExplain } from "./explanations";
-import { ProgressSelect, Quote } from "./knowledge-parts";
-import { Badge, Button, Skeleton, TextField } from "./ui";
+import { ProgressMarks, ProgressSelect, Quote } from "./knowledge-parts";
+import { Badge, Button, Skeleton, Tabs, TextField, tabPanelProps } from "./ui";
 import { Status, failure, type Message } from "./workflow-status";
 
 const FEEDBACK_TEXT: Record<NonNullable<FeedbackAction>, string> = { confirmed: "Confirmed by you", rejected: "Rejected by you", corrected: "Renamed by you" };
@@ -23,9 +23,20 @@ function mentionHref(m: ConceptMention): string | null {
 
 /** `section` shows one part (the graph inspector's tabs); "all" shows every part (the Concepts list). */
 export type ConceptSection = "all" | "mentions" | "linked" | "explain" | "manage";
+type InspectorSection = Exclude<ConceptSection, "all">;
+const SECTIONS: { key: InspectorSection; label: string }[] = [
+  { key: "mentions", label: "Mentions" }, { key: "linked", label: "Linked" }, { key: "explain", label: "Explain" }, { key: "manage", label: "Manage" },
+];
 
-export function ConceptDetail({ conceptId, onChanged, onSelect, onSelectPair, section = "all" }: {
+/**
+ * The graph inspector's layout (prototype): a fixed head with the name, counts, the owner's mark and the controls the
+ * page supplies (`chrome`), then underline tabs and the chosen section in a scrolling body.
+ */
+export type InspectorFrame = { chrome: ReactNode; onSection: (section: InspectorSection) => void; links?: number };
+
+export function ConceptDetail({ conceptId, onChanged, onSelect, onSelectPair, section = "all", inspector }: {
   conceptId: string; onChanged?: () => void; onSelect?: (id: string) => void; onSelectPair?: (a: string, b: string) => void; section?: ConceptSection;
+  inspector?: InspectorFrame;
 }) {
   const show = (part: ConceptSection) => section === "all" || section === part;
   const api = useApi();
@@ -59,7 +70,9 @@ export function ConceptDetail({ conceptId, onChanged, onSelect, onSelectPair, se
   }
 
   const concept = fresh?.id === conceptId ? fresh : resource.status === "ready" ? resource.data : null;
-  if (!concept && resource.status !== "error") return <Skeleton className="h-40" />;
+  if (!concept && resource.status !== "error") {
+    return inspector ? <div className="flex flex-col gap-3 p-4">{inspector.chrome}<Skeleton className="h-40" /></div> : <Skeleton className="h-40" />;
+  }
   if (!concept && resource.status === "error") {
     return (
       <div className="flex flex-wrap items-center gap-3">
@@ -82,16 +95,16 @@ export function ConceptDetail({ conceptId, onChanged, onSelect, onSelectPair, se
     void act("rename", () => feedback("corrected", label), `Renamed to “${label}”.`).then((saved) => { if (saved) setRenaming(null); });
   }
 
-  return (
-    <div className="flex flex-col gap-4" data-testid="concept-detail" data-concept-id={concept.id}>
-      <div className="flex flex-col gap-1">
-        <h3 className="font-serif text-lg font-semibold text-ink wrap-anywhere">{concept.label}</h3>
-        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
-          <span>{concept.sources === 1 ? "1 saved source" : `${concept.sources} saved sources`} mention it</span>
-          {concept.feedback ? <Badge tone={concept.feedback === "rejected" ? "warn" : "success"}>{FEEDBACK_TEXT[concept.feedback]}</Badge> : null}
-          {!concept.active ? <Badge tone="warn">Not in the graph: too rare, too common or rejected</Badge> : null}
-        </p>
-      </div>
+  const markChange = (status: ConceptProgress | null) => void act("progress", () => api!.setConceptProgress(concept.id, status),
+    status ? "Your mark is saved." : "Your mark was cleared.", "Your mark was not saved.");
+  const badges = (
+    <>
+      {concept.feedback ? <Badge tone={concept.feedback === "rejected" ? "warn" : "success"}>{FEEDBACK_TEXT[concept.feedback]}</Badge> : null}
+      {!concept.active ? <Badge tone="warn">Not in the graph: too rare, too common or rejected</Badge> : null}
+    </>
+  );
+  const body = (
+    <>
       {show("manage") ? <>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Your feedback on ${concept.label}`}>
         <Button busy={busy === "confirmed"} aria-pressed={concept.feedback === "confirmed"} aria-label={`Confirm concept ${concept.label}`}
@@ -113,10 +126,8 @@ export function ConceptDetail({ conceptId, onChanged, onSelect, onSelectPair, se
           </div>
         </form>
       ) : null}
-      <ProgressSelect label={concept.label} value={concept.progress} busy={busy === "progress"}
-        onChange={(status) => void act("progress", () => api!.setConceptProgress(concept.id, status),
-          status ? "Your mark is saved." : "Your mark was cleared.", "Your mark was not saved.")} />
-      <Status message={message} />
+      {inspector ? null : <ProgressSelect label={concept.label} value={concept.progress} busy={busy === "progress"} onChange={markChange} />}
+      {inspector ? null : <Status message={message} />}
       </> : null}
       {show("mentions") ? <div className="flex flex-col gap-2">
         <h4 className="text-base font-semibold text-ink">Where your saved sources mention it</h4>
@@ -156,6 +167,44 @@ export function ConceptDetail({ conceptId, onChanged, onSelect, onSelectPair, se
         </div>
       ) : null}
       {show("explain") ? <Suggestions concept={concept} /> : null}
+    </>
+  );
+  const sources = concept.sources === 1 ? "1 saved source" : `${concept.sources} saved sources`;
+  if (inspector) {
+    const linked = inspector.links ?? concept.related.length;
+    const tab = section === "all" ? "mentions" : section;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="concept-detail" data-concept-id={concept.id}>
+        <div data-kn-head="" className="flex flex-col gap-2.5 border-b border-line px-4 pb-2.5 pt-3.5">
+          <div className="flex items-start gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <h3 className="font-serif text-2xl font-semibold text-ink wrap-anywhere">{concept.label}</h3>
+              <p className="text-sm text-ink-3">{sources}, {linked === 1 ? "1 linked concept" : `${linked} linked concepts`}</p>
+            </div>
+            {inspector.chrome}
+          </div>
+          {concept.feedback || !concept.active ? <p className="flex flex-wrap gap-2">{badges}</p> : null}
+          <ProgressMarks label={concept.label} value={concept.progress} busy={busy === "progress"} onChange={markChange} />
+          <Status message={message} />
+        </div>
+        <div className="kn-body flex flex-col gap-3.5 px-4 pb-5">
+          <Tabs variant="underline" label="Concept details" idPrefix="concept" value={tab} onChange={inspector.onSection} items={SECTIONS}
+            className="-mx-4 px-3" />
+          <div {...tabPanelProps("concept", tab)} className="flex flex-col gap-4 outline-none">{body}</div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4" data-testid="concept-detail" data-concept-id={concept.id}>
+      <div className="flex flex-col gap-1">
+        <h3 className="font-serif text-lg font-semibold text-ink wrap-anywhere">{concept.label}</h3>
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
+          <span>{sources} mention it</span>
+          {badges}
+        </p>
+      </div>
+      {body}
     </div>
   );
 }

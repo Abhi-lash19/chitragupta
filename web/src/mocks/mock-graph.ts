@@ -140,8 +140,9 @@ export class MockGraph {
     return this.live(a).filter((m) => there.has(m.itemId)).length;
   }
 
-  overview(): GraphOverview {
-    const ids = this.ids();
+  overview(limit = 40): GraphOverview {
+    const all = this.ids();
+    const ids = all.slice(0, limit);
     const links: GraphOverview["links"] = [];
     for (let i = 0; i < ids.length; i++) {
       for (let j = i + 1; j < ids.length; j++) {
@@ -154,7 +155,7 @@ export class MockGraph {
     return structuredClone({
       concepts: [...ids.map((id) => ({ id, label: this.label(id), sources: this.live(id).length, progress: this.progress.get(id) ?? null })),
         ...this.extra.concepts],
-      links: [...links, ...this.extra.links], concept_count: ids.length, edges: Math.round(links.reduce((sum, l) => sum + l.weight, 0) / 3), sources,
+      links: [...links, ...this.extra.links], concept_count: all.length, edges: Math.round(links.reduce((sum, l) => sum + l.weight, 0) / 3), sources,
       pending: this.scenario === "graph-pending", discoveries: this.discoveries.filter((d) => d.state === "new").length,
     });
   }

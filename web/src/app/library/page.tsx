@@ -74,12 +74,12 @@ export default function SavedPage() {
     ? (map.error.code === "library_map_unavailable" ? "empty" : "error") : map.data.total_items ? "ready" : "empty";
   const panelState = view === "everything" ? mapState : view === "stars" ? "ready" : undefined;
   return (
-    <div className="flex flex-col gap-5" data-view={view}>
-      <PageHeader title="Saved" description="Everything you saved, in its original words. Browse by topic, search the full list, or place what still needs a topic." />
-      <Tabs label="Saved views" idPrefix="saved" value={view} onChange={(key) => router.replace(`/library?view=${key}`, { scroll: false })}
-        className="self-start"
-        items={[{ key: "everything", label: "Everything" }, { key: "posts", label: "Posts" }, { key: "stars", label: "GitHub Stars" },
-          { key: "review", label: "Review", count: review }]} />
+    <div className="flex flex-col gap-4" data-view={view}>
+      <PageHeader title="Saved" description="Everything you saved, in its original words. Browse by topic, search the full list, or place what still needs a topic."
+        aside={<Tabs label="Saved views" idPrefix="saved" value={view} onChange={(key) => router.replace(`/library?view=${key}`, { scroll: false })}
+          className="max-md:w-full"
+          items={[{ key: "everything", label: "Everything" }, { key: "posts", label: "Posts" }, { key: "stars", label: "GitHub Stars" },
+            { key: "review", label: "Review", count: review }]} />} />
       <div {...tabPanelProps("saved", view)} data-ui-state={panelState} className="outline-none">
         {view === "everything" ? (
           <LibraryMapHome empty={map.status === "error" && map.error.code === "library_map_unavailable" ? (

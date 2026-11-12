@@ -19,7 +19,11 @@ test("keyboard-only: re-import conflicts, find them, pin a revision and save tri
   await ready(page, "completed");
 
   // Saved > Posts (/library?view=posts) is the filterable list since D-72; .last() is the phone bottom bar.
-  await tabTo(page, page.getByRole("link", { name: "All posts" }).last());
+  // v2 (D-81): Saved left the primary navigation; Search library (Ctrl+K from anywhere) offers "Browse all saved
+  // posts". Its dialog takes focus on open.
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await tabTo(page, page.getByRole("button", { name: "Browse all saved posts" }));
   await page.keyboard.press("Enter");
   await page.waitForURL((url) => url.pathname === "/library" && url.searchParams.get("view") === "posts");
   await ready(page, "ready");
@@ -45,7 +49,11 @@ test("keyboard-only: re-import conflicts, find them, pin a revision and save tri
   await expect(page.locator("main [data-skeleton]")).toHaveCount(0);
   await page.waitForLoadState("networkidle");
   const itemId = new URL(page.url()).pathname.split("/").pop()!;
-  // Reading order on a phone: triage first, then the revision choice below it.
+  // v2 (D-81): below 1280 px triage and the revision choice sit in the Organize view. Item views use roving focus:
+  // Tab reaches the selected view, End moves to Organize.
+  await tabTo(page, page.getByRole("tab", { selected: true }));
+  await page.keyboard.press("End");
+  await expect(page.getByRole("tab", { name: "Organize" })).toHaveAttribute("aria-selected", "true");
   await tabTo(page, page.getByRole("combobox", { name: "Intent" }));
   await page.keyboard.press("End");   // last option: Reference
   await tabTo(page, page.getByRole("button", { name: "Save triage" }));
@@ -62,6 +70,10 @@ test("keyboard-only: re-import conflicts, find them, pin a revision and save tri
   await page.keyboard.press("Enter");
   await expect(page.getByText("This revision is now shown and pinned.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Conflicting revisions" }), "focus survives the pin").toBeFocused();
+  // The keyboard flow is complete (triage and pin). The pinned revision is the text the Source view shows; focus is
+  // below the views after pinning, so this last check switches views by pointer.
+  await page.getByRole("tab", { name: "Source" }).click();
+  await expect(page.getByRole("tab", { name: "Source" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("region", { name: "Source text" })).toContainText("Edited after export");
 
   // Server state, not just UI state: the selection is pinned and the pinned text is what search indexes.

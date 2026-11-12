@@ -1,7 +1,8 @@
 "use client";
 // Discoveries (D-78): two saved items that share concepts, found when one of them was new or changed. Each shows
 // both items and, for every shared concept, the exact text in each. Useful confirms the connection, Not useful
-// rejects it for good, Dismiss only hides the suggestion. Used on Knowledge and (at most three) on Home.
+// rejects it for good, Dismiss only hides the suggestion. Knowledge shows them as cards with both quotes side by
+// side; Home shows one compact card (both items, the first shared concept and the three responses).
 import Link from "next/link";
 import { useState } from "react";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
@@ -19,10 +20,11 @@ const DONE: Record<DiscoveryResponse, string> = {
   dismissed: "Dismissed. The items stay as they are.",
 };
 
-/** `quiet`: render nothing while loading or when the list cannot be read (Home's supporting card). */
-export function Discoveries({ limit, quiet = false, onAnswered, onLoaded }: {
-  limit?: number; quiet?: boolean; onAnswered?: () => void; onLoaded?: (list: DiscoveryList) => void;
+/** `compact` (Home): one concept, no quotes, nothing rendered while loading or when the list cannot be read. */
+export function Discoveries({ limit, compact = false, onAnswered, onLoaded }: {
+  limit?: number; compact?: boolean; onAnswered?: () => void; onLoaded?: (list: DiscoveryList) => void;
 }) {
+  const quiet = compact;
   const api = useApi();
   const [resource, reload] = useResource<DiscoveryList>(async (c) => {
     const list = await c.listDiscoveries();
@@ -64,26 +66,30 @@ export function Discoveries({ limit, quiet = false, onAnswered, onLoaded }: {
   return (
     <div className="flex flex-col gap-3" data-testid="discoveries">
       {shown.length ? (
-        <ul className="flex flex-col gap-3" aria-label="Discoveries">
+        <ul className={compact ? "flex flex-col gap-3" : "grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-3"} aria-label="Discoveries">
           {shown.map((d) => (
-            <li key={d.id} className="flex flex-col gap-3 rounded-md border border-edge bg-surface p-4 shadow-sm" data-discovery={d.id}>
-              <div className="flex flex-col">
+            <li key={d.id} className={`flex min-w-0 flex-col gap-3 ${compact ? "" : "rounded-lg border border-line bg-surface p-4"}`} data-discovery={d.id}>
+              <div className="flex min-w-0 flex-col">
                 <Link href={itemHref(d.item_a)} prefetch={false} className={LINK}>{itemTitle(d.item_a)}</Link>
                 <span className="text-sm text-ink-3">shares ideas with</span>
                 <Link href={itemHref(d.item_b)} prefetch={false} className={LINK}>{itemTitle(d.item_b)}</Link>
               </div>
               {d.shared.length ? (
                 <ul className="flex flex-col gap-3" aria-label="Shared concepts">
-                  {d.shared.map((s) => (
-                    <li key={s.concept_id} className="flex flex-col gap-2">
-                      <p className="text-base font-medium text-ink">{s.label}</p>
-                      {s.quote_a ? <Quote label={`In ${itemTitle(d.item_a)}`}>{s.quote_a}</Quote> : null}
-                      {s.quote_b ? <Quote label={`In ${itemTitle(d.item_b)}`}>{s.quote_b}</Quote> : null}
+                  {(compact ? d.shared.slice(0, 1) : d.shared).map((s) => (
+                    <li key={s.concept_id} className="flex min-w-0 flex-col gap-2">
+                      <span className="self-start rounded-full bg-accent-soft px-2.5 py-0.5 text-sm font-medium text-accent-strong wrap-anywhere">{s.label}</span>
+                      {compact ? null : (
+                        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                          {s.quote_a ? <Quote label="In the first">{s.quote_a}</Quote> : null}
+                          {s.quote_b ? <Quote label="In the second">{s.quote_b}</Quote> : null}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
               ) : null}
-              {quiet ? null : (
+              {compact ? null : (
                 <details className="rounded-md border border-dashed border-warn p-3"
                   onToggle={(e) => { const open = (e.currentTarget as HTMLDetailsElement).open; setExplaining((cur) => { const next = new Set(cur); if (open) next.add(d.id); else next.delete(d.id); return next; }); }}>
                   <summary className="flex min-h-11 cursor-pointer items-center font-medium text-ink">How these two items relate</summary>

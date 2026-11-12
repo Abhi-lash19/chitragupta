@@ -9,17 +9,20 @@ test("Knowledge: concepts with exact quotes, the graph under the real CSP, and c
     { timeout: 180_000, intervals: [2_000] }).toBeGreaterThan(0);
   await page.goto("/knowledge");
   await ready(page, "ready");
-  const concepts = page.getByTestId("concepts");
-  await expect(concepts).toHaveAttribute("data-view", "graph");   // 1440 px: the graph is the default
+  // v2 (D-81): the graph is the default view, drawn under the real CSP, with its stats on the canvas.
+  await expect(page.getByRole("tab", { name: "Graph" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("concept-graph")).toHaveAttribute("data-graph-state", "ready");
-  await concepts.getByRole("button", { name: "List" }).click();
-  await concepts.getByRole("list", { name: "Concepts" }).locator(":scope > li").first().getByRole("button").first().click();
+  await expect(page.getByTestId("graph-stat")).toContainText(/fCoSE layout in \d+ ms/);
+  await page.getByRole("tab", { name: "Concepts" }).click();
+  const concepts = page.getByTestId("concepts");
+  await concepts.getByRole("list", { name: "Concepts", exact: true }).locator(":scope > li").first().getByRole("button").first().click();
   const mentions = page.getByTestId("concept-detail").getByRole("list", { name: /^Mentions of / });
   await expect(mentions.locator("blockquote").first()).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
 
   await mentions.getByRole("link").first().click();
   await ready(page, "ready");
+  await page.getByRole("tab", { name: "Connections" }).click();   // v2 (D-81): an item view
   const rows = page.getByTestId("item-connections").getByRole("list", { name: "Connected items" }).locator(":scope > li");
   await expect(rows.first()).toBeVisible({ timeout: 30_000 });
   const title = (await rows.first().getByRole("link").innerText()).trim();
@@ -28,6 +31,7 @@ test("Knowledge: concepts with exact quotes, the graph under the real CSP, and c
 
   await page.reload();
   await ready(page, "ready");
+  await page.getByRole("tab", { name: "Connections" }).click();
   const confirmed = page.getByTestId("item-connections").locator("li[data-feedback=confirmed]").filter({ hasText: title });
   await expect(confirmed).toBeVisible({ timeout: 30_000 });
   await expect(confirmed.getByText("Confirmed by you")).toBeVisible();

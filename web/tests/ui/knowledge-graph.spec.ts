@@ -15,6 +15,15 @@ const detail = (page: Page) => page.getByTestId("concept-detail");
 
 const inspector = (page: Page) => page.getByTestId("graph-inspector");
 
+/** Selects a concept through the graph's own Find box (the inspector's overview is off-screen on phones). */
+async function pick(page: Page, label: string) {
+  await page.getByRole("searchbox", { name: "Find a concept in the graph" }).fill(label);
+  await page.getByRole("list", { name: "Matching concepts" }).getByRole("button", { name: new RegExp(`^${label}`) }).first().click();
+  await expect(detail(page).getByRole("heading", { level: 3 })).toHaveText(label);
+  // Phones: the details peek as a bottom sheet by their head; expanding it shows the tabs.
+  if ((page.viewportSize()?.width ?? 1024) < 768) await inspector(page).getByRole("button", { name: "Expand details" }).first().click();
+}
+
 async function openConcept(page: Page, label: string) {
   await page.getByRole("tab", { name: "Concepts" }).click();
   await concepts(page).getByRole("list", { name: "Concepts", exact: true }).locator(":scope > li > button").filter({ hasText: new RegExp(`^${label}`) }).click();
@@ -30,11 +39,21 @@ test("the graph is the default view and the Concepts view lists every concept, b
   await expect(graph).toHaveAttribute("data-graph-state", "ready");
   expect(await graph.locator("canvas").count()).toBeGreaterThan(0);
   await expect(graph.getByRole("img", { name: /^Concept graph of 11 concepts/ })).toBeVisible();
-  for (const name of ["Zoom in", "Zoom out", "Fit the whole graph", "Tidy the layout"]) await graph.getByRole("button", { name }).click();
-  // The inspector offers the most mentioned concepts; picking one opens its tabs.
-  await inspector(page).getByRole("button", { name: "rollback", exact: true }).click();
+  // Phones keep Fit and Tidy; zoom in and out are pinch gestures there (prototype).
+  const phone = (page.viewportSize()?.width ?? 1024) < 768;
+  for (const name of [...(phone ? [] : ["Zoom in", "Zoom out"]), "Fit the whole graph", "Tidy the layout"]) await graph.getByRole("button", { name }).click();
+  if (!phone) {
+    // With nothing selected the inspector summarises the graph and lists the most connected concepts.
+    await expect(page.getByTestId("graph-stat")).toContainText(/\d+ concepts, \d+ links\. fCoSE layout in \d+ ms\./);
+    await expect(inspector(page).getByRole("heading", { name: "Your knowledge" })).toBeVisible();
+    const first = inspector(page).getByRole("button").first();
+    const label = (await first.innerText()).trim();
+    await first.click();
+    await expect(detail(page).getByRole("heading", { level: 3 })).toHaveText(label);
+  }
+  await pick(page, "rollback");
   await expect(inspector(page).getByRole("tab", { name: "Mentions" })).toHaveAttribute("aria-selected", "true");
-  await expect(detail(page).getByRole("heading", { level: 3 })).toHaveText("rollback");
+  await expect(inspector(page).getByRole("group", { name: "Your mark for rollback" }).getByRole("button")).toHaveCount(3);
   await page.getByRole("tab", { name: "Concepts" }).click();
   await expect(page).toHaveURL(/view=concepts/);
   const rows = concepts(page).getByRole("list", { name: "Concepts", exact: true }).locator(":scope > li");
@@ -45,11 +64,12 @@ test("the graph is the default view and the Concepts view lists every concept, b
 test("a line of the map lists every saved source that mentions both concepts, with each exact text", async ({ page }) => {
   await page.goto("/knowledge");
   await ready(page, "ready");
-  await inspector(page).getByRole("button", { name: "query planner", exact: true }).click();
+  await pick(page, "query planner");
   await inspector(page).getByRole("tab", { name: "Linked" }).click();
   await inspector(page).getByRole("button", { name: /^Sources shared by query planner and / }).first().click();
   const evidence = page.getByTestId("pair-evidence");
   await expect(evidence.getByRole("heading", { level: 2 })).toContainText("query planner and ");
+  await expect(evidence).toContainText(/A (strong|moderate|weak) link\./);
   await expect(evidence).toContainText(/\d+ saved sources? mentions? both/);
   const sources = evidence.getByRole("list", { name: "Shared sources" }).locator(":scope > li");
   expect(await sources.count()).toBeGreaterThan(0);
@@ -137,18 +157,21 @@ test("discoveries show both items with both exact quotes; responses remove them,
   await expect(homeList).toHaveCount(1);
   const first = homeList.first();
   await expect(first.getByRole("link")).toHaveCount(2);
-  const quotes = await first.getByRole("list", { name: "Shared concepts" }).locator("blockquote").allInnerTexts();
-  expect(quotes.length).toBeGreaterThanOrEqual(4);   // at least two shared concepts, each quoted in both items
-  for (const quote of quotes) expect(TEXTS.some((text) => text.includes(quote.trim()))).toBe(true);
+  await expect(first.getByRole("list", { name: "Shared concepts" }).locator(":scope > li")).toHaveCount(1);
+  await expect(first.locator("blockquote")).toHaveCount(0);   // the compact card leaves the quotes to Knowledge
   await first.getByRole("button", { name: "Useful", exact: true }).click();
   await expect(home.getByText("Marked useful: the connection is confirmed.")).toBeVisible();
   await expect(homeList).toHaveCount(1);   // the next open discovery takes its place (five are open)
-  await page.getByTestId("home-knowledge").getByRole("link", { name: "Open Knowledge" }).click();
+  await page.getByTestId("home-knowledge").getByRole("link", { name: "Open the graph" }).click();
   await ready(page, "ready");
   await page.getByRole("tab", { name: /^Discoveries/ }).click();
 
   const list = page.getByTestId("discoveries").getByRole("list", { name: "Discoveries" }).locator(":scope > li");
   await expect(list).toHaveCount(4);   // the mock state is kept across client-side navigation
+  // Knowledge shows every shared concept with the exact text in each item, side by side.
+  const quotes = await list.first().getByRole("list", { name: "Shared concepts" }).locator("blockquote").allInnerTexts();
+  expect(quotes.length).toBeGreaterThanOrEqual(4);   // at least two shared concepts, each quoted in both items
+  for (const quote of quotes) expect(TEXTS.some((text) => text.includes(quote.trim()))).toBe(true);
   await list.first().getByRole("button", { name: "Not useful" }).click();
   await expect(page.getByText("Marked not useful: this connection will not be suggested again.")).toBeVisible();
   await list.first().getByRole("button", { name: "Dismiss" }).click();
@@ -233,7 +256,11 @@ test("a 390 px phone: no horizontal overflow, axe clean and 44 px targets with a
   expect(await targetOffenders(page)).toEqual([]);
   await page.getByRole("tab", { name: "Graph" }).click();
   await expect(page.getByTestId("concept-graph")).toHaveAttribute("data-graph-state", "ready");
-  await inspector(page).getByRole("button", { name: "rollback", exact: true }).click();
+  await pick(page, "rollback");
+  // pick() expanded the bottom sheet: the tabs are on screen; collapsing returns to the graph with the head peeking.
+  await expect(inspector(page).getByRole("tab", { name: "Mentions" })).toBeVisible();
+  await inspector(page).getByRole("button", { name: "Collapse details and show the graph" }).click();
+  await expect(inspector(page).getByRole("heading", { level: 3 })).toHaveText("rollback");
   expect(await overflowOffenders(page)).toEqual([]);
   expect(await axeViolations(page)).toEqual([]);
   expect(await targetOffenders(page)).toEqual([]);
@@ -260,7 +287,7 @@ test("an item lists its concepts with its own exact text, the owner's mark and N
   // The mark is the same one Knowledge shows (client-side navigation keeps the mock state).
   await panel.getByRole("link", { name: "See all concepts in Knowledge" }).click();
   await ready(page, "ready");
-  await page.getByRole("tab", { name: "Learning path" }).click();
+  await page.getByRole("tab", { name: "Path" }).click();
   await expect(page.getByTestId("learning-path").getByRole("list", { name: "Your marked concepts" })).toContainText("property-based testing");
 });
 
@@ -275,8 +302,6 @@ test("a large graph (about 370 invented concepts) draws within the cap, lays out
   const drawn = Number(await graph.getAttribute("data-drawn"));
   expect(drawn).toBeGreaterThan(300);
   expect(drawn).toBeLessThanOrEqual(400);   // the safeguard cap
-  await graph.getByRole("button", { name: "Zoom in" }).click();
-  await page.getByRole("searchbox", { name: "Find a concept in the graph" }).fill("rollback");
-  await page.getByRole("list", { name: "Matching concepts" }).getByRole("button").first().click();
-  await expect(detail(page).getByRole("heading", { level: 3 })).toHaveText("rollback");
+  await graph.getByRole("button", { name: "Fit the whole graph" }).click();
+  await pick(page, "rollback");
 });

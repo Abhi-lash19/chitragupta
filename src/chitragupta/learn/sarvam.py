@@ -32,6 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import re
 import stat
 import threading
 import time
@@ -68,6 +69,45 @@ STREAM_BYTES_PER_TOKEN = 1024
 NOT_EXECUTED = {400: "provider_rejected", 401: "provider_auth_failed", 403: "provider_auth_failed",
                 404: "provider_rejected", 413: "provider_rejected", 422: "provider_rejected",
                 429: "provider_rate_limited"}
+# A refusal is logged with fixed words only: its status, an error code of this shape and the parameter path Sarvam
+# names (``body.messages.0.system.content``), never the message, the request id or any echoed input.
+_SAFE_CODE = re.compile(r"[a-z_]{1,40}")
+_FIELD = re.compile(r"\s*body\.([A-Za-z0-9_.]{1,80})\s*:")
+_CATEGORIES = (("unicode", "invalid text encoding"), ("max_tokens", "output limit"), ("reasoning", "reasoning setting"),
+               ("context", "context too long"), ("token", "token limit"), ("model", "model"), ("role", "message roles"))
+
+
+def valid_text(text: str) -> str:
+    """Text Sarvam can parse: halves of an emoji that arrived separately are joined, and any lone surrogate (an
+    emoji cut in half) becomes U+FFFD. Sarvam refuses lone surrogates with HTTP 400 (confirmed live 2026-11-12)."""
+    if not any(0xD800 <= ord(c) <= 0xDFFF for c in text):
+        return text
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+def _valid_messages(messages: list[dict]) -> list[dict]:
+    return [{**m, "content": valid_text(m["content"])} if isinstance(m.get("content"), str) else m for m in messages]
+
+
+def _log_refusal(status: int, raw: bytes) -> None:
+    detail = []
+    try:
+        error = json.loads(raw[:8192]).get("error")
+    except (ValueError, AttributeError):
+        error = None
+    if isinstance(error, dict):
+        code, message = error.get("code"), error.get("message")
+        if isinstance(code, str) and _SAFE_CODE.fullmatch(code):
+            detail.append(code)
+        if isinstance(message, str):
+            field = _FIELD.match(message)
+            if field:
+                detail.append("at " + field.group(1))
+            lowered = message.lower()
+            detail.extend(next(([label] for word, label in _CATEGORIES if word in lowered), []))
+    code = NOT_EXECUTED.get(status)
+    print(f"Sarvam refused a request: HTTP {status}{' ' + ', '.join(detail) if detail else ''}"
+          f"{' (nothing charged)' if code and code != 'provider_rate_limited' else ''}.", flush=True)
 
 
 def _values(path: Path) -> dict[str, str]:
@@ -189,7 +229,7 @@ class SarvamChat:
         httpx = self._httpx
         if reasoning_effort not in EFFORTS:      # the values this account accepts
             raise ProviderFailure("provider_rejected", False)
-        body = {"model": MODEL, "messages": messages, "stream": True, "max_tokens": max_tokens,
+        body = {"model": MODEL, "messages": _valid_messages(messages), "stream": True, "max_tokens": max_tokens,
                 "reasoning_effort": reasoning_effort}
         headers = {"Content-Type": "application/json", "api-subscription-key": self._secret.reveal(),
                    "Authorization": "Bearer " + self._secret.reveal()}
@@ -206,6 +246,8 @@ class SarvamChat:
         try:
             if response.status_code != 200:
                 code = NOT_EXECUTED.get(response.status_code)
+                if 400 <= response.status_code < 500:
+                    _log_refusal(response.status_code, _bounded(response))
                 raise ProviderFailure(code or "provider_error", False if code else None)
             if response.headers.get("content-encoding", "identity").lower() != "identity":
                 raise ProviderFailure("provider_bad_response", None)
@@ -249,6 +291,19 @@ class SarvamChat:
             response.close()
 
 
+def _bounded(response, limit: int = 8192) -> bytes:
+    """At most ``limit`` bytes of a streamed error body (a refusal body is small; never read an unbounded one)."""
+    out = b""
+    try:
+        for chunk in response.iter_bytes():
+            out += chunk
+            if len(out) >= limit:
+                break
+    except Exception:  # noqa: BLE001 - only for the refusal log line; the refusal itself is already known
+        pass
+    return out[:limit]
+
+
 @dataclass(frozen=True)
 class Reply:
     text: str
@@ -264,7 +319,8 @@ def complete(chat: SarvamChat, messages: list[dict], *, max_tokens: int, deadlin
     httpx = chat._httpx
     if reasoning_effort not in EFFORTS:
         raise ProviderFailure("provider_rejected", False)
-    body = {"model": MODEL, "messages": messages, "max_tokens": max_tokens, "reasoning_effort": reasoning_effort}
+    body = {"model": MODEL, "messages": _valid_messages(messages), "max_tokens": max_tokens,
+            "reasoning_effort": reasoning_effort}
     if schema is not None:
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
     headers = {"Content-Type": "application/json", "Accept": "application/json",
@@ -281,6 +337,8 @@ def complete(chat: SarvamChat, messages: list[dict], *, max_tokens: int, deadlin
         raise ProviderFailure("provider_connection_lost", None) from None
     if response.status_code != 200:
         code = NOT_EXECUTED.get(response.status_code)
+        if 400 <= response.status_code < 500:
+            _log_refusal(response.status_code, response.content[:8192])
         raise ProviderFailure(code or "provider_error", False if code else None)
     if len(response.content) > MAX_STREAM_BYTES:
         raise ProviderFailure("provider_bad_response", None)

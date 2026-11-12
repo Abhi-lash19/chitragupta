@@ -77,14 +77,15 @@ export function useMapStatus() {
 function OrganizingNote({ status, paused, onRefresh }: { status: MapStatus; paused: boolean; onRefresh: () => void }) {
   const issue = status.setup.embeddings_issue;
   const job = status.job?.kind === "organize" ? status.job : null;
-  // An open Sarvam job is not sorting; a running thread without an open job is about to start sorting.
+  // An open Sarvam job is not sorting. Without an open job the thread is about to sort only when posts are pending;
+  // otherwise it is indexing (search, knowledge graph), which is not sorting and needs no note.
   const open = status.job?.state === "queued" || status.job?.state === "running";
-  const working = open ? Boolean(job) : status.running && status.job?.kind !== "decide";
+  const working = open ? Boolean(job) : status.running && status.job?.kind !== "decide" && status.pending_items > 0;
   if (issue) {
     return <p role="note" className="rounded-md border border-warn bg-warn-soft p-3 text-base text-ink" data-testid="map-job">{ISSUE_TEXT[issue] ?? issue}</p>;
   }
   if (working) {
-    const total = job?.total || status.pending_items;
+    const total = (open ? job?.total : 0) || status.pending_items;
     const done = job?.state === "running" ? job.done : 0;
     return (
       <div className="flex flex-col gap-2 rounded-md bg-subtle p-3" data-testid="map-job" data-job-state="running">
@@ -184,13 +185,13 @@ export function useMapSearch() {
   }
 
   const form = (
-    <form role="search" onSubmit={submit} className="flex min-w-0 gap-2">
+    <form role="search" onSubmit={submit} className="flex w-full min-w-0 max-w-xl items-center gap-2">
       <label htmlFor="map-search" className="sr-only">Search topics and posts</label>
       <div className="relative min-w-0 flex-1">
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-ink-3" />
         <input id="map-search" type="search" value={draft} maxLength={256} placeholder="Search topics and posts by words or meaning"
           onChange={(e) => setDraft(e.target.value)}
-          className="min-h-11 w-full rounded-md border border-control bg-surface pl-10 pr-3 text-base text-ink placeholder:text-ink-3" />
+          className="min-h-13 w-full rounded-md border-2 border-edge bg-surface pl-10 pr-3 text-base text-ink shadow-sm placeholder:text-ink-3" />
       </div>
       <Button type="submit" variant="primary">Search</Button>
       {search ? <Button variant="ghost" onClick={() => { setSearch(null); setDraft(""); }}>Clear</Button> : null}

@@ -905,7 +905,8 @@ def co_mentioned(repo, owner, concept_ids, active) -> Counter:
 
 
 def overview(repo, owner, *, limit: int = 40) -> dict:
-    """The graph's most connected concepts and how they co-occur (for the Knowledge page's map)."""
+    """The graph's most mentioned concepts and how they co-occur (for the Knowledge page's map). Links are capped
+    at three per concept (at least 120, at most 1,200), strongest first."""
     active = active_concepts(repo, owner)
     top = sorted(active.values(), key=lambda c: (-c["sources"], c["label"]))[:limit]
     ids = [c["id"] for c in top]
@@ -916,7 +917,7 @@ def overview(repo, owner, *, limit: int = 40) -> dict:
                                f"FROM graph_mentions a JOIN graph_mentions b ON b.owner_id=a.owner_id AND b.kind=a.kind "
                                f"AND b.source_id=a.source_id AND a.concept_id < b.concept_id WHERE a.owner_id=? "
                                f"AND a.concept_id IN ({marks}) AND b.concept_id IN ({marks}) GROUP BY ca, cb HAVING n>=2 "
-                               f"ORDER BY n DESC LIMIT 120", (owner, *ids, *ids))])[0]:
+                               f"ORDER BY n DESC LIMIT ?", (owner, *ids, *ids, max(120, min(1200, 3 * len(ids)))))])[0]:
             links.append({"a": r[0], "b": r[1], "weight": r[2]})
     progress = {r[0]: r[1] for r in repo._batch([("SELECT concept_id, status FROM concept_progress WHERE owner_id=?",
                                                   (owner,))])[0]}

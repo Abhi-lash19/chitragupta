@@ -373,7 +373,7 @@ export class MockApiClient implements ApiClient {
 
   // ---- knowledge graph, discoveries, learning path (D-78; state lives in MockGraph) ----
 
-  getKnowledgeGraph: ApiClient["getKnowledgeGraph"] = () => this.respond(() => this.graph.overview());
+  getKnowledgeGraph: ApiClient["getKnowledgeGraph"] = (limit) => this.respond(() => this.graph.overview(limit));
   getConcept: ApiClient["getConcept"] = (id) => this.respond(() => this.graph.concept(id));
   getItemConcepts: ApiClient["getItemConcepts"] = (itemId) => this.respond(() => this.graph.itemConcepts(this.entry(itemId)));
   setGraphFeedback: ApiClient["setGraphFeedback"] = (body) => this.respond(() => this.graph.feedback(body));

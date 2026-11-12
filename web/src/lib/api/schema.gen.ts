@@ -767,7 +767,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Knowledge Overview */
+        /**
+         * Knowledge Overview
+         * @description The most mentioned concepts (`limit`, at most 400) and the links between them; Home keeps the default.
+         */
         get: operations["getKnowledgeGraph"];
         put?: never;
         post?: never;
@@ -10217,7 +10220,9 @@ export interface operations {
     };
     getKnowledgeGraph: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
