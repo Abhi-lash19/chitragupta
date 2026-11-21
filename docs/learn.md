@@ -1,5 +1,7 @@
 # Learn (first usable release)
 
+> **Approved plan, 21 November 2026.** See the [knowledge experience plan](knowledge-experience-plan.md) for an immediate source-specific explanation with a follow-up in the existing Learn conversation. The owner approved the plan. The behavior below describes the existing release until implementation is complete.
+
 Open a saved post and click **Learn**, or type a question in the Learn box under the post. A real Sarvam
 model (`sarvam-105b`) answers, and the answer streams in. You can ask follow-ups. The conversation is saved
 with the post, so it is still there after a refresh or an application restart.

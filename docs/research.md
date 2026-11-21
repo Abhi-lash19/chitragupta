@@ -1,5 +1,7 @@
 # Research with Sarvam (D-75)
 
+> **Approved plan, 21 November 2026.** See the [knowledge experience plan](knowledge-experience-plan.md) for an editable Research draft carrying several selected saves. The owner approved the plan. The behavior below describes the existing release until implementation is complete.
+
 Research turns a question about a saved post or starred repository into an evidence-backed report. Sarvam
 (`sarvam-105b`, the same client and allowance as [Learn](learn.md)) proposes sources and writes the report. It
 never fetches, approves or saves anything on its own: you approve every page, every disclosure and every save.

@@ -1,5 +1,7 @@
 # Knowledge graph, discovery and learning path (D-78 steps 3–6, D-79)
 
+> **Approved plan, 21 November 2026.** See the [knowledge experience plan](knowledge-experience-plan.md) for BERTopic topics, GraphRAG retrieval, a focused graph and a Research handoff. The owner approved the plan. The behavior below describes the existing release until implementation is complete.
+
 Chitragupta keeps a small, evidence-backed map of what you have saved. It grows by itself as posts,
 repository READMEs and research evidence are indexed, and you can confirm, reject or correct any part of it. It
 lives in the same SQLite library (migration `0013_knowledge_graph`); there is no graph database and **no AI
