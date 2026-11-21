@@ -95,6 +95,7 @@ test("detail, triage, persistence, a 412 conflict, removal and restore", async (
   await expect(page.getByRole("status").filter({ hasText: "of 619 items" })).toBeVisible();
   await page.goto(url);
   await ready(page, "ready");
+  await expect(page.getByRole("heading", { name: "Understand this save" })).toHaveCount(0);
   await page.getByRole("button", { name: "Restore to library" }).click();
   await expect(page.getByText("Restored to your library.")).toBeVisible();
 });

@@ -15,7 +15,7 @@ import type {
   Spending, AnswerFeature, CitationChecks, Concept, ConceptProgress, ConceptSuggestion, Discovery, DiscoveryList,
   DiscoveryResponse, FeedbackIn, FeedbackOut, GraphOverview, ItemConcepts, LearningPath, RecommendationCorrection,
   SuggestionList, WebSearchStatus, ConceptExplanation, ConceptExplanationView, PairExplanation, PairExplanationView,
-  ConceptPairEvidence,
+  ConceptPairEvidence, ItemBrief, Neighborhood, EvidenceRelation,
 } from "./types";
 
 export interface ApiClient {
@@ -27,6 +27,9 @@ export interface ApiClient {
   listItems(query: ListQuery): Promise<ItemPage>;
   searchItems(query: SearchQuery): Promise<ItemPage>;
   getItem(id: string): Promise<ItemDetail>;
+  getItemBrief(id: string): Promise<ItemBrief>;
+  getKnowledgeNeighborhood(itemId?: string, limit?: number): Promise<Neighborhood>;
+  checkKnowledgeRelation(a: string, b: string): Promise<EvidenceRelation>;
   listRevisions(id: string): Promise<RevisionList>;
   getRevision(id: string, revisionId: string): Promise<RevisionDetail>;
   getProvenance(id: string): Promise<Provenance>;

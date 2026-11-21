@@ -11,8 +11,8 @@ test("Knowledge: concepts with exact quotes, the graph under the real CSP, and c
   await ready(page, "ready");
   // v2 (D-81): the graph is the default view, drawn under the real CSP, with its stats on the canvas.
   await expect(page.getByRole("tab", { name: "Graph" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByTestId("concept-graph")).toHaveAttribute("data-graph-state", "ready");
-  await expect(page.getByTestId("graph-stat")).toContainText(/fCoSE layout in \d+ ms/);
+  await expect(page.getByTestId("source-neighborhood-graph")).toHaveAttribute("data-graph-state", "ready");
+  expect(await page.getByTestId("source-neighborhood-graph").locator("canvas").count()).toBeGreaterThan(0);
   await page.getByRole("tab", { name: "Concepts" }).click();
   const concepts = page.getByTestId("concepts");
   await concepts.getByRole("list", { name: "Concepts", exact: true }).locator(":scope > li").first().getByRole("button").first().click();

@@ -17,6 +17,25 @@ ACTION = errors(400, 401, 403, 404, 409, 422, 429, 502, 503)
 MAP_MAX = 400                     # the Knowledge drawing's concept cap (D-81); measured in docs/knowledge-graph.md
 
 
+@router.get("/items/{item_id}/brief", response_model=k.ItemBrief, responses=READ_ERRORS,
+            operation_id="getItemBrief")
+def item_brief(request: Request, item_id: ID) -> k.ItemBrief:
+    return service(request).call("item_brief", item_id=item_id)
+
+
+@router.get("/knowledge/neighborhood", response_model=k.Neighborhood, responses=READ_ERRORS,
+            operation_id="getKnowledgeNeighborhood")
+def neighborhood(request: Request, item_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,
+                 limit: Annotated[int, Query(ge=1, le=12)] = 5) -> k.Neighborhood:
+    return service(request).call("knowledge_neighborhood", item_id=item_id, limit=limit)
+
+
+@router.post("/knowledge/relations/{a_id}/{b_id}", response_model=k.EvidenceRelation, responses=ACTION,
+             operation_id="checkKnowledgeRelation")
+def check_relation(request: Request, a_id: ID, b_id: ID, _csrf: CSRF) -> k.EvidenceRelation:
+    return service(request).call("check_knowledge_relation", a_id=a_id, b_id=b_id)
+
+
 @router.get("/knowledge", response_model=k.GraphOverview, responses=READ_ERRORS, operation_id="getKnowledgeGraph")
 def knowledge_overview(request: Request,
                        limit: Annotated[int, Query(ge=1, le=MAP_MAX)] = 40) -> k.GraphOverview:

@@ -115,7 +115,8 @@ class Organizer:
             except Exception:
                 return
             if job is None:
-                self._index(owner, cancel)       # then the passage index catches up (S2); exits when done
+                if self._index(owner, cancel):  # reclaim owner jobs between bounded index batches
+                    continue
                 return
             try:
                 if job["kind"] == "organize":
@@ -141,15 +142,22 @@ class Organizer:
                     return action(repo)
             return self._write(run, cancel)
         try:
-            index.run_pending(self._read, write_txn, self.embedder, owner, cancel.is_set, model_tag=TAG)
+            index.run_pending(self._read, write_txn, self.embedder, owner, cancel.is_set, model_tag=TAG, max_batches=1)
             if not cancel.is_set():
                 graph.run_pending(self._read, write_txn, owner, cancel.is_set,
-                                  model=TAG if self.embedder.issue() is None else None)
+                                  model=TAG if self.embedder.issue() is None else None, max_batches=1)
+            model = TAG if self.embedder.issue() is None else None
+            pending = self._read(lambda repo: index.has_pending(repo, owner, model) or graph.has_pending(repo, owner))
+            if not pending and not cancel.is_set():
+                from ..knowledge import topics
+                topics.refresh(self._read, write_txn, owner, cancel.is_set)
+            return pending
         except _Cancelled:
             pass
         except Exception:
             with self.lock:
                 self.index_retry_at = time.monotonic() + RETRY_SECONDS   # never spin on a failing index pass
+        return False
 
     def index_ready(self) -> bool:
         return time.monotonic() >= self.index_retry_at

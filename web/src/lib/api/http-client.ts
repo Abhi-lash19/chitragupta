@@ -5,6 +5,11 @@ import type { ErrorCode, Health, LearnEvent, Lesson, QueuedRun, SessionState } f
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 export class HttpApiClient implements ApiClient {
+  getItemBrief: ApiClient["getItemBrief"] = (id) => this.request("GET", `/items/${id}/brief`);
+  getKnowledgeNeighborhood: ApiClient["getKnowledgeNeighborhood"] = (id, limit = 5) =>
+    this.request("GET", `/knowledge/neighborhood?limit=${limit}${id ? `&item_id=${encodeURIComponent(id)}` : ""}`);
+  checkKnowledgeRelation: ApiClient["checkKnowledgeRelation"] = (a, b) =>
+    this.request("POST", `/knowledge/relations/${a}/${b}`);
   private csrfToken: string | null = null;
 
   private async request<T>(method: Method, path: string, init: { body?: BodyInit; json?: unknown; headers?: Record<string, string>; csrf?: boolean } = {}): Promise<T> {

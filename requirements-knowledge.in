@@ -1,0 +1,3 @@
+# Isolated D-82 worker, never add this group to the API interpreter path.
+bertopic==0.17.4
+graphrag==3.3.0

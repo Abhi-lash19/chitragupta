@@ -673,6 +673,13 @@ def qualifies(data: dict) -> bool:
 def still_qualifies(repo, owner, a: str, b: str) -> bool:
     """An open discovery is shown only while its connection still qualifies (rules, sources or feedback change)."""
     first, second = _pair(a, b)
+    from .experience import read_relation
+    try:
+        current = read_relation(repo, owner, first, second)
+    except SafeError:
+        return False
+    if current and current["body"]["status"] == "insufficient":
+        return False
     row = repo._batch([("SELECT shared_json FROM graph_edges WHERE owner_id=? AND item_a=? AND item_b=?",
                         (owner, first, second))])[0]
     return bool(row) and qualifies(json.loads(row[0][0]))
@@ -701,14 +708,14 @@ def _novelty(repo, owner, a: str, b: str) -> float:
 
 # --- the background pass -------------------------------------------------------------------------------------------
 
-def run_pending(read, write_txn, owner, cancelled, *, model: str | None) -> dict:
+def run_pending(read, write_txn, owner, cancelled, *, model: str | None, max_batches=10_000) -> dict:
     """Process changed sources in batches, recompute affected edges, then propose discoveries. ``read(fn)`` and
     ``write_txn(fn)`` run ``fn(repo)`` in a snapshot / a write transaction. No provider, no embedding."""
     from . import index
     processed = discovered = 0
     initial = read(lambda repo: total_sources(repo, owner)) == 0
     held: list[str] = []                   # first build of an existing library: propose the best pairs at the end
-    for _ in range(10_000):
+    for _ in range(max_batches):
         if cancelled():
             break
         todo, stale = read(lambda repo: plan(repo, owner))

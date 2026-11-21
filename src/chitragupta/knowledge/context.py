@@ -101,6 +101,12 @@ def graph_expand(repo, owner, hits: list[retrieve.Hit], anchors: list[str], *, l
     from . import graph
     try:
         via = graph.graph_context(repo, owner, anchors, limit=extra)
+        from . import experience
+        try:
+            evidence_via = experience.graph_context(repo, owner, anchors, limit=extra)
+        except Exception:
+            evidence_via = {}  # optional engine failure must preserve the existing graph path
+        via = dict(list((evidence_via | {k: v for k, v in via.items() if k not in evidence_via}).items())[:extra])
         blocked = set().union(*(graph.rejected_partners(repo, owner, a) for a in anchors))             if anchors and drop_rejected else set()
     except Exception:
         return hits, {}                            # the graph is optional: retrieval works without it

@@ -3,6 +3,7 @@
 // from invented phrases in the synthetic posts (src/mocks/mock-graph.ts); every quote must be the post's exact text.
 import type { Page } from "@playwright/test";
 import { MOCK_CONCEPTS } from "../../src/mocks/mock-graph";
+import { hexId } from "../../src/mocks/mock-knowledge";
 import { DATA, ITEMS, axeViolations, expect, overflowOffenders, ready, targetOffenders, test } from "./support";
 
 test.beforeEach(({}, info) => {
@@ -30,39 +31,25 @@ async function openConcept(page: Page, label: string) {
   await expect(detail(page).getByRole("heading", { level: 3 })).toHaveText(label);
 }
 
-test("the graph is the default view and the Concepts view lists every concept, both without CSP or console problems", async ({ page }) => {
+test("the focused source graph is the default and Concepts still lists every concept", async ({ page }) => {
   await page.goto("/knowledge");
   await ready(page, "ready");
-  await expect(page.getByTestId("graph-counts")).toContainText(`${MOCK_CONCEPTS.length} concepts`);
   await expect(page.getByRole("tab", { name: "Graph" })).toHaveAttribute("aria-selected", "true");
-  const graph = page.getByTestId("concept-graph");
+  const graph = page.getByTestId("source-neighborhood-graph");
   await expect(graph).toHaveAttribute("data-graph-state", "ready");
   expect(await graph.locator("canvas").count()).toBeGreaterThan(0);
-  await expect(graph.getByRole("img", { name: /^Concept graph of 11 concepts/ })).toBeVisible();
-  // Phones keep Fit and Tidy; zoom in and out are pinch gestures there (prototype).
-  const phone = (page.viewportSize()?.width ?? 1024) < 768;
-  for (const name of [...(phone ? [] : ["Zoom in", "Zoom out"]), "Fit the whole graph", "Tidy the layout"]) await graph.getByRole("button", { name }).click();
-  if (!phone) {
-    // With nothing selected the inspector summarises the graph and lists the most connected concepts.
-    await expect(page.getByTestId("graph-stat")).toContainText(/\d+ concepts, \d+ links\. fCoSE layout in \d+ ms\./);
-    await expect(inspector(page).getByRole("heading", { name: "Your knowledge" })).toBeVisible();
-    const first = inspector(page).getByRole("button").first();
-    const label = (await first.innerText()).trim();
-    await first.click();
-    await expect(detail(page).getByRole("heading", { level: 3 })).toHaveText(label);
-  }
-  await pick(page, "rollback");
-  await expect(inspector(page).getByRole("tab", { name: "Mentions" })).toHaveAttribute("aria-selected", "true");
-  await expect(inspector(page).getByRole("group", { name: "Your mark for rollback" }).getByRole("button")).toHaveCount(3);
+  await expect(page.getByText("No supported connections yet. This save remains usable on its own.")).toBeVisible();
+  await graph.getByRole("button", { name: "Fit graph" }).click();
+  await page.getByRole("button", { name: "Expand neighborhood" }).click();
+  await expect(graph).toHaveAttribute("data-graph-state", "ready");
   await page.getByRole("tab", { name: "Concepts" }).click();
-  await expect(page).toHaveURL(/view=concepts/);
   const rows = concepts(page).getByRole("list", { name: "Concepts", exact: true }).locator(":scope > li");
   await expect(rows).toHaveCount(MOCK_CONCEPTS.length);
   await expect(rows.first().getByRole("button")).toContainText("rollback");
 });
 
-test("a line of the map lists every saved source that mentions both concepts, with each exact text", async ({ page }) => {
-  await page.goto("/knowledge");
+test("a line of the retained concept map lists every shared source with exact text", async ({ page }) => {
+  await page.goto(`/knowledge?concept=${hexId("concept", MOCK_CONCEPTS[0]!)}`);
   await ready(page, "ready");
   await pick(page, "query planner");
   await inspector(page).getByRole("tab", { name: "Linked" }).click();
@@ -241,7 +228,7 @@ test("still adding sources and an empty graph are stated plainly", async ({ page
   await expect(page.getByTestId("graph-pending")).toHaveText("Still adding new or changed sources. Concepts and connections grow as they are read.");
   await page.goto("/knowledge?scenario=empty");
   await ready(page, "empty");
-  await expect(page.getByRole("heading", { name: "No concepts yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No saved sources yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Import your bookmarks" })).toBeVisible();
 });
 
@@ -254,7 +241,7 @@ test("a 390 px phone: no horizontal overflow, axe clean and 44 px targets with a
   expect(await overflowOffenders(page)).toEqual([]);
   expect(await axeViolations(page)).toEqual([]);
   expect(await targetOffenders(page)).toEqual([]);
-  await page.getByRole("tab", { name: "Graph" }).click();
+  await page.goto(`/knowledge?view=graph&concept=${hexId("concept", "compiler error messages")}&scenario=ai-ready`);
   await expect(page.getByTestId("concept-graph")).toHaveAttribute("data-graph-state", "ready");
   await pick(page, "rollback");
   // pick() expanded the bottom sheet: the tabs are on screen; collapsing returns to the graph with the head peeking.
@@ -291,8 +278,8 @@ test("an item lists its concepts with its own exact text, the owner's mark and N
   await expect(page.getByTestId("learning-path").getByRole("list", { name: "Your marked concepts" })).toContainText("property-based testing");
 });
 
-test("a large graph (about 370 invented concepts) draws within the cap, lays out once in bounded time, and stays usable", async ({ page }) => {
-  await page.goto("/knowledge?scenario=graph-large");
+test("a large retained concept map draws within the cap and stays usable", async ({ page }, info) => {
+  await page.goto(`/knowledge?scenario=graph-large&concept=${hexId("concept", "rollback")}`);
   await ready(page, "ready");
   const started = Date.now();
   const graph = page.getByTestId("concept-graph");
@@ -304,4 +291,5 @@ test("a large graph (about 370 invented concepts) draws within the cap, lays out
   expect(drawn).toBeLessThanOrEqual(400);   // the safeguard cap
   await graph.getByRole("button", { name: "Fit the whole graph" }).click();
   await pick(page, "rollback");
+  await page.screenshot({ path: info.outputPath("d82-dense-concepts.png") });
 });

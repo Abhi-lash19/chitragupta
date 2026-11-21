@@ -350,6 +350,7 @@ class Investigations:
         with repo.transaction():
             recover(repo, self.active_runs())
             session = sessions._session(repo, owner, session_id, at=at, open_only=True)
+            sessions.source_refs(repo, owner, session_id, require_current=True)
             busy = repo._batch([("SELECT 1 FROM research_investigations WHERE owner_id=? AND session_id=? "
                                  "AND state IN ('running','waiting_approval')", (owner, session["id"]))])[0]
             if busy:
@@ -457,9 +458,12 @@ class Investigations:
         from ..learn import conversations, sarvam
         if cancel.is_set():
             raise Cancelled()
-        spend_id, reserved = self.runs.txn(lambda repo: conversations.reserve_call(
-            repo, owner, None, None, messages, max_tokens, feature="research", run_id=run_id, run_cap=caps.micros,
-            step=step, register=lambda s: self.runs.hold(run_id, s)), cancel)
+        def reserve(repo):
+            session_id = run_row(repo, owner, run_id)["session_id"]
+            sessions.source_refs(repo, owner, session_id, require_current=True)
+            return conversations.reserve_call(repo, owner, None, None, messages, max_tokens, feature="research",
+                run_id=run_id, run_cap=caps.micros, step=step, register=lambda s: self.runs.hold(run_id, s))
+        spend_id, reserved = self.runs.txn(reserve, cancel)
         chat = self.provider_factory()
         reply, failure, executed = None, None, True
         try:
@@ -507,11 +511,13 @@ class Investigations:
             namespace = repo._batch([("SELECT namespace FROM items WHERE owner_id=? AND id=?",
                                       (owner, session["anchor_item_id"]))])[0] if session["anchor_item_id"] else []
             return (session["question"], session["anchor_item_id"], namespace[0][0] if namespace else None,
-                    assist.anchor_context(repo, owner, session["anchor_item_id"]))
-        question, anchor_id, namespace, anchor = self.runs.read(read_start)
+                    assist.anchor_context(repo, owner, session["anchor_item_id"]),
+                    sessions.selected_context(repo, owner, session_id))
+        question, anchor_id, namespace, anchor, selected = self.runs.read(read_start)
         plan = self._json(owner, run_id, caps, "plan", [
             {"role": "system", "content": PLAN_INSTRUCTIONS},
-            {"role": "user", "content": _block("research_request", {"question": question, "started_from": anchor})}],
+            {"role": "user", "content": _block("research_request", {"question": question, "started_from": anchor,
+                                                                      "selected_library_sources": selected})}],
             PLAN_SCHEMA, PLAN_TOKENS, cancel)
         plan = {"sub_questions": _strings(plan.get("sub_questions"), 4), "queries": _strings(plan.get("queries"), 6, 120),
                 "urls": [u for u in (_usable_url(x) for x in (plan.get("urls") or [])[:6]) if u]}
@@ -776,15 +782,15 @@ class Investigations:
                 "SELECT url, title, origin, reason FROM research_candidates WHERE owner_id=? AND run_id=? "
                 "AND status='failed' ORDER BY score DESC LIMIT 8", (owner, run_id))])[0]]
             return (session["question"], assist.anchor_context(repo, owner, session["anchor_item_id"]), ids, notes,
-                    missed)
-        question, anchor, ids, notes, missed = self.runs.read(read)
+                    missed, sessions.selected_context(repo, owner, session_id))
+        question, anchor, ids, notes, missed, selected = self.runs.read(read)
         if not ids:
             raise SafeError("no_shareable_evidence")
         self._update(run_id, owner, stage="write", cancel=cancel)
         per_source = max(1500, min(WRITE_SOURCE_CHARS, WRITE_TOTAL_CHARS // max(1, len(ids))))
         sources = self._sources(owner, list(dict.fromkeys(ids)), question, per_source)
         labels = {s["id"]: s["label"] for s in sources}
-        payload = {"question": question, "started_from": anchor,
+        payload = {"question": question, "started_from": anchor, "selected_library_sources": selected,
                    "sources": [{"label": s["label"], "title": s["title"], "url": s["url"],
                                 "retrieved_at": s["retrieved_at"], "text": s["text"], "text_is_partial": s["partial"]}
                                for s in sources],

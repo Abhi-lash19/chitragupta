@@ -13,9 +13,9 @@ from .errors import ApiError
 
 READS = {"knowledge_overview", "knowledge_concept", "item_concepts", "list_discoveries", "learning_path",
          "list_suggestions", "citation_checks", "web_search_status", "concept_explanation", "pair_explanation",
-         "concept_pair_evidence"}
+         "concept_pair_evidence", "item_brief", "knowledge_neighborhood"}
 WRITES = {"graph_feedback", "update_discovery", "set_concept_progress", "correct_recommendation"}
-ACTIONS = {"generate_suggestions", "explain_concept", "explain_pair"}
+ACTIONS = {"generate_suggestions", "explain_concept", "explain_pair", "check_knowledge_relation"}
 OPERATIONS = READS | WRITES | ACTIONS
 
 
@@ -42,6 +42,9 @@ class Knowledge:
             issue = self.service.learn.setup_issue()
             if issue is not None:
                 raise SafeError(issue)
+            if operation == "check_knowledge_relation":
+                from ..knowledge import experience
+                return experience.generate(self.runs, self.provider_factory, owner, arguments["a_id"], arguments["b_id"])
             if operation == "explain_concept":
                 from ..knowledge import explain
                 return explain.generate(self.runs, self.provider_factory, owner, "concept", arguments["concept_id"])
@@ -74,6 +77,12 @@ class Knowledge:
 
     def _read(self, repo, owner, operation, **arguments):
         from ..knowledge import citations, graph, learning_path
+        if operation == "knowledge_neighborhood":
+            from ..knowledge import experience
+            return experience.neighborhood(repo, owner, arguments.get("item_id"), limit=arguments.get("limit", 5))
+        if operation == "item_brief":
+            from ..knowledge import briefs
+            return briefs.read(repo, owner, arguments["item_id"])
         if operation == "knowledge_overview":
             from .service import knowledge_pending
             pending = knowledge_pending(self.service.organizer, repo, owner)

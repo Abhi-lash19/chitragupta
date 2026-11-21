@@ -6,6 +6,7 @@
 // claim, never verified fact. Assessments cite exact quotes; reports are versioned and reviewed by the person.
 // Sarvam (research-assist.tsx) proposes sources and writes report versions only within the same permissions.
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { asApiError, useApi, useResource } from "@/lib/api/provider";
 import type {
   AssessmentList, PermissionAction, PermissionGrant, Report, ResearchEvidence, ResearchResource, ResearchSession,
@@ -82,6 +83,14 @@ function QuestionCard({ session, refresh, onDeleted }: { session: ResearchSessio
         <>
           <h1 className="bidi-isolate font-serif text-2xl font-semibold text-ink wrap-anywhere lg:text-3xl">{session.question}</h1>
           <AnchorLine session={session} />
+          {session.sources?.length ? <section aria-label="Selected library sources" className="rounded-md border border-line p-3">
+            <p className="text-sm text-ink-2">Background from your library · not external verification. Opening this draft starts no investigation.</p>
+            <ol className="list-decimal pl-5">{session.sources.map((s, i) => <li key={s.item_id} className="wrap-anywhere">
+              {s.current ? <Link href={`/${s.source === "github" ? "github" : "items"}/${s.item_id}`} prefetch={false}
+                className="inline-flex min-h-11 items-center text-accent-strong underline">K{i+1}: {s.label}</Link>
+                : <span className="text-warn">K{i+1}: changed or removed; investigation is blocked.</span>}
+            </li>)}</ol>
+          </section> : null}
         </>
       ) : (
         <form onSubmit={save} className="flex flex-col gap-3">

@@ -87,11 +87,18 @@ for (const cell of CELLS) {
 
 test("integrated V9: layout shift on library load, load more and detail", async ({ page }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as { __cls: number };
+    const w = window as unknown as { __cls: number; __shiftSources: unknown[] };
     w.__cls = 0;
+    w.__shiftSources = [];
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) {
-        if (!entry.hadRecentInput) w.__cls += entry.value;
+        if (!entry.hadRecentInput) {
+          w.__cls += entry.value;
+          const shift = entry as unknown as { sources: { node?: Element; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }[] };
+          w.__shiftSources.push({ value: entry.value, sources: shift.sources.map(s => ({
+            tag: s.node?.tagName, id: s.node?.id, previous: s.previousRect.toJSON(), current: s.currentRect.toJSON(),
+          })) });
+        }
       }
     }).observe({ type: "layout-shift", buffered: true });
   });
@@ -100,6 +107,8 @@ test("integrated V9: layout shift on library load, load more and detail", async 
   await ready(page, "ready");
   await page.getByRole("button", { name: "Load more" }).click();
   await expect(page.locator("main ul > li")).toHaveCount(50);
+  await test.info().attach("library-layout-shifts.json", { contentType: "application/json",
+    body: Buffer.from(JSON.stringify(await page.evaluate(() => (window as unknown as { __shiftSources: unknown[] }).__shiftSources))) });
   expect(await cls(), "library CLS").toBeLessThanOrEqual(0.05);
   await page.goto(`/items/${(await ids(page.request)).images}`);
   await ready(page, "ready");

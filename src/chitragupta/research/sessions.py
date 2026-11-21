@@ -60,22 +60,66 @@ def _check_anchor(repo, owner, item_id):
     repo.get_item(owner, item_id)
 
 
-def create_session(repo, owner, *, question, client_operation_id, anchor_item_id=None, at=None) -> dict:
+def source_refs(repo, owner, session_id, *, require_current=False):
+    from ..organize import store
+    from .assist import anchor_summary
+    live = store.visible(repo, owner)
+    rows = repo._batch([("SELECT item_id, revision FROM research_source_refs WHERE owner_id=? AND session_id=? "
+                         "ORDER BY ordinal", (owner, session_id))])[0]
+    out = []
+    for r in rows:
+        current = live.get(r["item_id"]) == r["revision"]
+        if require_current and not current:
+            raise SafeError("stale_input")
+        summary = anchor_summary(repo, owner, r["item_id"]) if current else None
+        out.append({"item_id": r["item_id"], "revision": r["revision"], "current": current,
+                    "label": summary["label"] if summary else "Changed or removed source",
+                    "source": summary["source"] if summary else "x"})
+    return out
+
+
+def selected_context(repo, owner, session_id):
+    from .assist import anchor_context
+    return [{"reference": f"K{n+1}", "item_id": s["item_id"], "revision": s["revision"],
+             "evidence_status": "internal saved source; not external verification",
+             "source": anchor_context(repo, owner, s["item_id"])}
+            for n, s in enumerate(source_refs(repo, owner, session_id, require_current=True))]
+
+
+def create_session(repo, owner, *, question, client_operation_id, anchor_item_id=None, sources=(), at=None) -> dict:
     at = at or utcnow()
     question = _text(question, 1000)
+    sources = [dict(s) for s in sources]
+    if len(sources) > 8 or len({s.get("item_id") for s in sources}) != len(sources):
+        raise SafeError("invalid_request")
     with repo.transaction():
         prior = repo._batch([("SELECT * FROM research_sessions WHERE owner_id=? AND client_operation_id=?",
                               (owner, client_operation_id))])[0]
         if prior:
             if prior[0]["question"] != question or prior[0]["anchor_item_id"] != anchor_item_id:
                 raise SafeError("idempotency_conflict")
+            previous = [{"item_id": s["item_id"], "revision": s["revision"]}
+                        for s in source_refs(repo, owner, prior[0]["id"])]
+            if previous != sources:
+                raise SafeError("idempotency_conflict")
             return get_session(repo, owner, prior[0]["id"], at=at)
         if anchor_item_id is not None:
             _check_anchor(repo, owner, identifier(anchor_item_id))    # not_found for another owner's item
+        from ..organize import store
+        live = store.visible(repo, owner)
+        for s in sources:
+            if identifier(s.get("item_id")) not in live:
+                raise SafeError("not_found")
+            if live[s["item_id"]] != s.get("revision"):
+                raise SafeError("stale_input")
+        if sources and anchor_item_id != sources[0]["item_id"]:
+            raise SafeError("invalid_request")
         session_id = uuid4().hex
         repo._batch([("INSERT INTO research_sessions VALUES (?,?,?,?,1,0,'open',?,?,?,?)",
                       (owner, session_id, question, anchor_item_id, iso(at + timedelta(hours=SESSION_HOURS)),
                        client_operation_id, iso(at), iso(at)))])
+        repo._batch([("INSERT INTO research_source_refs VALUES (?,?,?,?,?)",
+                      (owner, session_id, n, s["item_id"], s["revision"])) for n, s in enumerate(sources)])
         return get_session(repo, owner, session_id, at=at)
 
 
@@ -295,6 +339,7 @@ def get_session(repo, owner, session_id, *, at=None) -> dict:
                 and (resource is None or p["resource_version"] == resource["version"]))
     open_ = session["state"] == "open" and parse_iso(session["expires_at"]) > at
     return {"id": session["id"], "question": session["question"], "anchor_item_id": session["anchor_item_id"],
+            "sources": source_refs(repo, owner, session["id"]),
             "question_version": session["question_version"], "permission_version": session["permission_version"],
             "state": "open" if open_ else "closed", "expires_at": session["expires_at"],
             "created_at": session["created_at"], "updated_at": session["updated_at"],
@@ -393,7 +438,7 @@ def erase(repo, owner) -> tuple[str, ...]:
     """Owner erasure of every research row (caller arms the erasure capability)."""
     from .reports import ERASE_TABLES
     from .investigate import erase_tables
-    tables = (*ERASE_TABLES, *erase_tables(), "research_suggestions", "research_runs", "research_evidence",
+    tables = (*ERASE_TABLES, *erase_tables(), "research_source_refs", "research_suggestions", "research_runs", "research_evidence",
               "research_fetches",
               "research_permissions", "research_resources", "research_sessions")
     repo._batch([(f"DELETE FROM {table} WHERE owner_id=?", (owner,)) for table in tables])

@@ -357,6 +357,7 @@ def _research_write(service, repository, owner, operation, **arguments):
     if operation == "create_research":
         return sessions.create_session(repository, owner, question=arguments["question"],
                                        anchor_item_id=arguments["anchor_item_id"],
+                                       sources=arguments.get("sources", []),
                                        client_operation_id=arguments["client_operation_id"])
     if operation == "update_research_question":
         return sessions.update_question(repository, owner, session_id, question=arguments["question"],

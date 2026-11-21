@@ -161,7 +161,7 @@ export function PageHeader({ title, description, aside, children }: { title: str
  * panel; the caller renders only the selected panel with `role="tabpanel"` and `aria-labelledby={tabId(key)}`.
  */
 export function Tabs<K extends string>({ label, items, value, onChange, idPrefix, className = "", variant = "pill" }: {
-  label: string; items: { key: K; label: ReactNode; count?: number }[]; value: K; onChange: (key: K) => void;
+  label: string; items: { key: K; label: ReactNode; count?: number; reserveCount?: boolean }[]; value: K; onChange: (key: K) => void;
   idPrefix: string; className?: string; variant?: "pill" | "underline";
 }) {
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -195,7 +195,8 @@ export function Tabs<K extends string>({ label, items, value, onChange, idPrefix
             aria-controls={`${idPrefix}-panel`} tabIndex={selected ? 0 : -1} onClick={() => onChange(item.key)}
             className={`inline-flex min-h-11 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium sm:grow-0 sm:px-4 sm:text-base ${selected ? "bg-inverse text-on-inverse" : "text-ink-2 hover:bg-accent-soft hover:text-ink"}`}>
             {item.label}
-            {item.count ? <span className="rounded-full bg-review px-1.5 text-sm font-medium text-on-review">{item.count}</span> : null}
+            {item.count || item.reserveCount ? <span aria-hidden={!item.count || undefined}
+              className={`rounded-full bg-review px-1.5 text-sm font-medium text-on-review ${item.reserveCount ? "w-12 shrink-0 text-center tabular-nums" : ""} ${!item.count ? "invisible" : ""}`}>{item.count || "000"}</span> : null}
           </button>
         );
       })}

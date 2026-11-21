@@ -79,7 +79,7 @@ export default function SavedPage() {
         aside={<Tabs label="Saved views" idPrefix="saved" value={view} onChange={(key) => router.replace(`/library?view=${key}`, { scroll: false })}
           className="max-md:w-full"
           items={[{ key: "everything", label: "Everything" }, { key: "posts", label: "Posts" }, { key: "stars", label: "GitHub Stars" },
-            { key: "review", label: "Review", count: review }]} />} />
+            { key: "review", label: "Review", count: review, reserveCount: true }]} />} />
       <div {...tabPanelProps("saved", view)} data-ui-state={panelState} className="outline-none">
         {view === "everything" ? (
           <LibraryMapHome empty={map.status === "error" && map.error.code === "library_map_unavailable" ? (

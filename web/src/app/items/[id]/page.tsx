@@ -1,4 +1,5 @@
 "use client";
+import { SaveBrief } from "@/components/save-brief";
 // A saved post (v2): Source, Learn, Connections and Concepts as views (the address hash names the view, so /items/<id>#learn
 // opens Learn), with Organize (triage, labels, topics, revisions, removal) beside them from 1280 px and as a fifth view below.
 import dynamic from "next/dynamic";
@@ -133,6 +134,7 @@ export default function ItemPage() {
                 }}>Learn from this</Button>
               ) : null}
             </header>
+            {!item.removed ? <SaveBrief id={item.id} fallback={item.text ?? undefined} /> : null}
             {item.removed && wide ? null : (
               <Tabs label="Item views" idPrefix="item" value={view} onChange={setView}
                 items={[{ key: "source", label: "Source" },

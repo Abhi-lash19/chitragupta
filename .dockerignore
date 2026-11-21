@@ -2,6 +2,7 @@
 # databases, backups, the local virtual environment and node_modules never do.
 *
 !requirements-docker.lock
+!requirements-knowledge-runtime.lock
 !src/
 !docker/
 !web/

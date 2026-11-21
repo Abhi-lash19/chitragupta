@@ -16,11 +16,12 @@ import { itemHref, itemTitle } from "@/lib/items";
 import { ConceptDetail, type ConceptSection } from "./concept-detail";
 import type { GraphCover, GraphSelection } from "./concept-graph";
 import { Discoveries } from "./discoveries";
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon, SparkIcon } from "./icons";
+import { SourceNeighborhood } from "./source-neighborhood";
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from "./icons";
 import { PROGRESS_TEXT, Quote } from "./knowledge-parts";
 import { LearningPathView } from "./learning-path";
 import { ErrorState } from "./states";
-import { Badge, Button, LiveStatus, PageHeader, Skeleton, StatePanel, Tabs, Tile, buttonClass, tabPanelProps } from "./ui";
+import { Badge, Button, LiveStatus, PageHeader, Skeleton, Tabs, Tile, tabPanelProps } from "./ui";
 
 const ConceptGraph = dynamic(() => import("./concept-graph"), { ssr: false, loading: () => <Skeleton className="absolute inset-0" /> });
 const LIST_PAGE = 30;
@@ -57,10 +58,7 @@ export function KnowledgeView() {
           <Skeleton className="h-64" />
         </>
       )) : !overview.concept_count ? (
-        <StatePanel icon={<SparkIcon />} title="No concepts yet"
-          action={<Link href="/import" prefetch={false} className={buttonClass("primary")}>Import your bookmarks</Link>}>
-          Concepts appear here once your saved posts and repositories have been read. A concept needs at least two saved sources that mention it.
-        </StatePanel>
+        <SourceNeighborhood />
       ) : (
         <>
           {/* Prototype sub-header: the title and the four views on one row; the graph's own counts sit on the canvas. */}
@@ -79,7 +77,7 @@ export function KnowledgeView() {
             </p>
           ) : null}
           <div {...tabPanelProps("knowledge", view)} className="outline-none">
-            {view === "graph" ? <GraphView key={linkedConcept ?? ""} overview={overview} initial={linkedConcept} onChanged={changedElsewhere} />
+            {view === "graph" ? <><SourceNeighborhood />{linkedConcept ? <GraphView key={linkedConcept} overview={overview} initial={linkedConcept} onChanged={changedElsewhere} /> : null}</>
               : view === "concepts" ? <ConceptsList overview={overview} initial={linkedConcept} onChanged={changedElsewhere} />
               : view === "discoveries" ? (
                 <section aria-labelledby="discoveries-heading" className="flex flex-col gap-3">

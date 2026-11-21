@@ -301,12 +301,12 @@ def erase(repo, owner) -> tuple[str, ...]:
 
 # --- the background pass (run by the organizer thread) --------------------------------------------------------------
 
-def run_pending(read, write_txn, embedder, owner, cancelled, *, model_tag: str) -> int:
+def run_pending(read, write_txn, embedder, owner, cancelled, *, model_tag: str, max_batches=100_000) -> int:
     """Index everything pending, in batches. ``read(fn)``/``write_txn(fn)`` run ``fn(repo)`` in a snapshot /
     a transaction under the write lock; ``cancelled()`` stops between batches. Returns passages written."""
     model = model_tag if embedder is not None and embedder.issue() is None else None
     total = 0
-    for _ in range(100_000):
+    for _ in range(max_batches):
         if cancelled():
             return total
         todo, stale = read(lambda repo: plan(repo, owner, model))

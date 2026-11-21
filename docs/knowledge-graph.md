@@ -1,6 +1,67 @@
 # Knowledge graph, discovery and learning path (D-78 steps 3–6, D-79)
 
-> **Approved plan, 21 November 2026.** See the [knowledge experience plan](knowledge-experience-plan.md) for BERTopic topics, GraphRAG retrieval, a focused graph and a Research handoff. The owner approved the plan. The behavior below describes the existing release until implementation is complete.
+> **D-82 working-tree implementation, 21 November 2026.** The focused source view,
+> BERTopic groups and GraphRAG retrieval are implemented. **Overall self-review is
+> FAIL:** the frozen useful-link comparison was 6/10 versus 8/10 previously. This has
+> not been accepted, committed or deployed. See [verification and limits](d82-verification.md).
+
+## Focused source view (D-82)
+
+Open **Knowledge → Graph** to start from a current explained connection when one
+is available (your decisions first), choose a suggested topic or enter through **Explore
+connections** on a saved post/repository. The view starts with at most five neighboring
+saves and expands to twelve. Circles are posts and rectangles are repositories.
+Lines and the accessible connection list use the same stored relationship data.
+Similarity-only candidates are listed separately; they are not asserted connections.
+
+Select a connection to see what each save contributes, both original passages and
+links to the saved and original sources. Desktop uses an adjacent inspector; phones
+use a dismissible sheet. **Reject connection** removes the pair from this view and
+graph context. Existing Confirm/Correct controls remain on item Connections; your
+decisions override model interpretations. A changed source invalidates the model
+explanation. A model interpretation is not independent verification.
+
+**Check connection · paid** explicitly asks the configured model for a specific
+relation and checks its evidence. Reopening a current result makes no new model
+call. Repeated clicks/tabs cannot redispatch a claimed job; an uncertain result
+requires the existing resolution policy. Insufficient evidence produces no line.
+The normal configured allowance applies; D-82's ₹8 is only the implementation cap.
+
+Edit **Question for Research** and choose **Create Research draft** to carry both
+selected revisions into Research. Draft creation does not investigate, fetch or
+charge. See [Research handoff](research.md#from-knowledge-d-82).
+
+Saved post and repository pages now open with attributed source extracts and a
+**Continue Learn** link. A missing README says limited context; repository metadata
+is never presented as README text. These extracts do not claim the repository code
+was inspected. Automatic paid brief enrichment has not been enabled.
+
+Actual BERTopic suggestions reuse the existing local embeddings. Libraries below
+12 eligible saves remain usable without clustering; fits currently cover at most
+2,000 saves. A failed refresh keeps the last published generation. Manual categories,
+topics and feedback are retained. GraphRAG uses the selected sources, validated
+relationships and revision-linked text units for Learn/Ask context, behind existing
+relevance and citation checks. No graph database or hosted GraphRAG provider is added.
+
+**Concepts, Discoveries and Path** remain available, as do old concept deep links.
+The sections below describe that retained concept graph and its APIs. Its local
+construction remains free; explicit D-82 model relation checks are paid.
+
+### Local engine dependencies
+
+Docker installs the hash-locked execution subset automatically. For this Windows
+checkout, the proven full isolated dependency group can be installed with:
+
+```powershell
+& 'C:\task\chitragupta\.venv\Scripts\python.exe' -m pip install --target .venv/d82-packages --require-hashes --no-deps --only-binary=:all: -r requirements-knowledge.lock
+```
+
+Keep that group out of the API process's import path; the application invokes its
+worker itself. It reuses the installed local embedding model. Missing optional
+engines leave source extracts and the older retrieval path usable. Apply migration
+0015 explicitly with the existing backup-before-upgrade workflow; server startup
+does not migrate a library. Recovery and measured resource costs are recorded in
+[the D-82 verification](d82-verification.md).
 
 Chitragupta keeps a small, evidence-backed map of what you have saved. It grows by itself as posts,
 repository READMEs and research evidence are indexed, and you can confirm, reject or correct any part of it. It

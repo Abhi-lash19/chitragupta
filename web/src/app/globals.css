@@ -354,6 +354,9 @@
   }
 }
 @layer utilities {
+  @media (min-width: 64rem) {
+    .source-neighborhood-layout { grid-template-columns: minmax(0, 1fr) minmax(17.5rem, 23.75rem); }
+  }
   .rise-1 { animation-delay: 50ms; }
   .rise-2 { animation-delay: 100ms; }
   .rise-3 { animation-delay: 150ms; }

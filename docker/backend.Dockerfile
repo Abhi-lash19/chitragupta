@@ -6,9 +6,12 @@ ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:e697c81897302a4c4333bade000d98
 FROM ${PYTHON_IMAGE} AS deps
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 COPY requirements-docker.lock /tmp/requirements-docker.lock
+COPY requirements-knowledge-runtime.lock /tmp/requirements-knowledge-runtime.lock
 # Hash-locked wheels only: the same versions as requirements-phase3.lock, Linux wheels.
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/python -m pip install --require-hashes --no-deps --only-binary=:all: -r /tmp/requirements-docker.lock
+RUN /opt/venv/bin/python -m pip install --target /opt/venv/d82-packages \
+    --require-hashes --no-deps --only-binary=:all: -r /tmp/requirements-knowledge-runtime.lock
 
 FROM ${PYTHON_IMAGE} AS model
 COPY src/ /build/src/
