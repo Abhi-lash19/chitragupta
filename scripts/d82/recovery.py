@@ -22,7 +22,7 @@ def main():
     database, backups = Path('/data/library.sqlite3'), Path('/backups')
     assert not database.exists(), 'only a fresh disposable tmpfs library is permitted'
     migrations = storage.migration_files(library=True)
-    legacy = [(name, sql) for name, sql in migrations if not name.startswith('0015_')]
+    legacy = [(name, sql) for name, sql in migrations if name < '0015_']
     raw = json.dumps(envelope(record(82001, text='An invented saved source about atomic database transactions.'))).encode()
     with patch.object(storage, 'migration_files', return_value=legacy):
         with LibraryRepository(database) as repo:

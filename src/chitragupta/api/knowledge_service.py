@@ -15,7 +15,7 @@ READS = {"knowledge_overview", "knowledge_concept", "item_concepts", "list_disco
          "list_suggestions", "citation_checks", "web_search_status", "concept_explanation", "pair_explanation",
          "concept_pair_evidence", "item_brief", "knowledge_neighborhood"}
 WRITES = {"graph_feedback", "update_discovery", "set_concept_progress", "correct_recommendation"}
-ACTIONS = {"generate_suggestions", "explain_concept", "explain_pair", "check_knowledge_relation"}
+ACTIONS = {"generate_item_brief", "generate_suggestions", "explain_concept", "explain_pair", "check_knowledge_relation"}
 OPERATIONS = READS | WRITES | ACTIONS
 
 
@@ -42,6 +42,9 @@ class Knowledge:
             issue = self.service.learn.setup_issue()
             if issue is not None:
                 raise SafeError(issue)
+            if operation == "generate_item_brief":
+                from ..knowledge import briefs
+                return briefs.generate(self.runs, self.provider_factory, owner, arguments["item_id"])
             if operation == "check_knowledge_relation":
                 from ..knowledge import experience
                 return experience.generate(self.runs, self.provider_factory, owner, arguments["a_id"], arguments["b_id"])
@@ -82,7 +85,11 @@ class Knowledge:
             return experience.neighborhood(repo, owner, arguments.get("item_id"), limit=arguments.get("limit", 5))
         if operation == "item_brief":
             from ..knowledge import briefs
-            return briefs.read(repo, owner, arguments["item_id"])
+            result = briefs.read(repo, owner, arguments["item_id"])
+            key = f"brief:{owner}:{arguments['item_id']}:{result['revision']}"
+            if result["enrichment"] == "running" and not self.runs.busy(key):
+                result["enrichment"] = "unavailable"
+            return result
         if operation == "knowledge_overview":
             from .service import knowledge_pending
             pending = knowledge_pending(self.service.organizer, repo, owner)

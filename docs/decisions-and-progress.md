@@ -103,7 +103,28 @@ grants no publication, deployment, personal-data access or later-phase authority
 | D-81 | **Owner-approved v2 "Ledger" UI/UX redesign; implementation approval (2026-11-11)** | Implement the approved interactive prototype ([tmp/ui-ux-preview](../tmp/ui-ux-preview), design-only) in `web/`. Approved choices: Library leaves primary navigation (Saved views Everything, Posts, GitHub Stars and Review stay reachable from Home, Search and links); phone navigation is five tabs (Home, Knowledge, Ask, Research, More); Ledger day/night themes, bento layout, restrained glass, editorial type with system fonts only; Cytoscape.js with fCoSE and performance safeguards; explicit-only D-80 concept and item-pair explanations that show evidence, stored state and the actual cost; the Devanagari mark; at most ₹3 of live explanation testing. Only demonstrated limits may add small read-only endpoints (no migrations, no change to the graph's intelligence). | Two read-only endpoints were added (line evidence; starred-repository list). Owner acceptance is required before merging or deploying. Revisit if the owner changes navigation, theme or the explanation cost rules. |
 | D-82 | **Owner-approved plan and implementation testing budget, 2026-11-21.** | Use BERTopic and Microsoft GraphRAG for understanding and connecting X saves and starred repos. Keep SQLite, omit Neo4j, improve Knowledge and the immediate item explanation. Enter separate Research from a selected pattern. Preserve other UI and working workflows. | Follow the [approved knowledge experience plan](knowledge-experience-plan.md) when the owner starts Codex. All six steps form one assignment. Live calls share one ₹8 cumulative cap across providers, retries and verification. |
 
-### Current handover (2026-11-22, PR #27 CI repair)
+### Current handover (2026-11-22, D-82 workflow and CI follow-up)
+
+Branch `codex/d82-knowledge-experience`, base `6c1776e`, clean at entry. The owner
+published the earlier repair. GitHub then reported one rate-test failure. This follow-up
+fixes the simulated clock, filters graph candidates before limiting them, retrieves
+revision-bound passages, checks narrower relationship claims, and adds revision-cached
+opt-in save explanations. Migration 0016 adds the brief cache and job record. The
+working changes include the API and generated contract, existing graph/brief panels,
+CI regression, Docker enablement, synthetic verification harnesses and this record.
+Leave all unstaged for owner review. See [current evidence](d82-verification.md).
+
+Local image, web, desktop/mobile Research, generated-brief, refresh and recovery checks
+passed. Cold discovery improved from 8/10 to 10/10 and controlled useful top-three
+from 8/10 to 9/10. Held-out checks were 4/4 on each path. Transfer→README is still
+outside the first three in that direction. Live quality acceptance remains blocked by
+one available request and the existing 6/10 live quality shortfall. ₹1.005810/₹8
+spent, 39/40 requests, zero new live calls. The unpublished tree awaits hosted CI
+after the owner's commit/push. Final Linux self-review PASS: 573 tests in 263.239 s,
+561 passed, 12 existing skips, zero failures and errors. Both local CI images built
+and passed the access and recovery smoke checks.
+
+### Earlier handover (2026-11-22, PR #27 CI repair)
 
 Owner published D-82 as `547d7a9` on `codex/d82-knowledge-experience` (PR #27).
 The checkout was clean at this repair's entry; remain on this branch. Repair edits

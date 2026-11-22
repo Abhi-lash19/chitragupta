@@ -91,7 +91,7 @@ def candidates(repo, owner, query: str, *, query_vector, model, exclude_items=()
 
 
 def graph_expand(repo, owner, hits: list[retrieve.Hit], anchors: list[str], *, limit: int = CANDIDATES,
-                 extra: int = 3, drop_rejected: bool = True) -> tuple[list[retrieve.Hit], dict[str, str]]:
+                 extra: int = 3, query: str = "", drop_rejected: bool = True) -> tuple[list[retrieve.Hit], dict[str, str]]:
     """Add up to ``extra`` items connected to the anchors in the knowledge graph (D-78 step 4). Returns
     (candidates, item -> relation); still Prism-gated after. A rejected partner is never added. With
     ``drop_rejected`` (Learn: the anchor is the post being studied) items the owner rejected as unrelated to it are
@@ -103,7 +103,8 @@ def graph_expand(repo, owner, hits: list[retrieve.Hit], anchors: list[str], *, l
         via = graph.graph_context(repo, owner, anchors, limit=extra)
         from . import experience
         try:
-            evidence_via = experience.graph_context(repo, owner, anchors, limit=extra)
+            retrieved = {}
+            evidence_via = experience.graph_context(repo, owner, anchors, limit=extra, query=query, retrieved=retrieved)
         except Exception:
             evidence_via = {}  # optional engine failure must preserve the existing graph path
         via = dict(list((evidence_via | {k: v for k, v in via.items() if k not in evidence_via}).items())[:extra])
@@ -119,6 +120,12 @@ def graph_expand(repo, owner, hits: list[retrieve.Hit], anchors: list[str], *, l
         best = retrieve._best_passages(repo, owner, missing, [])
         rows = retrieve._passages(repo, owner, set(best.values()))
         for item in missing:
+            if item in retrieved:
+                doc, unit = retrieved[item]
+                uid = f"{item}:{doc['revision']}:{unit['start']}:{unit['end']}"
+                added.append(retrieve.Hit(uid, doc["kind"], item, item, None, None, None, unit["text"],
+                                          unit["start"], unit["end"], 0.0, {"graph"}))
+                continue
             p = rows.get(best.get(item))
             if p is None:
                 continue

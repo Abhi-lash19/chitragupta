@@ -1,5 +1,98 @@
 # D-82 implementation and self-review evidence
 
+## Follow-up repair on PR 27, 22 November 2026
+
+The repair started on clean `codex/d82-knowledge-experience` at `6c1776e`. The earlier
+record below describes the original implementation. Product changes and tests for this
+follow-up are unstaged. The last hosted run of the prior commit had one Python failure
+(HTTP 429 instead of 200 at the simulated 60-second boundary). The web job passed and
+the dependent images job skipped. [Hosted failure](https://github.com/Abhi-lash19/chitragupta/actions/runs/44993917459/job/137120761267).
+
+**Self-review.** Local functional checks pass. Fresh live quality acceptance is **BLOCKED**
+within the approved request ceiling. The prior live quality verdict remains FAIL. The new
+controlled benchmark meets the numerical improvement target. Only the existing provider
+can establish what it will actually explain on these new inputs.
+
+| Check from a single saved item | Old discovery | Repaired discovery |
+| --- | ---: | ---: |
+| Expected partner among up to 12 unchecked candidates | 8/10 | 10/10 |
+| Expected partner in first three | 8/10 | 9/10 |
+| Correct controlled explanation in those first three | 8/10 | 9/10 |
+| Two held-out pairs, both directions, on each measure | 4/4 | 4/4 |
+| Transfer/README among candidates, both directions | 0/2 | 2/2 |
+| Transfer/README in first three, both directions | 0/2 | 1/2 |
+
+The cold evaluator used the original invented corpus, local embedding model and both
+directions of each pair. It collected every ranking before any pair generation, then
+checked the union of the pairs actually returned in the first three. Expected IDs were
+used for scoring only. Both paths used the same controlled response fixture for the
+explanation column. Codex inspected the sentences and both quotes for the five distinct
+accepted pairs. The held-out examples exercise retrieval on the frozen data. Their
+scripted text cannot establish generalization of model reasoning. Starting from the
+transfer post still ranks the README outside the first three. The earlier live 6/10
+measured supported links after predetermined partners were supplied, so it is retained
+separately from these cold results. Artifacts: `tmp/d82-repair-eval/cold-tkos1puh/`,
+`cold-ranking.json` and `evaluation-results.json`.
+
+**What reached generation.** A separate long-README regression built the real passage
+index and GraphRAG context and inspected the request sent to the controlled transport.
+The X passage was “When moving money between accounts, debit and credit must succeed
+together. Undo both changes if either fails.” The README passage was “If any dependent
+write fails, the database transaction rolls back every update.” The latter quote has
+raw-source offsets [9333, 9412). A proposed alternative was reassessed once with identical
+passages. The narrower explanation linked the transfer requirement to rollback of dependent
+writes and passed the separate judge. An additional test exercises a second judge refusal.
+The complementary health-check pair used “A readiness probe takes an unhealthy replica
+out of traffic without restarting its process.” and “A liveness check restarts a stuck
+process. Stop routing requests to it while it is unhealthy.” The controlled sentence
+distinguished traffic gating from process restart. The two Atlas controls say “Atlas is
+a telescope mount. Its motor follows stars across the night sky; exposure tracking depends
+on polar alignment.” and “Atlas is a database dashboard. It plots query latency and disk
+utilisation for database operators.” The new controlled transport withheld this pair.
+
+**Failure-first and safety checks.** Before the selection fix,
+`tests.test_knowledge_experience.ResearchSelectionTests.test_withheld_pair_cannot_consume_only_slot`
+failed with an empty list despite a current owner-confirmed edge. The initial test fixture
+needed a transaction before it could reproduce the assertion. The repaired read resolves
+visibility, current versions and owner decisions before applying the limit. The rate test
+now supplies integer time before session creation. The earlier fractional reproduction
+at 12.3 seconds generated an expiry cutoff of 12.299999999999997. The unchanged 59/60
+assertions now run against exact ticks. Source removal, owner corrections/rejections,
+durable charge deduplication, failed semantic checks, revision refresh, budget refusal,
+existing Learn context and Research selection are exercised by API regressions.
+
+**Briefs and UI.** `CHITRAGUPTA_SAVE_BRIEFS=enabled` was exercised on the production Next
+frontend with FastAPI, SQLite, real GraphRAG, and a controlled Sarvam HTTP transport. The
+transfer post explained why both changes must succeed together. The repository brief
+attributed transaction rollback to the README and showed its usage example. The UI
+reopened the post, displayed the cached explanation, revised the invented README through
+the repository store, reloaded, and showed the new revision's quote. The demo ledger
+shows exactly three completed briefs across two sources and one revision change. The
+concurrent regression checks exactly one dispatch across overlapping opens. Both viewports
+completed the graph-to-Research draft journey without starting an investigation. The
+existing missing-README first-paint check passed. Runtime enablement and feature limits
+are in [Docker instructions](docker.md#automatic-explanations-for-saved-items).
+
+**Spend.** Read back only aggregates from the original synthetic live ledger. 39 settled
+requests, ₹1.005810 spent, zero open holds, lifetime ceiling ₹8 and 40 requests. This
+repair made zero live calls and spent ₹0. A full proposal plus semantic review needs at
+least two remaining requests. The cold run used 38 simulated requests in a separate
+invented database. The original live ledger and request guard are preserved.
+
+**Commands and results.** Windows project Python 3.12.0, FastAPI 0.141.1 and Pydantic
+2.13.5. All host Python commands below use `C:\task\chitragupta\.venv\Scripts\python.exe`.
+Linux rehearsal used the production-pinned Python 3.12.16 CI environment on a read-only
+root with networking disabled.
+
+- `-B -m unittest tests.test_api_security.ApiSecurityTests.test_rate_limits_and_failed_import_release tests.test_knowledge_experience -q` passed 14/14 on the intermediate repair.
+- `-B -m scripts.d82.check --evaluate` produced the cold ranking above. `-B -m scripts.d82.check --serve` enabled the controlled browser run. `node scripts/d82/browser.cjs` passed at desktop 1440 and mobile 390, including revision refresh. Zero browser errors and zero investigation requests.
+- `npm run lint`, `npm run build`, `npm run typecheck`, and `npm run check:types-drift` in `web` passed. The first build caught a missing field in the mock client. The exact drift command on Windows required Git's GNU diff on PATH and normal Windows permissions.
+- `& ./tmp/d82-ci-repair/smoke.ps1` built and started both local images, checked unauthenticated and hostile-host refusals, protected the API port, exercised backup/restore and checked replacement persistence. New synthetic volumes were retained. Backend image `6947cede74be`, frontend `a7d8d8e2460d`.
+- `scripts/d82/recovery.py` ran in the backend image on fresh tmpfs. Populated upgrade from before migration 0015, note and session retention, backup/restore, source-only fallback and startup HTTP 200 all passed.
+- Final Linux suite **PASS**. `docker run --rm --network none --read-only --tmpfs /tmp:rw chitragupta-d82-full-candidate:local discover -v` ran 573 tests in 263.239 s, with 561 passed, 12 existing skips, zero failures and zero errors (exit 0). The image entrypoint invokes `/ci/.venv/bin/python -B -m unittest`. Log: `tmp/d82-full-candidate/final.log`. The earlier intermediate run passed 560/572 with 12 skips. Hosted results for this unpublished tree require the owner's commit and push. Historical Library layout and missing timing-baseline findings retain their recorded status.
+
+## Original D-82 evidence
+
 21 November 2026 (Asia/Calcutta). Branch `codex/d82-knowledge-experience`, created
 from clean local `main` at `896e892`. All changes remain unstaged and uncommitted.
 No publication, deployment, real-library access, Dev DB access or private-export

@@ -466,7 +466,8 @@ export interface paths {
         /** Item Brief */
         get: operations["getItemBrief"];
         put?: never;
-        post?: never;
+        /** Generate Item Brief */
+        post: operations["generateItemBrief"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2390,6 +2391,17 @@ export interface components {
             /** Limit */
             limit: number;
         };
+        /** BriefExplanation */
+        BriefExplanation: {
+            /** Application */
+            application: string;
+            /** Evidence */
+            evidence: string;
+            /** Idea */
+            idea: string;
+            /** Quote */
+            quote: string;
+        };
         /** BriefSpan */
         BriefSpan: {
             /** End */
@@ -3768,6 +3780,13 @@ export interface components {
         ItemBrief: {
             /** Attribution */
             attribution: string;
+            /**
+             * Enrichment
+             * @default off
+             * @enum {string}
+             */
+            enrichment: "off" | "eligible" | "running" | "ready" | "unavailable";
+            explanation: components["schemas"]["BriefExplanation"] | null;
             /** Item Id */
             item_id: string;
             /**
@@ -5465,6 +5484,10 @@ export interface components {
             contribution_a: string;
             /** Contribution B */
             contribution_b: string;
+            /** End A */
+            end_a: number | null;
+            /** End B */
+            end_b: number | null;
             /** Interpretation */
             interpretation: boolean;
             /**
@@ -5484,6 +5507,10 @@ export interface components {
             relation: "builds_on" | "alternative_to" | "contradicts" | "same_idea" | "uses" | "related";
             /** Sentence */
             sentence: string;
+            /** Start A */
+            start_a: number | null;
+            /** Start B */
+            start_b: number | null;
             /**
              * Status
              * @enum {string}
@@ -8856,6 +8883,111 @@ export interface operations {
             };
             /** @description Fixed error code */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    generateItemBrief: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemBrief"];
+                };
+            };
+            /** @description Fixed error code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fixed error code */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

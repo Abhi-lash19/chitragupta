@@ -202,6 +202,7 @@ export function SourceNeighborhood() {
               return <section key={id} className="flex flex-col gap-2">
                 <h3 className="font-semibold">{item ? sourceTitle(item) : "Saved source"}</h3>
                 <p>{i === 0 ? selected.body.contribution_a : selected.body.contribution_b}</p>
+                {(i === 0 ? selected.body.start_a : selected.body.start_b) != null && <small>Source characters {i === 0 ? selected.body.start_a : selected.body.start_b}–{i === 0 ? selected.body.end_a : selected.body.end_b}</small>}
                 <blockquote className="border-l-2 border-accent pl-3 whitespace-pre-wrap wrap-anywhere">{i === 0 ? selected.body.quote_a : selected.body.quote_b}</blockquote>
                 {item ? <Link href={itemHref(item)} prefetch={false} className="inline-flex min-h-11 items-center text-accent-strong underline">Open saved source</Link> : null}
                 {data.nodes.find(n => n.item.id === id)?.original_url ? <a href={data.nodes.find(n => n.item.id === id)!.original_url!}

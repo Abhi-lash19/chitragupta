@@ -198,7 +198,7 @@ class LearnRunner:
         from ..organize.embedder import TAG
         hits = context.candidates(repo, owner, query, query_vector=vector, model=TAG if vector is not None else None,
                                   exclude_items={item_id})
-        hits, via = context.graph_expand(repo, owner, hits, [item_id])      # connected items, rejected pairs out
+        hits, via = context.graph_expand(repo, owner, hits, [item_id], query=query)      # connected items, rejected pairs out
         return hits, context.notes(repo, owner, [h.item_id for h in hits]), via
 
     def _side_hold(self, spend_id):

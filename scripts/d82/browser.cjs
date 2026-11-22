@@ -3,7 +3,7 @@ const { chromium } = require('../../web/node_modules/playwright-core');
 const fs = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
-const root = path.resolve(__dirname, '../../tmp/d82-demo');
+const root = path.resolve(__dirname, '../../tmp/d82-repair-demo');
 const session = JSON.parse(fs.readFileSync(path.join(root, 'browser-session.json'), 'utf8'));
 const results = [];
 let runningBrowser;
@@ -80,8 +80,12 @@ function assert(value, message) { if (!value) throw new Error(message); }
     assert(new URL(page.url()).searchParams.get('neighbors') === '8', 'expanded count survives Research back navigation');
     await page.goto(`http://127.0.0.1:3210/items/${session.ids['0']}`);
     await page.getByRole('heading', { name: 'Understand this save' }).waitFor();
+    await page.getByText("A debit and a credit need one success or failure outcome.", { exact: false }).waitFor();
+    await page.reload();
+    await page.getByText("A debit and a credit need one success or failure outcome.", { exact: false }).waitFor();
     await page.goto(`http://127.0.0.1:3210/github/${session.ids.repo}`);
     await page.getByRole('heading', { name: 'Understand this save' }).waitFor();
+    await page.getByText("The usage example rolls back on an exception.", { exact:true }).waitFor();
     assert((await page.locator('body').innerText()).includes('implementation has not been inspected'), 'repo attribution limit is visible');
     results.push({ name, cold_ms: Math.round(cold), warm_selection_ms: Math.round(selection), expansion_ms: Math.round(expansion), investigation_requests: investigations.length - before });
   }
@@ -100,6 +104,13 @@ function assert(value, message) { if (!value) throw new Error(message); }
   await page.getByRole('link', { name: 'Metadata-only saved post', exact: true }).waitFor();
   await page.unrouteAll({ behavior: 'wait' });
   await page.goto(`http://127.0.0.1:3210/github/${session.ids.repo}`);
+  // Revise the controlled fixture out of band, then reopen through the normal UI.
+  const python = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
+  const project = path.resolve(__dirname, '../..');
+  require('node:child_process').execFileSync(path.resolve(project, python), ['-B','-m','scripts.d82.demo_revision'], {cwd: project});
+  await page.reload();
+  await page.locator('[aria-labelledby="save-brief-title"] div.space-y-2 blockquote')
+    .filter({hasText:"A failed debit example in this revision"}).waitFor();
   // Delay the brief response to inspect the first paint for a missing README.
   // Repository metadata must never be attributed to README text.
   const description = 'Synthetic repository description without a saved README';

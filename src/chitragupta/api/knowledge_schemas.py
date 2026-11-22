@@ -22,7 +22,16 @@ class BriefSpan(Response):
     heading: str | None
 
 
+class BriefExplanation(Response):
+    idea: str
+    evidence: str
+    application: str
+    quote: str
+
+
 class ItemBrief(Response):
+    enrichment: Literal["off", "eligible", "running", "ready", "unavailable"] = "off"
+    explanation: BriefExplanation | None = None
     item_id: ItemId
     revision: str
     kind: Literal["post", "readme"]
@@ -33,6 +42,10 @@ class ItemBrief(Response):
 
 
 class RelationBody(Response):
+    start_a: int | None = None
+    end_a: int | None = None
+    start_b: int | None = None
+    end_b: int | None = None
     origin: Literal["owner","model"] = "model"
     status: Literal["supported", "insufficient"]
     relation: EdgeRelation

@@ -64,6 +64,27 @@ Prerequisites:
 
    A new token is printed at every start and works once.
 
+## Automatic explanations for saved items
+
+Use images containing migration `0016_save_briefs`. Follow the **Updating** procedure below
+for an existing library. Configure Learn with its Sarvam key and zero-retention consent.
+In **AI Spending**, set the Learn feature's cost and request limits. Automatic briefs share
+those limits with Learn. Enabling this feature permits sending extracts from a save to
+Sarvam when its detail page opens. In PowerShell, before starting the stack, run:
+
+```powershell
+$env:CHITRAGUPTA_SAVE_BRIEFS = "enabled"
+docker compose up -d
+```
+
+For local images, include `-f compose.yaml -f compose.build.yaml` as in the build
+instructions. For the local app, set the same variable in the server process and enable
+its existing Sarvam Learn provider. Open a saved post or starred repo. **Understand this
+save** shows its source extract immediately and adds an explanation when the request
+finishes. Other tabs and later visits reuse the result for that revision. A new revision
+is eligible for a fresh brief. Set the variable to `disabled` and recreate the backend
+to stop automatic generation. Already generated briefs remain available.
+
 ## Web search key (Tavily, D-79)
 
 Research can search the general web with Tavily's **free tier only** (no paid plan, no paid fallback). The key

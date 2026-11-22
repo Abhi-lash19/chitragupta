@@ -1079,6 +1079,35 @@
         "title": "BatchRequest",
         "type": "object"
       },
+      "BriefExplanation": {
+        "additionalProperties": false,
+        "properties": {
+          "application": {
+            "title": "Application",
+            "type": "string"
+          },
+          "evidence": {
+            "title": "Evidence",
+            "type": "string"
+          },
+          "idea": {
+            "title": "Idea",
+            "type": "string"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idea",
+          "evidence",
+          "application",
+          "quote"
+        ],
+        "title": "BriefExplanation",
+        "type": "object"
+      },
       "BriefSpan": {
         "additionalProperties": false,
         "properties": {
@@ -4929,6 +4958,28 @@
             "title": "Attribution",
             "type": "string"
           },
+          "enrichment": {
+            "default": "off",
+            "enum": [
+              "off",
+              "eligible",
+              "running",
+              "ready",
+              "unavailable"
+            ],
+            "title": "Enrichment",
+            "type": "string"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "item_id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Item Id",
@@ -4967,6 +5018,8 @@
           }
         },
         "required": [
+          "enrichment",
+          "explanation",
           "item_id",
           "revision",
           "kind",
@@ -9697,6 +9750,28 @@
             "title": "Contribution B",
             "type": "string"
           },
+          "end_a": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End A"
+          },
+          "end_b": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End B"
+          },
           "interpretation": {
             "title": "Interpretation",
             "type": "boolean"
@@ -9734,6 +9809,28 @@
             "title": "Sentence",
             "type": "string"
           },
+          "start_a": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start A"
+          },
+          "start_b": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start B"
+          },
           "status": {
             "enum": [
               "supported",
@@ -9748,6 +9845,10 @@
           }
         },
         "required": [
+          "start_a",
+          "end_a",
+          "start_b",
+          "end_b",
           "origin",
           "status",
           "relation",
@@ -15651,6 +15752,135 @@
           }
         },
         "summary": "Item Brief"
+      },
+      "post": {
+        "operationId": "generateItemBrief",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 32,
+              "title": "X-Csrf-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Fixed error code"
+          }
+        },
+        "summary": "Generate Item Brief"
       }
     },
     "/api/v1/items/{item_id}/cards": {

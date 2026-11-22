@@ -23,6 +23,11 @@ def item_brief(request: Request, item_id: ID) -> k.ItemBrief:
     return service(request).call("item_brief", item_id=item_id)
 
 
+@router.post("/items/{item_id}/brief", response_model=k.ItemBrief, responses=ACTION, operation_id="generateItemBrief")
+def generate_item_brief(request: Request, item_id: ID, _csrf: CSRF) -> k.ItemBrief:
+    return service(request).call("generate_item_brief", item_id=item_id)
+
+
 @router.get("/knowledge/neighborhood", response_model=k.Neighborhood, responses=READ_ERRORS,
             operation_id="getKnowledgeNeighborhood")
 def neighborhood(request: Request, item_id: Annotated[str | None, Query(pattern=r"^[0-9a-f]{32}$")] = None,

@@ -51,8 +51,10 @@ class ApiSecurityTests(unittest.TestCase):
             self.bob_run = repo.list_imports("bob")["runs"][0]["id"]
         self.app, self.client, self.csrf = self.authenticated()
 
-    def authenticated(self, owner="alice", *, settings=None):
+    def authenticated(self, owner="alice", *, settings=None, clock=None):
         app = create_app(settings=settings or Settings(self.path, owner))
+        if clock is not None:
+            app.state.service.sessions.clock = clock
         client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50123), raise_server_exceptions=False)
         self.addCleanup(client.close)
         self.addCleanup(self.stop_organizer, app.state.service.organizer)
@@ -345,20 +347,13 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertFalse(self.app.state.service.import_lock.locked())
 
     def test_rate_limits_and_failed_import_release(self):
-        def freeze_clock(app):
-            store = app.state.service.sessions
-            now = [store.clock()]
-            store.clock = lambda: now[0]
-            return now
-
-        # Request processing can take longer than a rate window on a busy runner.
-        # Advance only the session clock so the assertions measure the limits.
-        freeze_clock(self.app)
+        # Set the session clock before authentication, using exact integer ticks.
+        clock = [0]
+        _, client, csrf = self.authenticated(clock=lambda: clock[0])
         for _ in range(10):
-            self.error(self.client.post("/api/v1/imports/preview", headers=self.headers() | {"Content-Type": "application/json"}, content=b"broken"), 422, "invalid_json")
-        self.error(self.client.post("/api/v1/imports/preview", headers=self.headers() | {"Content-Type": "application/json"}, content=self.raw), 429, "rate_limited")
-        app, client, csrf = self.authenticated()
-        clock = freeze_clock(app)
+            self.error(client.post("/api/v1/imports/preview", headers=self.headers(csrf) | {"Content-Type": "application/json"}, content=b"broken"), 422, "invalid_json")
+        self.error(client.post("/api/v1/imports/preview", headers=self.headers(csrf) | {"Content-Type": "application/json"}, content=self.raw), 429, "rate_limited")
+        _, client, csrf = self.authenticated(clock=lambda: clock[0])
         for _ in range(60):
             self.assertEqual(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)).status_code, 200)
         self.error(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)), 429, "rate_limited")
@@ -366,8 +361,7 @@ class ApiSecurityTests(unittest.TestCase):
         self.error(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)), 429, "rate_limited")
         clock[0] += 1
         self.assertEqual(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)).status_code, 200)
-        app, client, _ = self.authenticated()
-        clock = freeze_clock(app)
+        _, client, _ = self.authenticated(clock=lambda: clock[0])
         for _ in range(300):
             self.assertEqual(client.get("/api/v1/session").status_code, 200)
         self.error(client.get("/api/v1/session"), 429, "rate_limited")

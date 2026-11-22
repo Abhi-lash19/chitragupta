@@ -85,6 +85,8 @@ def context(data):
     # No hosted embeddings, vector service, community summaries or model indexing is configured.
     builder = LocalSearchMixedContext(entities=entities, text_units=units, relationships=relations,
                                      entity_text_embeddings=None, text_embedder=None, tokenizer=LocalTokenizer())
+    # Passage selection already used the question and counterpart vectors locally.
+    # GraphRAG uses the explicit entities here; nonempty search invokes its hosted embedder.
     result = builder.build_context(query="", include_entity_names=data["anchors"],
                                    top_k_mapped_entities=min(12, len(entities)), top_k_relationships=12,
                                    max_context_tokens=14000, community_prop=0, text_unit_prop=0.7,

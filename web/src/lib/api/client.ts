@@ -27,6 +27,7 @@ export interface ApiClient {
   listItems(query: ListQuery): Promise<ItemPage>;
   searchItems(query: SearchQuery): Promise<ItemPage>;
   getItem(id: string): Promise<ItemDetail>;
+  generateItemBrief(id: string): Promise<ItemBrief>;
   getItemBrief(id: string): Promise<ItemBrief>;
   getKnowledgeNeighborhood(itemId?: string, limit?: number): Promise<Neighborhood>;
   checkKnowledgeRelation(a: string, b: string): Promise<EvidenceRelation>;

@@ -79,17 +79,38 @@ def prepare(root):
 def controlled(request):
     body = json.loads(request.content)
     user = body["messages"][-1]["content"]
-    if '"A":' in user:
-        p = json.loads(user)
-        a, b = p["A"], p["B"]
-        positive = "accounts" in a+b and "README" in a+b
-        out = {"status": "supported" if positive else "insufficient", "relation": "same_idea",
-               "sentence": "The account-transfer post motivates the all-or-nothing behavior described in the README.",
-               "quote_a": a[:min(len(a), 350)], "quote_b": b[:min(len(b), 350)],
-               "contribution_a": "One source describes the need for dependent changes to succeed together.",
-               "contribution_b": "The other describes the transaction mechanism and rollback usage."}
+    if isinstance(json.loads(user.split("\nReassess")[0]), list):
+        spans = json.loads(user)
+        repo = "README" in body["messages"][0]["content"]
+        out = {"idea": "The README describes a transaction that groups dependent writes." if repo else
+                      "A debit and a credit need one success or failure outcome.",
+               "evidence": "The usage example rolls back on an exception." if repo else
+                           "The author says to undo both changes if either fails.",
+               "application": "Wrap the two account updates in one transaction." if repo else
+                              "Test a failed credit and check that the debit is undone.",
+               "quote": spans[0]["quote"][:180]}
+    elif "sources" in json.loads(user.split("\nReassess")[0]):
+        docs = json.loads(user.split("\nReassess")[0])["sources"]
+        texts = [" ".join(u["text"] for u in d["units"]) for d in docs]
+        combined = " ".join(texts)
+        # Controlled semantic examples for mechanical checks only. Never score real model quality with these.
+        cases = [("debit", "roll back", "The transfer needs atomicity. The README describes how transactions roll back dependent writes."),
+                 ("readiness", "liveness", "Readiness gates traffic while liveness determines whether to restart a process."),
+                 ("needs zest", "fold in zest", "The first recipe lists ingredients and the second explains how to combine them."),
+                 ("payment request", "saved receipt", "Recording a request identity and receipt prevents a repeated transfer from charging twice."),
+                 ("document revision", "digest of the exact source", "A source digest provides a revision-specific key for derived answers.")]
+        case = next((c for c in cases if all(w in combined for w in c[:2]) and
+                     not any(t.startswith("RT:") for t in texts)), None)
+        quotes = []
+        for doc in docs:
+            units = doc["units"]
+            u = next((u for u in units if case and any(w in u["text"] for w in case[:2])), units[0] if units else {"text":""})
+            quotes.append(u["text"][:350])
+        out = {"status": "supported" if case else "insufficient", "relation": "related",
+               "sentence": case[2] if case else "Insufficient evidence.", "quote_a": quotes[0], "quote_b": quotes[1],
+               "contribution_a": quotes[0], "contribution_b": quotes[1]}
     else:
-        out = {"supports": True}
+        out = {"supports": True, "complementary": False}
     return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(out)}, "finish_reason": "stop"}],
         "usage": {"prompt_tokens": 300, "completion_tokens": 120}})
 
@@ -103,12 +124,23 @@ def main():
     opts = args.parse_args()
     if opts.live and opts.serve:
         raise SystemExit("Use separate local demo and live verification scopes")
-    root = Path("tmp/d82-live" if opts.live else "tmp/d82-demo").resolve()
+    root = Path("tmp/d82-live" if opts.live else "tmp/d82-repair-eval" if opts.evaluate else "tmp/d82-repair-demo").resolve()
+    if opts.evaluate and not opts.live:
+        import tempfile
+        root.mkdir(parents=True, exist_ok=True)
+        root = Path(tempfile.mkdtemp(prefix="cold-", dir=root))
+        print(f"Controlled ranking artifacts: {root}")
+    if opts.live and opts.evaluate and (root / "library.sqlite3").exists():
+        # A warm live ledger cannot be reset or replaced for a cold benchmark.
+        with LibraryRepository(root / "library.sqlite3", readonly=True) as repo:
+            if accounting(repo)["calls"] + 2 > REQUEST_CAP or repo._batch([("SELECT 1 FROM knowledge_relations LIMIT 1", ())])[0]:
+                raise SystemExit("Cold live evaluation unavailable on the existing ledger. Use --evaluate for controlled verification.")
     path, ids = prepare(root)
     app = create_app(settings=Settings(path, OWNER, port=8123, frontend_port=3210, learn_provider="sarvam"))
     svc = app.state.service
     # The real shared ledger is capped across every provider and feature before any dispatch.
-    enforce_assignment_cap()
+    if opts.live:
+        enforce_assignment_cap()
     if not opts.live:
         svc.learn.setup_issue = lambda: None
         svc.knowledge.provider_factory = lambda: sarvam.SarvamChat(Secret("sk_test_d82_invented_key_12345"), transport=httpx.MockTransport(controlled))
@@ -158,16 +190,31 @@ def main():
         ("evidence_connection", (ids[0], ids["repo"])), ("misleading_atlas", (ids[1], ids[2])))
     golden = [(0, "repo"), (3, 4), (6, 7), (8, 9), (10, 11)]
     if opts.evaluate:
-        # Same frozen corpus, same anchors and existing local bge vectors; no fixture tuning.
-        pairs = [(f"positive_{a}_{b}", (ids[a], ids[b])) for a,b in golden] + [
-            ("negative_atlas", (ids[1], ids[2])), ("negative_repost", (ids[3], ids[5])),
-            ("negative_cake_repo", (ids[6], ids["repo"]))]
-        baseline = []
-        for a,b in golden:
-            for x,y in ((a,b),(b,a)):
-                ranked = read(lambda repo: links.neighbours(repo, OWNER, ids[x], TAG))[:3]
-                baseline.append({"anchor": str(x), "expected": str(y), "found": ids[y] in [e["item_id"] for e in ranked]})
-        results["baseline"] = baseline
+        # Freeze both rankings before generating any relationships. The scorer alone sees
+        # the expected partner. Only candidates actually returned by either path can be checked.
+        assert not read(lambda r: r._batch([("SELECT 1 FROM knowledge_relations WHERE owner_id=? LIMIT 1", (OWNER,))])[0]), "use a fresh synthetic evaluation directory"
+        rankings = []
+        for left, right in golden:
+            for origin, expected in ((left, right), (right, left)):
+                anchor = ids[origin]
+                old = read(lambda r: [e["item_id"] for e in links.neighbours(r, OWNER, anchor, TAG)])
+                new = read(lambda r: experience.neighborhood(r, OWNER, anchor, limit=12)["candidates"])
+                rankings.append((origin, expected, old, new))
+        pairs_to_check = dict.fromkeys(tuple(sorted((ids[origin], other))) for origin, _, old, new in rankings for other in old[:3]+new[:3])
+        checks = {pair: svc.knowledge.call("check_knowledge_relation", OWNER, a_id=pair[0], b_id=pair[1]) for pair in pairs_to_check}
+        report = []
+        for origin, expected, old, new in rankings:
+            pair = tuple(sorted((ids[origin], ids[expected])))
+            body = checks.get(pair, {}).get("body", {})
+            def score(order):
+                top = ids[expected] in order[:3]
+                return {"discovered": ids[expected] in order, "top_three": top,
+                        "controlled_explanation": top and body.get("status") == "supported"}
+            report.append({"anchor": str(origin), "partner": str(expected), "held_out": origin in (8,9,10,11),
+                           "old": score(old), "new": score(new)})
+        results["checked_pairs"] = list(checks.values())
+        (root / "cold-ranking.json").write_text(json.dumps(report, indent=2))
+        pairs = []  # Discovery has finished. Never seed the scored run with the answers.
     for name, pair in pairs:
         try:
             result = experience.generate(svc.knowledge.runs, svc.knowledge.provider_factory, OWNER, *pair)
@@ -179,20 +226,6 @@ def main():
     results["synthetic_model_proposals"] = proposals
     results["budget"] = read(accounting)
     results["topics"] = read(lambda repo: topics.view(repo, OWNER))
-    if opts.evaluate:
-        newer = []
-        for a,b in golden:
-            for x,y in ((a,b),(b,a)):
-                neighborhood = read(lambda repo: experience.neighborhood(repo, OWNER, ids[x], limit=12))
-                neighbors = [r["b"] if r["a"] == ids[x] else r["a"] for r in neighborhood["relations"]][:3]
-                newer.append({"anchor": str(x), "expected": str(y), "found": ids[y] in neighbors})
-        results["new"] = newer
-        results["evaluation"] = {"evaluator": "Codex self-review of invented examples; not owner judgement",
-            "baseline_useful_top_three": sum(r["found"] for r in baseline),
-            "new_useful_top_three": sum(r["found"] for r in newer), "directed_known_links": len(newer),
-            "unsupported_control_assertions": sum(results.get(n,{}).get("body",{}).get("status") == "supported"
-                for n in ("negative_atlas","negative_repost","negative_cake_repo"))}
-        print(json.dumps(results["evaluation"]))
     name = "evaluation-results.json" if opts.evaluate else "held-out-results.json" if opts.held_out else "results.json"
     (root / name).write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in results.items() if k in ("embedding_issue", "accounting_kind", "budget")}))

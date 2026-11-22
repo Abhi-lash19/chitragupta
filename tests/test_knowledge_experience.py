@@ -18,6 +18,19 @@ from chitragupta.organize.runner import Organizer
 
 
 class ResearchSelectionTests(GraphCase):
+    def test_withheld_pair_cannot_consume_only_slot(self):
+        client = self.build()
+        anchor, withheld, useful = sorted(self.ids)[:3]
+        self.feedback(client, "edge", anchor, useful, action="confirmed")
+        with LibraryRepository(self.path) as repo, repo.transaction():
+            a, b = experience.pair_sources(repo, "alice", anchor, withheld)
+            repo._batch([("INSERT INTO knowledge_relations VALUES (?,?,?,?,?,?,?,?)",
+                          ("alice", anchor, withheld, a.ref.revision, b.ref.revision,
+                           json.dumps(experience.validate({}, a, b)), "controlled", "test"))])
+            result = experience.neighborhood(repo, "alice", anchor, limit=1)
+        self.assertEqual([r["b"] for r in result["relations"]], [useful])
+        self.assertEqual(result["candidates"], [])
+
     def test_default_neighborhood_starts_with_a_current_owner_connection(self):
         client = self.build()
         # Keep the first-by-ID source isolated: the default should surface a
@@ -159,6 +172,23 @@ class ResearchSelectionTests(GraphCase):
         self.assertEqual(client.post(url).status_code, 409)
         self.assertEqual(len(requests), 2)
 
+    def test_narrower_claim_must_pass_second_semantic_check(self):
+        client = self.build()
+        a, b = sorted(self.ids[:2])
+        with LibraryRepository(self.path, readonly=True) as repo:
+            sa, sb = experience.pair_sources(repo, "alice", a, b)
+        proposal = {"status":"supported","relation":"uses","sentence":"One probe causes the other.",
+                    "quote_a":sa.text,"quote_b":sb.text,"contribution_a":"Traffic","contribution_b":"Restarts"}
+        replies = [proposal, {"supports":False,"complementary":True},
+                   proposal | {"relation":"related"}, {"supports":False,"complementary":True}]
+        def model(request):
+            return httpx.Response(200,json=completion(replies.pop(0)))
+        client.app.state.service.knowledge.provider_factory = lambda: sarvam.SarvamChat(Secret(KEY),transport=httpx.MockTransport(model))
+        response = client.post(f"/api/v1/knowledge/relations/{a}/{b}")
+        self.assertEqual(response.json()["body"]["status"], "insufficient")
+        self.assertEqual(replies, [])
+        self.assertEqual(self.rows("SELECT count(*) n FROM learn_spend")[0]["n"], 4)
+
     def test_valid_quotes_do_not_justify_a_misleading_relation(self):
         client = self.build()
         a, b = sorted((self.ids[0], self.ids[4]))
@@ -232,6 +262,96 @@ class AssignmentBudgetTests(LearningDatabaseCase):
                 github.save_revision(repo, OWNER, ids["repo"], metadata,
                     {"state": "missing", "path": None, "sha": None, "text": "", "truncated": False}, pushed=None)
             self.assertEqual(briefs.read(repo, OWNER, ids["repo"])["state"], "limited_context")
+
+    def test_late_readme_and_bounded_complementary_reassessment(self):
+        from scripts.d82.check import prepare, OWNER
+        from chitragupta.github import store as github
+        from chitragupta.api import create_app
+        from chitragupta.api.settings import Settings
+        from chitragupta.knowledge import index
+        path, ids = prepare(self.root / "late")
+        decisive = "If any dependent write fails, the database transaction rolls back every update."
+        original = ("## Distribution\n" + "Supported installation formats are listed here. " * 32 + "\n\n") * 6 + "## Usage\n" + decisive
+        with LibraryRepository(path) as repo, repo.transaction():
+            row = github.repo_row(repo, OWNER, ids["repo"])
+            metadata = json.loads(github.revision_row(repo, OWNER, row["current_revision_id"])["metadata_json"])
+            github.save_revision(repo, OWNER, ids["repo"], metadata,
+                {"state":"present","path":"README.md","sha":"c"*40,"text":original,"truncated":False}, pushed=None)
+            src = briefs.source(repo, OWNER, ids["repo"])
+            index.write(repo, OWNER, index.read_texts(repo, OWNER, [src.ref]), None, None)
+        calls = []
+        def model(request):
+            messages = json.loads(request.content)["messages"]
+            if len(calls) == 2:
+                calls.append("judge")
+                return httpx.Response(200, json=completion({"supports": True}))
+            docs = json.loads(messages[-1]["content"].split("\nReassess")[0])["sources"]
+            quotes = []
+            for doc in docs:
+                if doc["kind"] == "readme":
+                    unit = next(u for u in doc["units"] if decisive in u["text"])
+                    self.assertGreater(unit["start"], 6000)
+                    self.assertEqual(original[unit["start"]:unit["end"]],unit["text"])
+                    quotes.append(decisive)
+                else:
+                    quotes.append(doc["units"][0]["text"])
+            calls.append(docs)
+            return httpx.Response(200,json=completion({"status":"supported","relation":"alternative_to" if len(calls)==1 else "related",
+                "sentence":"The transfer post needs both changes undone together. The README describes rollback for the dependent writes.",
+                "quote_a":quotes[0],"quote_b":quotes[1],"contribution_a":quotes[0],"contribution_b":quotes[1]}))
+        knowledge = create_app(settings=Settings(path, OWNER)).state.service.knowledge
+        result = experience.generate(knowledge.runs, lambda: sarvam.SarvamChat(Secret(KEY),transport=httpx.MockTransport(model)),
+                                     OWNER, ids[0], ids["repo"])
+        self.assertEqual(result["body"]["relation"], "related")
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0], calls[1])
+        side = "a" if result["a"] == ids["repo"] else "b"
+        self.assertEqual(result["body"]["start_"+side], original.index(decisive))
+
+    def test_concurrent_brief_reuses_job_and_revision_refreshes(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from scripts.d82.check import prepare, OWNER, controlled
+        from chitragupta.github import store as github
+        from chitragupta.api import create_app
+        from chitragupta.api.settings import Settings
+        path, ids = prepare(self.root / "brief")
+        knowledge = create_app(settings=Settings(path, OWNER)).state.service.knowledge
+        started, release = threading.Event(), threading.Event()
+        calls = []
+        def model(request):
+            calls.append(1)
+            started.set()
+            self.assertTrue(release.wait(15))
+            return controlled(request)
+        factory = lambda: sarvam.SarvamChat(Secret(KEY), transport=httpx.MockTransport(model))
+        def generate():
+            return briefs.generate(knowledge.runs, factory, OWNER, ids["repo"])
+        with patch.dict("os.environ", CHITRAGUPTA_SAVE_BRIEFS="enabled"), ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(generate)
+            try:
+                self.assertTrue(started.wait(15))
+                self.assertEqual(generate()["enrichment"], "running")
+            finally:
+                release.set()
+            first = pending.result()
+            self.assertEqual(generate(), first)
+            self.assertEqual(len(calls), 1)
+            with LibraryRepository(path) as repo, repo.transaction():
+                row = github.repo_row(repo, OWNER, ids["repo"])
+                meta = json.loads(github.revision_row(repo, OWNER, row["current_revision_id"])["metadata_json"])
+                github.save_revision(repo, OWNER, ids["repo"], meta, {"state":"present","path":"README.md","sha":"d"*40,
+                    "text":"The README describes stronger rollback guarantees for dependent writes.","truncated":False}, pushed=None)
+            from chitragupta.contracts import SafeError
+            with patch("chitragupta.learn.conversations.reserve_call", side_effect=SafeError("budget_exhausted")):
+                with self.assertRaises(SafeError) as exhausted:
+                    generate()
+                self.assertEqual(exhausted.exception.code, "budget_exhausted")
+            self.assertEqual(len(calls), 1)
+            fresh = generate()
+            self.assertEqual(fresh["enrichment"], "ready")
+            self.assertNotEqual(first["revision"], fresh["revision"])
+            self.assertIn("stronger rollback", fresh["explanation"]["quote"])
+            self.assertEqual(len(calls), 2)
 
     def test_two_different_health_behaviors_do_not_establish_substitutability(self):
         from chitragupta.knowledge.index import SourceRef, SourceText
