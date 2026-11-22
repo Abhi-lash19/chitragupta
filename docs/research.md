@@ -1,6 +1,30 @@
 # Research with Sarvam (D-75)
 
-> **Approved plan, 21 November 2026.** See the [knowledge experience plan](knowledge-experience-plan.md) for an editable Research draft carrying several selected saves. The owner approved the plan. The behavior below describes the existing release until implementation is complete.
+> **D-82 working-tree implementation, 21 November 2026.** Knowledge can now create
+> an editable draft carrying selected saves. Local desktop/mobile and controlled
+> investigation checks passed. D-82's overall quality self-review remains FAIL;
+> nothing is deployed. [Evidence and limits](d82-verification.md).
+
+## From Knowledge (D-82)
+
+Select a connection in Knowledge, inspect both passages, edit **Question for
+Research**, then choose **Create Research draft**. The draft lists the selected
+library sources in order as K1, K2, with their saved revisions. They are background
+from your library, not external verification. You can edit the question again on
+the Research page. Opening the draft performs no investigation, fetch or paid call.
+
+Choose **Research this…** separately and use its existing permissions and limits.
+Selected references are rechecked before model dispatch. If one changed or was
+removed, the page identifies it and investigation is blocked; review the evidence
+and create a fresh draft. Retry clicks reuse the original operation identity.
+The API accepts up to eight ordered references; the current connection inspector
+selects two. Old sessions and the single-item Research entry still work.
+
+The planner and writer receive the selected library background with provenance.
+Report citations must still refer to actual saved, examined Research evidence.
+Local D-82 verification used controlled model/fetch transports for a full report;
+it did not repeat a full live investigation. The older live results below retain
+their original scope and date.
 
 Research turns a question about a saved post or starred repository into an evidence-backed report. Sarvam
 (`sarvam-105b`, the same client and allowance as [Learn](learn.md)) proposes sources and writes the report. It

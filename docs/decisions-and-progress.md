@@ -1,6 +1,11 @@
 # MVP1 decisions, progress, and questions
 
-Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 plan sections 10.1–10.3 APPROVED subject to existing prerequisites (D-68).** Claude Code leads continuous M0–M9 under D-67, without routine owner checkpoints. The [plan](phase3-implementation-plan.md) retains one planned post-3A provider checkpoint and adds a narrowly conditional read-only copied-export exception, zero-price OpenRouter evaluation and actual M0 isolation proof. This turn changes documentation only: no coding, installs, database/API calls, export/credential access, hook changes or Git publication. Historical evidence retains its date/scope/verdict; D-63–D-68 and AGENTS.md govern current work.
+Updated: 2026-11-22 (Asia/Calcutta). **D-82 was owner-published as `547d7a9`;
+overall acceptance remains FAIL (self-review)** because its frozen useful-link comparison
+misses the approved improvement target. Current local verification and the cumulative
+live balance are in the handover below and [D-82 evidence](d82-verification.md).
+Historical phase verdicts and owner approvals retain their original scope; this work
+grants no publication, deployment, personal-data access or later-phase authority.
 
 ## Decision register
 
@@ -98,9 +103,136 @@ Updated: 2026-10-28 (Asia/Calcutta). **Phase 2 CLOSED / PASS (D-63); Phase 3 pla
 | D-81 | **Owner-approved v2 "Ledger" UI/UX redesign; implementation approval (2026-11-11)** | Implement the approved interactive prototype ([tmp/ui-ux-preview](../tmp/ui-ux-preview), design-only) in `web/`. Approved choices: Library leaves primary navigation (Saved views Everything, Posts, GitHub Stars and Review stay reachable from Home, Search and links); phone navigation is five tabs (Home, Knowledge, Ask, Research, More); Ledger day/night themes, bento layout, restrained glass, editorial type with system fonts only; Cytoscape.js with fCoSE and performance safeguards; explicit-only D-80 concept and item-pair explanations that show evidence, stored state and the actual cost; the Devanagari mark; at most ₹3 of live explanation testing. Only demonstrated limits may add small read-only endpoints (no migrations, no change to the graph's intelligence). | Two read-only endpoints were added (line evidence; starred-repository list). Owner acceptance is required before merging or deploying. Revisit if the owner changes navigation, theme or the explanation cost rules. |
 | D-82 | **Owner-approved plan and implementation testing budget, 2026-11-21.** | Use BERTopic and Microsoft GraphRAG for understanding and connecting X saves and starred repos. Keep SQLite, omit Neo4j, improve Knowledge and the immediate item explanation. Enter separate Research from a selected pattern. Preserve other UI and working workflows. | Follow the [approved knowledge experience plan](knowledge-experience-plan.md) when the owner starts Codex. All six steps form one assignment. Live calls share one ₹8 cumulative cap across providers, retries and verification. |
 
-### Current handover (2026-11-21, D-82 approved)
+### Current handover (2026-11-22, D-82 workflow and CI follow-up)
 
-The owner approved the plan and requested publication of the documentation on main. Implementation is ready for the owner to start with Codex. Use the scope, budget accounting and acceptance checks in the [knowledge experience plan](knowledge-experience-plan.md). The inspected main baseline is `e65e2d0` (PR #26 merged). The D-81 limitations below are still historical evidence; the original Learn failure and the newly reported graph visualization issue have no fresh owner-environment reproduction here. No software changes or test runs are recorded by this planning entry.
+Branch `codex/d82-knowledge-experience`, base `6c1776e`, clean at entry. The owner
+published the earlier repair. GitHub then reported one rate-test failure. This follow-up
+fixes the simulated clock, filters graph candidates before limiting them, retrieves
+revision-bound passages, checks narrower relationship claims, and adds revision-cached
+opt-in save explanations. Migration 0016 adds the brief cache and job record. The
+working changes include the API and generated contract, existing graph/brief panels,
+CI regression, Docker enablement, synthetic verification harnesses and this record.
+Leave all unstaged for owner review. See [current evidence](d82-verification.md).
+
+Local image, web, desktop/mobile Research, generated-brief, refresh and recovery checks
+passed. Cold discovery improved from 8/10 to 10/10 and controlled useful top-three
+from 8/10 to 9/10. Held-out checks were 4/4 on each path. Transfer→README is still
+outside the first three in that direction. Live quality acceptance remains blocked by
+one available request and the existing 6/10 live quality shortfall. ₹1.005810/₹8
+spent, 39/40 requests, zero new live calls. The unpublished tree awaits hosted CI
+after the owner's commit/push. Final Linux self-review PASS: 573 tests in 263.239 s,
+561 passed, 12 existing skips, zero failures and errors. Both local CI images built
+and passed the access and recovery smoke checks.
+
+### Earlier handover (2026-11-22, PR #27 CI repair)
+
+Owner published D-82 as `547d7a9` on `codex/d82-knowledge-experience` (PR #27).
+The checkout was clean at this repair's entry; remain on this branch. Repair edits
+are unstaged/uncommitted. No Git publication, live provider or private-data action.
+See [CI repair evidence](d82-ci-repair.md); original D-82 acceptance findings below
+remain unchanged and are not being tuned by this pipeline-only repair.
+
+Observed hosted CI: web PASS; Python569 run/4 failures/12 skips; image job gated.
+Cause: Python job omitted the isolated knowledge dependencies. Exact four failures
+reproduce in fresh API-only Linux (4/4 fail,46.262 s). CI now creates a project
+`.venv`, installs API locks plus worker locks in `.venv/d82-packages`, and runs through
+that interpreter. No pins or assertions are weakened. Fresh read-only/non-root Linux
+also exposed Numba caching beside protected package files: dependency-only fix3 pass/
+1 error. `engines.run` now uses a private temporary compiled-code cache per call,
+cleaned after completion/error/timeout; source payload still stays on stdin. This
+restores intended behavior without changing model, clustering, retrieval or UI rules.
+
+Original four tests now PASS4/4 (151.112 s). Windows knowledge/graph/Learn/API
+regressions PASS34/34 (330.950 s). Isolated Compose image builds, startup, access,
+backup/restore and replacement/integrity checks PASS. Empty keys, unique task-only
+volumes/images, loopback3317; containers stopped and synthetic volumes retained.
+
+The first full Linux run finished569 tests:556 passed,1 failed,12 skipped
+(2235.917 s). The failure exposed a real-time assumption in the rate-limit test:
+60 requests could exceed its60-second window on a slow runner. Only that test now
+uses the existing injectable session clock, preserving all original assertions
+and adding blocked-at59s/resumed-at60s checks. Production security limits are unchanged.
+API security regressions PASS17/17 on Windows (22.558 s) and Linux (107.592 s).
+Final full Linux suite **PASS:569 run,557 passed,12 existing skips,0 failures/
+errors,256.999 s,exit0**. All original failures and the rate-limit regression pass.
+The 12 skips are10 Windows-only checks, one absent local model artifact and one
+optional native libsql-client check; no new skips. The private-free tracked source
+snapshot plus the exact two Python repairs is copied into a read-only/non-root,
+network-disabled test image to avoid Windows bind-mount overhead. No local
+`.venv`, credentials or owner data enter it. Harness-only interrupted/zero-test
+attempts and the restricted Windows fixture errors are recorded separately in the
+[exact evidence/commands](d82-ci-repair.md); none counts as a passing suite.
+
+**CI repair PASS (self-review)**: actual code diff, retained/added behavioral
+assertions, relevant regressions, YAML job/security invariants and whitespace
+checks reviewed. No feature/model/schema/pin changes, skipped assertions or new
+live calls. Changes: `.github/workflows/ci.yml`, `knowledge/engines.py`, the existing
+API security regression, this handover and `docs/d82-ci-repair.md`. Original D-82
+acceptance remains FAIL for its separately recorded quality/layout gaps. A new
+hosted run is pending the owner's commit/push; neither has been delegated here.
+Live spend unchanged at₹1.005810/₹8;39 calls, no new calls in this repair.
+
+### Earlier handover (2026-11-21, D-82 implementation self-review)
+
+
+
+Branch `codex/d82-knowledge-experience`; clean local `main` base `896e892`.
+Changes are unstaged/uncommitted. No publication, deployment, Dev/personal DB,
+real-library or private-export access. Resume this tree; do not restart the plan.
+[Exact commands, evidence, artifacts and limits](d82-verification.md).
+
+**Acceptance: FAIL (self-review).** All six steps have implementation and recorded
+verification. Required useful-link improvement failed after three iterations:
+old8/10, final new6/10 on the same frozen invented set. Cross-wording transfer/README
+2/2 and held-out idempotency/cache4/4 recovered; zero strong assertions for the
+Atlas/repost/cake-repo controls and no fabricated accepted quotes. No further tuning
+or live calls after the third unsuccessful quality attempt; no owner waiver is assumed.
+
+- Delivered: actual BERTopic0.17.4 fit/transform and GraphRAG3.3.0 relationship/text-unit
+  retrieval in an isolated project worker; atomic SQLite generations, revision/owner
+  guards, fairer index batches, exact source briefs, cached interpretations, explicit
+  candidate checks, focused responsive Knowledge and ordered Research references.
+  Current owner connections are preferred on entry and override model corrections.
+  Existing source controls, Learn identity, Concepts/Discoveries/Path and old APIs
+  remain. Automatic paid brief enrichment has not been enabled.
+- Backend full suite:568 run/565 passed/3 skips/0 failures/errors,614.112 s, before
+  final bounded default-anchor selection repair. Current relevant graph/Learn/API
+  group34/34 after that repair (341.629 s). Earlier owner/fallback reproduction33/33.
+- Final typecheck/lint pass; static privacy/theme suite8/8 (21.6 s); production
+  build passes, including the final caption spacing. Earlier Knowledge UI21 passed/
+  1 viewport-specific skip;370-concept legacy-map fixture works. No baseline changed.
+- Full integrated suite:95 passed/1 failed/20 not run (11.5 min). The remaining
+  Library CLS failure at1024 px is0.055898 against0.05; its isolated original case
+  plus prerequisites passes7/7 (3.3 min), so it remains intermittent and unresolved.
+  The earlier52 px mobile Review-count wrap was reproduced and repaired. Diagnostic
+  geometry recorded in the test; thresholds unchanged. The20 later workflows then
+  passed in a separate26-test group (9.2 min), including GitHub sync, Learn, Research,
+  Knowledge feedback/CSP, privacy/performance and erasure. A real new-canvas CSP
+  defect was reproduced and fixed using the existing initialization marker; CSP unchanged.
+- Final production Next→FastAPI→SQLite desktop1440/phone390 journey PASS: both
+  passages, editable question, ordered references, no automatic investigation/fetch,
+  no page/console errors, mobile Escape/focus, theme/resize/back-state retention,
+  metadata-only names and missing README. Five screenshots reviewed in
+  `tmp/d82-demo`; final cold/selection/expansion desktop1205/164/190 ms,
+  phone481/111/174 ms. Caption overlap was visually reproduced and corrected.
+- Both Docker images build. Backend final image/network-disabled tmpfs probe passes
+  populated pre0015 upgrade, retained note/old session, backup/restore, disabled-engine
+  source fallback and normal startup health200. Final frontend standalone `/unlock`
+  returns200 with networking disabled/read-only root/tmpfs only. No owner volumes
+  mounted or deleted. No full Compose deployment claimed.
+- **Actual live spend₹1.005810 of₹8;39 Sarvam calls;₹0 open/uncertain;28 relation jobs
+  complete.** Persistent ignored ledger `tmp/d82-live/library.sqlite3`; all providers,
+  features and open holds included before dispatch. Guard40 cumulative requests,
+  600-second dispatch deadline per invocation. **Do not reset/replace the ledger,
+  rerun `--live` or silently extend bounds.** Demo usage is synthetic, not spend.
+- Remaining: improve frozen useful-link quality; reproduce/fix residual Library CLS;
+  missing historical UI/job-latency comparisons, physical-phone gestures, exact
+  original owner visual-break trigger, and full live investigation. Topic fit capped
+  2,000 docs, unbenchmarked at that limit. Final tests use invented data; no owner's
+  corpus quality claim. Task-only demo servers stopped; ledgers/artifacts retained.
+
+Next owner gate: review these failed criteria and the finite revised quality approach
+before acceptance or publication. Git actions and deployment remain owner-controlled.
 
 ### Earlier handover (2026-11-12, D-81 repair)
 

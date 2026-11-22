@@ -47,7 +47,7 @@ class AskRunner(LearnRunner):
                 hits = context.candidates(repo, owner, query, query_vector=vector,
                                           model=TAG if vector is not None else None, limit=CANDIDATES, per_item=2)
                 anchors = list(dict.fromkeys(h.item_id for h in hits if h.item_id))[:3]
-                hits, via = context.graph_expand(repo, owner, hits, anchors, limit=CANDIDATES,
+                hits, via = context.graph_expand(repo, owner, hits, anchors, query=query, limit=CANDIDATES,
                                                   drop_rejected=False)
                 return hits, context.notes(repo, owner, [h.item_id for h in hits]), via
             hits, notes, via = self._read(gather)

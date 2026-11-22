@@ -33,6 +33,21 @@ const MOCK_RUN_ID = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
 export const MOCK_LAUNCH_TOKEN = "synthetic-launch-token-not-a-secret";
 
 export class MockApiClient implements ApiClient {
+  generateItemBrief: ApiClient["generateItemBrief"] = id => this.getItemBrief(id);
+  getItemBrief: ApiClient["getItemBrief"] = (id) => this.respond(() => {
+    const item = this.entry(id).detail;
+    const quote = (item.text ?? "").slice(0, 1200);
+    return { enrichment: "off", explanation: null, item_id: id, revision: item.current_revision_id, kind: "post", state: quote ? "extract" : "limited_context",
+      spans: quote ? [{ start: 0, end: quote.length, quote, heading: null }] : [],
+      attribution: "The saved post says", limitation: "Source claims only; no independent verification." };
+  });
+  getKnowledgeNeighborhood: ApiClient["getKnowledgeNeighborhood"] = (id) => this.respond(() => {
+    const entries = [...this.entries.values()].slice(0, 6);
+    return { anchor: id ?? entries[0]?.detail.id ?? null, generation: null, topics: [], relations: [],
+      candidates: entries.filter(e => e.detail.id !== (id ?? entries[0]?.detail.id)).map(e => e.detail.id),
+      nodes: entries.map(e => ({ item: this.summary(e), revision: e.detail.current_revision_id, original_url: e.detail.canonical_url })) };
+  });
+  checkKnowledgeRelation: ApiClient["checkKnowledgeRelation"] = async () => { throw new ApiError("learn_disabled"); };
   private readonly entries: Map<string, MockEntry>;
   private readonly runs: ImportRun[];
   private readonly knowledge: MockKnowledge;

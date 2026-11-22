@@ -18,6 +18,7 @@ services:
     init: true
     restart: unless-stopped
     environment:
+      CHITRAGUPTA_SAVE_BRIEFS: "${CHITRAGUPTA_SAVE_BRIEFS:-disabled}"
       CHITRAGUPTA_PORT: "${CHITRAGUPTA_PORT:-3000}"
       # Research may read exact URLs you approve one by one, in an isolated worker (docs/research.md).
       CHITRAGUPTA_RESEARCH_FETCH: "${CHITRAGUPTA_RESEARCH_FETCH:-enabled}"

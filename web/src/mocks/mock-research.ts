@@ -124,6 +124,7 @@ export class MockResearch {
       chars: Array.from(e.text).length, extractor: e.extractor }));
     return structuredClone({
       id: session.id, question: session.question, anchor_item_id: session.anchor_item_id, question_version: session.question_version,
+      sources: [],
       permission_version: session.permission_version, state: open ? "open" : "closed", expires_at: EXPIRES, created_at: session.created_at,
       updated_at: session.updated_at, resources: session.resources, fetches: session.fetches, evidence,
       anchor: this.anchor(session.anchor_item_id), runs: [...session.runs].reverse(),

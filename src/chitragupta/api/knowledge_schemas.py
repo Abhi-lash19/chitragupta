@@ -15,6 +15,80 @@ EdgeRelation = Literal["builds_on", "alternative_to", "contradicts", "same_idea"
 SourceKind = Literal["post", "readme", "evidence"]
 
 
+class BriefSpan(Response):
+    start: int
+    end: int
+    quote: str
+    heading: str | None
+
+
+class BriefExplanation(Response):
+    idea: str
+    evidence: str
+    application: str
+    quote: str
+
+
+class ItemBrief(Response):
+    enrichment: Literal["off", "eligible", "running", "ready", "unavailable"] = "off"
+    explanation: BriefExplanation | None = None
+    item_id: ItemId
+    revision: str
+    kind: Literal["post", "readme"]
+    state: Literal["extract", "limited_context"]
+    spans: list[BriefSpan]
+    attribution: str
+    limitation: str
+
+
+class RelationBody(Response):
+    start_a: int | None = None
+    end_a: int | None = None
+    start_b: int | None = None
+    end_b: int | None = None
+    origin: Literal["owner","model"] = "model"
+    status: Literal["supported", "insufficient"]
+    relation: EdgeRelation
+    sentence: str
+    quote_a: str
+    quote_b: str
+    contribution_a: str
+    contribution_b: str
+    version: str
+    interpretation: bool
+
+
+class EvidenceRelation(Response):
+    a: ItemId
+    b: ItemId
+    revision_a: str
+    revision_b: str
+    body: RelationBody
+    model: str
+    created_at: Timestamp
+
+
+class SourceNode(Response):
+    item: ItemSummary
+    revision: str
+    original_url: str | None
+
+
+class SuggestedTopic(Response):
+    id: ItemId
+    label: str
+    items: list[ItemId]
+
+
+class Neighborhood(Response):
+    anchor: ItemId | None
+    generation: str | None
+    nodes: list[SourceNode]
+    relations: list[EvidenceRelation]
+    candidates: list[ItemId]
+    topics: list[SuggestedTopic]
+
+
 class ConceptNode(Response):
     id: ItemId
     label: str

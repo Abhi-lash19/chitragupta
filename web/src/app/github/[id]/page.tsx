@@ -1,4 +1,5 @@
 "use client";
+import { SaveBrief } from "@/components/save-brief";
 // One starred GitHub repository: its details, the original README as saved at the last sync, where it sits in
 // the topic map, and Learn. Repository data comes only from GitHub's API via the server; nothing here calls
 // GitHub, and the README is rendered as safe text (no HTML, scripts or remote images).
@@ -86,6 +87,8 @@ export default function GitHubRepoPage() {
                 </a>
               </div>
             </header>
+
+            <SaveBrief id={repo.id} kind="readme" fallback={repo.readme.state === "present" ? repo.readme.text : undefined} />
 
             <Card aria-labelledby="readme-heading" className="flex flex-col gap-3" data-readme-state={repo.readme.state}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">

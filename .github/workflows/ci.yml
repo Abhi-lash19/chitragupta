@@ -26,14 +26,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install hash-locked dependencies (same pins as the image)
+      - name: Install hash-locked API dependencies (same pins as the image)
         run: |
-          python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r requirements-docker.lock
+          python -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check --require-hashes --no-deps --only-binary=:all: -r requirements-docker.lock
+      - name: Install isolated knowledge worker (same pins and layout as the image)
+        run: |
+          .venv/bin/python -m pip install --disable-pip-version-check --target .venv/d82-packages --require-hashes --no-deps --only-binary=:all: -r requirements-knowledge-runtime.lock
       - name: Offline test suite
         env:
           PYTHONPATH: src
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python -B -m unittest discover -q
+        run: .venv/bin/python -B -m unittest discover -q
 
   web:
     name: Web lint, build, typecheck

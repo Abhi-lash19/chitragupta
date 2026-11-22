@@ -17,10 +17,24 @@ Question = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 ExactUrl = Annotated[str, StringConstraints(min_length=1, max_length=2048)]
 
 
+class ResearchSourceIn(Request):
+    item_id: ItemId
+    revision: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class ResearchSource(Response):
+    item_id: ItemId
+    revision: str
+    current: bool
+    label: str
+    source: Literal["x", "github"]
+
+
 class ResearchCreate(Request):
     question: Question
     anchor_item_id: ItemId | None = None
     client_operation_id: ClientOperationId
+    sources: list[ResearchSourceIn] = Field(default_factory=list, max_length=8)
 
 
 class QuestionUpdate(Request):
@@ -112,6 +126,7 @@ class Session(Response):
     id: ItemId
     question: str
     anchor_item_id: ItemId | None
+    sources: list[ResearchSource] = Field(default_factory=list)
     question_version: int = Field(ge=1, description="If-Match for question updates")
     permission_version: int = Field(ge=0, description="If-Match for permission updates")
     state: Literal["open", "closed"]

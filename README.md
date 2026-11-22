@@ -132,6 +132,15 @@ This is the selected planning architecture, not a working integration or permiss
 
 ## Current status
 
+**D-82 implementation (21 November 2026, working tree only):** saved posts and
+repositories now show immediate attributed extracts, Knowledge has a bounded source
+graph with BERTopic topic suggestions and real GraphRAG context, and a selected
+connection can become an editable Research draft carrying both source revisions.
+Research starts separately. Existing views and workflows are retained.
+**Overall self-review: FAIL** because the required useful-link improvement did not
+pass (6/10 versus 8/10 on frozen invented examples). No deployment or acceptance is
+claimed. [Verification, actual ₹1.005810 spend and remaining gaps](docs/d82-verification.md).
+
 **Phase 1A and Phase 1B PASS; Phase 2 CLOSED / PASS (D-63, 2026-10-27).** The owner accepts D-62's scoped self-review and owner-confirmed import, search, notes persistence after restart and mobile UI acceptance, with the recorded operating limits. Historical final evidence: Python 224 run / 223 passed / one expected Windows symlink skip; integrated browser 105/105; permission hooks 34/34; one Dev verification used 75/100 HTTP requests. These are recorded results, not new runs. Owner testimony is not an agent-run private P2-02 count report. Earlier findings and results remain in [M5 evidence](docs/phase2-m5-verification.md), [M3/M4 evidence](docs/phase2-m34-verification.md) and [Dev evidence](docs/dev-db-integration.md).
 
 **New direction (D-71, 2026-11-01): one genuinely usable workflow first.** **Learn** answers natural questions about one saved post with a real Sarvam model (`sarvam-105b`), streamed and saved per post, with no form, worker command or refresh. It is limited to a ₹100 total testing allowance and 400 questions, and sends nothing until the owner adds a key and confirms zero retention. Setup, privacy and costs: [docs/learn.md](docs/learn.md). Live Sarvam verification is pending the owner's key.
