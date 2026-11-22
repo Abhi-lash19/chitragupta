@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 from ..contracts import SafeError
 from .chunker import chunk
@@ -28,9 +29,15 @@ def run(payload, *, timeout=120):
     env.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", ORT_DISABLE_TELEMETRY="1",
                LITELLM_LOCAL_MODEL_COST_MAP="True", DO_NOT_TRACK="1", TOKENIZERS_PARALLELISM="false")
     try:
-        result = subprocess.run([sys.executable, "-B", str(WORKER), str(GROUP)], input=data, text=True,
-                                encoding="utf-8", capture_output=True, timeout=timeout, env=env,
-                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        # BERTopic imports Numba-backed library functions even with precomputed
+        # embeddings. Their compiled-code cache cannot live beside read-only
+        # installed packages. Source text/vectors stay on stdin, never in this
+        # private, per-call cache; cleanup also runs after failure or timeout.
+        with tempfile.TemporaryDirectory(prefix="chitragupta-knowledge-") as cache:
+            env["NUMBA_CACHE_DIR"] = cache
+            result = subprocess.run([sys.executable, "-B", str(WORKER), str(GROUP)], input=data, text=True,
+                                    encoding="utf-8", capture_output=True, timeout=timeout, env=env,
+                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         if result.returncode or len(result.stdout) > 2_000_000:
             raise SafeError("embeddings_unavailable")
         return json.loads(result.stdout)

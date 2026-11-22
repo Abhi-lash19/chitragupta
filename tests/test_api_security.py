@@ -345,17 +345,36 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertFalse(self.app.state.service.import_lock.locked())
 
     def test_rate_limits_and_failed_import_release(self):
+        def freeze_clock(app):
+            store = app.state.service.sessions
+            now = [store.clock()]
+            store.clock = lambda: now[0]
+            return now
+
+        # Request processing can take longer than a rate window on a busy runner.
+        # Advance only the session clock so the assertions measure the limits.
+        freeze_clock(self.app)
         for _ in range(10):
             self.error(self.client.post("/api/v1/imports/preview", headers=self.headers() | {"Content-Type": "application/json"}, content=b"broken"), 422, "invalid_json")
         self.error(self.client.post("/api/v1/imports/preview", headers=self.headers() | {"Content-Type": "application/json"}, content=self.raw), 429, "rate_limited")
-        _, client, csrf = self.authenticated()
+        app, client, csrf = self.authenticated()
+        clock = freeze_clock(app)
         for _ in range(60):
             self.assertEqual(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)).status_code, 200)
         self.error(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)), 429, "rate_limited")
-        _, client, _ = self.authenticated()
+        clock[0] += 59
+        self.error(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)), 429, "rate_limited")
+        clock[0] += 1
+        self.assertEqual(client.post(f"/api/v1/items/{self.item}/removal", headers=self.headers(csrf)).status_code, 200)
+        app, client, _ = self.authenticated()
+        clock = freeze_clock(app)
         for _ in range(300):
             self.assertEqual(client.get("/api/v1/session").status_code, 200)
         self.error(client.get("/api/v1/session"), 429, "rate_limited")
+        clock[0] += 59
+        self.error(client.get("/api/v1/session"), 429, "rate_limited")
+        clock[0] += 1
+        self.assertEqual(client.get("/api/v1/session").status_code, 200)
         _, client, csrf = self.authenticated()
         self.error(client.post("/api/v1/imports?expected_digest=" + "0" * 64,
             headers=self.headers(csrf) | {"Content-Type": "application/json"}, content=b"broken"), 422, "invalid_json")
