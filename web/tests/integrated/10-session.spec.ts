@@ -14,6 +14,8 @@ test("unlock refuses a wrong token, exchanges the launch token once, and scopes 
   await expect(page.getByRole("heading", { name: "Your session has ended" })).toBeVisible();
   await page.getByRole("link", { name: "Unlock" }).click();
   await ready(page, "ready");
+  await expect(page.getByLabel("Passphrase", { exact: true })).toBeFocused();   // D-83: passphrase is the default
+  await page.getByText("Use launch token", { exact: true }).click();   // the label: the radio itself is visually hidden
   const field = page.getByLabel("Launch token", { exact: true });
   await expect(field).toHaveAttribute("type", "password");
   await field.fill("x".repeat(43));

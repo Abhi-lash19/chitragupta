@@ -48,7 +48,7 @@ function SarvamPanel({ status, onStatus }: { status: MapStatus; onStatus: (s: Ma
       <div className="mt-3 flex flex-col gap-3">
       <p className="text-base text-ink-2">
         Sarvam reads each chosen post (its text, cut to 1,000 characters, and link domains) with its 8 closest topics, and
-        picks one or two of them, or none. Nothing is sent until you start. Shared allowance left: {rupees(status.budget.remaining_micros)}.
+        picks one or two of them, or none. Nothing is sent until you start. Shared allowance left this month: {rupees(status.budget.remaining_micros)}.
       </p>
       {issue ? <p role="note" className="rounded-md border border-warn bg-warn-soft p-3 text-base text-ink">{ISSUE_TEXT[issue] ?? issue}</p> : null}
       {!issue && most ? (

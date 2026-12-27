@@ -5,7 +5,7 @@ reviewed fields: never raw source JSON, envelopes, owner identifiers or paths.
 """
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 ItemId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Timestamp = Annotated[str, Field(description="UTC ISO 8601 timestamp")]
@@ -69,7 +69,15 @@ class SessionState(Response):
 
 
 class SessionRequest(Request):
-    launch_token: Annotated[str, StringConstraints(min_length=16, max_length=128)]
+    """Exactly one of: the one-time launch token printed by ``serve``, or the owner passphrase (D-83)."""
+    launch_token: Annotated[str, StringConstraints(min_length=16, max_length=128)] | None = None
+    passphrase: Annotated[str, StringConstraints(min_length=1, max_length=512)] | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self):
+        if (self.launch_token is None) == (self.passphrase is None):
+            raise ValueError("one_credential")
+        return self
 
 
 class Annotation(Response):

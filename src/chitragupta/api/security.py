@@ -1,8 +1,9 @@
 """Loopback session boundary and bounded ASGI request handling.
 
 Forwarded headers never grant access: X-Forwarded-Host, set by the Next transport proxy, must also be an
-allowed host, and every other forwarding header is ignored. No authentication material is logged or persisted.
-The only deliberate token display is the explicit CLI's one-time launch prompt.
+allowed host, and every other forwarding header is ignored. No authentication material is logged. On the local
+backend sessions persist as the SHA-256 of their id (D-83, ``chitragupta.access``); the passphrase only as a
+scrypt hash. The only deliberate token display is the explicit CLI's one-time launch prompt.
 """
 from collections import deque
 from dataclasses import dataclass, field
@@ -34,16 +35,50 @@ class Session:
     touched: float
     expires_wall: float
     buckets: dict = field(default_factory=dict)
+    persisted_touch: float = 0.0       # wall time last written to the store (0: not persisted)
 
 
 class Sessions:
-    def __init__(self, settings, *, clock=time.monotonic, wall_clock=time.time):
+    """Sign-in sessions. With a ``store`` (local backend, D-83) they also persist across restarts and the owner
+    passphrase works any number of times; the printed launch token still works once."""
+
+    def __init__(self, settings, *, clock=time.monotonic, wall_clock=time.time, store=None):
         self.settings = settings
         self.clock, self.wall_clock = clock, wall_clock
+        self.store = store
         self.launch_token = secrets.token_urlsafe(32)
         self.sessions = {}
         self.bootstrap_attempts = deque()
         self.lock = threading.RLock()
+
+    def _forget(self, sid):
+        self.sessions.pop(sid, None)
+        if self.store is not None:
+            from ..access import id_hash
+            try:
+                self.store.delete(id_hash(sid))
+            except Exception:
+                pass
+
+    def _restore(self, sid):
+        """A session saved before a restart, rebuilt with monotonic times; None when unknown or expired."""
+        from ..access import id_hash
+        try:
+            row = self.store.load(id_hash(sid))
+        except Exception:
+            return None
+        if row is None:
+            return None
+        owner, csrf, created_wall, touched_wall, expires_wall = row
+        wall, current = self.wall_clock(), self.clock()
+        if (owner != self.settings.owner_id or wall >= expires_wall or wall - created_wall >= self.settings.absolute_seconds
+                or wall - touched_wall >= self.settings.idle_seconds):
+            self._forget(sid)
+            return None
+        session = Session(owner, csrf, current - (wall - created_wall), current - (wall - touched_wall), expires_wall,
+                          persisted_touch=touched_wall)
+        self.sessions[sid] = session
+        return session
 
     def _consume(self, bucket, count, seconds):
         current = self.clock()
@@ -57,32 +92,61 @@ class Sessions:
         with self.lock:
             self._consume(self.bootstrap_attempts, 5, 60)
 
-    def create(self, token):
-        with self.lock:
-            if self.launch_token is None or not isinstance(token, str) or not token.isascii() or not secrets.compare_digest(token, self.launch_token):
+    def create(self, token=None, *, passphrase=None):
+        """Exchange the one-time launch token, or the owner passphrase, for a new session."""
+        if passphrase is not None:
+            # scrypt runs outside the lock; a wrong, missing or unset passphrase is indistinguishable.
+            if token is not None or self.store is None or not self.store.verify(self.settings.owner_id, passphrase):
                 raise ApiError("unauthenticated")
+        with self.lock:
+            if passphrase is None:
+                if (self.launch_token is None or not isinstance(token, str) or not token.isascii()
+                        or not secrets.compare_digest(token, self.launch_token)):
+                    raise ApiError("unauthenticated")
+                self.launch_token = None
             sid, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-            current = self.clock()
-            session = Session(self.settings.owner_id, csrf, current, current, self.wall_clock() + self.settings.absolute_seconds)
+            current, wall = self.clock(), self.wall_clock()
+            session = Session(self.settings.owner_id, csrf, current, current, wall + self.settings.absolute_seconds)
+            if self.store is not None:
+                from ..access import id_hash
+                try:
+                    self.store.save(id_hash(sid), session.owner, csrf, wall, session.expires_wall)
+                    session.persisted_touch = wall
+                except Exception:
+                    pass                    # still valid in memory; it just will not survive a restart
             self.sessions[sid] = session
-            self.launch_token = None
             return sid, session
 
     def get(self, sid):
         with self.lock:
             session = self.sessions.get(sid)
+            if session is None and self.store is not None:
+                session = self._restore(sid)
             current = self.clock()
             if session is None:
                 raise ApiError("unauthenticated")
             if current - session.created >= self.settings.absolute_seconds or current - session.touched >= self.settings.idle_seconds:
-                del self.sessions[sid]
+                self._forget(sid)
                 raise ApiError("unauthenticated")
             session.touched = current
+            if self.store is not None and session.persisted_touch:
+                from ..access import TOUCH_SECONDS, id_hash
+                wall = self.wall_clock()
+                if wall - session.persisted_touch >= TOUCH_SECONDS:
+                    try:
+                        alive = self.store.touch(id_hash(sid), wall)
+                    except Exception:
+                        alive = None        # storage trouble: never fails the request
+                    if alive is False:      # revoked elsewhere: takes effect within TOUCH_SECONDS
+                        self._forget(sid)
+                        raise ApiError("unauthenticated")
+                    if alive:
+                        session.persisted_touch = wall
             return session
 
     def delete(self, sid):
         with self.lock:
-            self.sessions.pop(sid, None)
+            self._forget(sid)
 
     def rate(self, session, kind):
         with self.lock:

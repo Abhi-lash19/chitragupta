@@ -321,7 +321,7 @@ def serve(database: Path = DATABASE) -> int:
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="chitragupta-container")
     sub = root.add_subparsers(dest="command", required=True)
-    for name in ("serve", "check", "import", "backup", "migrate", "new-library"):
+    for name in ("serve", "check", "import", "backup", "migrate", "new-library", "set-passphrase"):
         sub.add_parser(name)
     sub.add_parser("restore").add_argument("name", help="A backup file name inside the backups folder.")
     return root
@@ -331,6 +331,9 @@ def main(argv=None) -> int:
     args = parser().parse_args(argv)
     if args.command == "serve":
         return serve()
+    if args.command == "set-passphrase":             # D-83: interactive; run with `docker compose run --rm tools`
+        from . import cli
+        return cli.main(["set-passphrase", "--database", str(DATABASE)])
     try:
         if args.command == "check":
             if not DATABASE.is_file():

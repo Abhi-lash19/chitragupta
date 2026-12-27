@@ -119,11 +119,11 @@ export function AiSpendingView() {
         : !data ? (<><LiveStatus>Loading spending…</LiveStatus><Skeleton className="h-72" /></>) : (
           <>
             <Card aria-labelledby="shared-heading" className="flex flex-col gap-2">
-              <SectionTitle id="shared-heading">Shared allowance</SectionTitle>
+              <SectionTitle id="shared-heading">Shared allowance this month</SectionTitle>
               <p className="text-base text-ink" data-testid="shared-allowance">
                 {rupees(data.shared.spent_micros + data.shared.reserved_micros)} of {rupees(data.shared.cap_micros)} used · {formatCount(data.shared.requests)} of {formatCount(data.shared.request_cap)} requests
               </p>
-              <p className="text-sm text-ink-3">Learn, Ask, Research, the organizer and connections all draw on it.{data.other_micros || data.other_requests
+              <p className="text-sm text-ink-3">Learn, Ask, Research, the organizer and connections all draw on it. It resets at 00:00 UTC on the 1st of each month; your feature limits are monthly too.{data.other_micros || data.other_requests
                 ? ` Earlier charges recorded before features were tagged: ${rupees(data.other_micros)} · ${formatCount(data.other_requests)} requests.` : ""}</p>
             </Card>
             <Card aria-labelledby="features-heading" className="flex flex-col gap-4">

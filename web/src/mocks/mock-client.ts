@@ -31,6 +31,7 @@ export interface MockDataset {
 const SEARCH_CAP = 500;
 const MOCK_RUN_ID = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
 export const MOCK_LAUNCH_TOKEN = "synthetic-launch-token-not-a-secret";
+export const MOCK_PASSPHRASE = "synthetic passphrase not a secret";
 
 export class MockApiClient implements ApiClient {
   generateItemBrief: ApiClient["generateItemBrief"] = id => this.getItemBrief(id);
@@ -98,10 +99,10 @@ export class MockApiClient implements ApiClient {
   getSession = () =>
     this.respond(() => ({ authenticated: true as const, csrf_token: "mock-csrf-token-0000000000000000", expires_at: "2026-10-19T20:00:00Z" }));
 
-  /** Accepts only the invented MOCK_LAUNCH_TOKEN; it never stands in for real authentication. */
+  /** Accepts only the invented MOCK_LAUNCH_TOKEN or MOCK_PASSPHRASE; it never stands in for real authentication. */
   createSession: ApiClient["createSession"] = async (body) => {
     if (this.scenario === "loading") return new Promise(() => undefined);
-    if (body.launch_token !== MOCK_LAUNCH_TOKEN) throw new ApiError("unauthenticated");
+    if (body.launch_token !== MOCK_LAUNCH_TOKEN && body.passphrase !== MOCK_PASSPHRASE) throw new ApiError("unauthenticated");
     this.unlocked = true;
     this.ended = false;
     return { authenticated: true as const, csrf_token: "mock-csrf-token-0000000000000000", expires_at: "2026-10-19T20:00:00Z" };

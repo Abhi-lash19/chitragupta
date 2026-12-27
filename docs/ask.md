@@ -64,8 +64,8 @@ untrusted data the model is told never to follow.
 
 ## Cost and limits
 
-All calls share one ledger with Learn, Research and the organizer (₹100 / 400 requests shared allowance,
-D-71). Spending limits per feature and per run are set on the **AI spending** page
+All calls share one ledger with Learn, Research and the organizer (₹100 / 400 requests shared allowance per
+UTC calendar month, D-71/D-83; per-feature limits are monthly too). Spending limits per feature and per run are set on the **AI spending** page
 (`GET/PUT /api/v1/ai/spending`): Ask's default per-answer cap is ₹1.5. A reservation that would cross any limit
 is refused before anything is sent.
 

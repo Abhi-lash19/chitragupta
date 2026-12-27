@@ -57,12 +57,16 @@ Prerequisites:
    If `check` then reports `"schema": "migration_required"`, see **Updating**.
    *(Already done for you on 2026-11-02: `chitragupta-data` holds a verified copy. Skip this step.)*
 3. **Start:** `docker compose up -d`
-4. **Sign in:**
-   1. Open Docker Desktop → **Containers** → **chitragupta** → **backend** → **Logs**.
-   2. Copy the line `One-time local launch token: …`.
-   3. Paste it at **http://127.0.0.1:3000/unlock**.
-
-   A new token is printed at every start and works once.
+4. **Sign in (D-83):** set a passphrase once, then use it at **http://127.0.0.1:3000/unlock** any time.
+   ```powershell
+   docker compose run --rm tools set-passphrase      # asks twice; nothing is shown or printed
+   ```
+   - It needs migration `0017_owner_access` (see **Updating**).
+   - Sessions survive container restarts. Setting a new passphrase signs out every session (within a minute
+     for a running app).
+   - Fallback: the one-time launch token still works. Open Docker Desktop → **Containers** → **chitragupta**
+     → **backend** → **Logs**, copy `One-time local launch token: …`, and choose **Use launch token** on the
+     unlock page. A new token is printed at every start and works once.
 
 ## Automatic explanations for saved items
 
@@ -115,7 +119,9 @@ has its own file, never mixed into the strictly validated AI key file:
 - **Start, stop and restart** the whole stack from Docker Desktop → **Containers** → **chitragupta**.
   - The backend starts first. The frontend waits until the backend is healthy, and restarts with it.
   - Both restart automatically with Docker Desktop (`restart: unless-stopped`).
-- **Unlock** after each start from the backend's **Logs** tab, as above.
+- **Unlock** at http://127.0.0.1:3000/unlock with your passphrase (D-83). You stay signed in for up to 8 hours
+  (30 minutes without activity), also across restarts. The one-time launch token in the backend's **Logs** tab
+  remains a fallback.
 - **Background work runs by itself:** organizing, and GitHub Stars sync at start and every 6 hours. There are no
   workers or commands to run.
 
@@ -139,6 +145,14 @@ From a terminal the equivalents are `docker compose up -d`, `docker compose stop
    docker compose run --rm tools migrate     # takes its own backup first, then applies only the pending migrations
    docker compose up -d
    ```
+4. **First update after D-83 (passphrase sign-in, monthly allowance):** step 3 applies `0017_owner_access`.
+   Then set your passphrase once (see **First-time setup**, step 4):
+   ```powershell
+   docker compose run --rm tools set-passphrase
+   ```
+   Before the change is merged to `main`, there is no published image yet: build it locally with
+   `docker compose -f compose.yaml -f compose.build.yaml build`, and add the same two `-f` options to the
+   commands above.
 
 ## Backup and restore
 
@@ -243,3 +257,4 @@ Security and pinning:
 - One app instance per volume; SQLite stays single-process, as before.
 - `linux/amd64` images only.
 - The launch token is printed in the backend log, which is visible to anyone who can open Docker Desktop on this PC.
+  With a passphrase set you do not need it; it still works once per start.

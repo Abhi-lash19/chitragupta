@@ -129,7 +129,9 @@ shared with Sarvam when useful; before S4, Learn sent only the post itself and n
 
 ## Allowance and cost
 
-The owner-approved testing allowance is **₹100 in total and at most 400 provider requests** (each call of a
+The owner-approved allowance is **₹100 and at most 400 provider requests per calendar month** (D-83; the month
+resets at 00:00 UTC on the 1st; a call counts in the month it was reserved, and an open reservation always counts
+until it is settled). Each call of a
 continued answer is one request; with saved context (S4) a Learn answer also makes one Prism relevance request, so
 the 400 requests cover about 200 Learn answers, and Ask and connection typing draw on the same count). It is enforced by
 code (`BUDGET_CAP_MICROS`, `REQUEST_CAP` in `src/chitragupta/learn/conversations.py`). Raising it needs a new

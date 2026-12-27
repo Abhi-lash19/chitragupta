@@ -216,7 +216,7 @@ export function AskView() {
                 </div>
               </form>
               <p className="text-sm text-ink-3" data-testid="ask-budget">
-                Sarvam allowance (shared with Learn and Research): {rupees(home.budget.spent_micros + home.budget.reserved_micros)} of {rupees(home.budget.cap_micros)} used · {home.budget.requests} of {home.budget.request_cap} requests
+                Sarvam allowance this month (shared with Learn and Research): {rupees(home.budget.spent_micros + home.budget.reserved_micros)} of {rupees(home.budget.cap_micros)} used · {home.budget.requests} of {home.budget.request_cap} requests
               </p>
               <div role="status" aria-live="polite">
                 {notice ? <p className={`text-base ${TONE[notice.tone]}`}>{notice.text}</p> : null}

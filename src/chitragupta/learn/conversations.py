@@ -34,8 +34,8 @@ from ..contracts import SafeError
 from ..storage import now
 from . import sarvam
 
-BUDGET_CAP_MICROS = 100 * 1_000_000   # owner-approved initial Sarvam testing allowance: ₹100 in total
-REQUEST_CAP = 400                     # finite request (provider call) count inside that allowance
+BUDGET_CAP_MICROS = 100 * 1_000_000   # owner-approved Sarvam allowance: ₹100 per UTC calendar month (D-83)
+REQUEST_CAP = 400                     # finite request (provider call) count per month inside that allowance
 MARGIN_PERCENT = 10
 MAX_QUESTION_CHARS = 2000
 # Bounds are in UTF-8 bytes, the same unit as the token estimate, so non-Latin text fits too.
@@ -419,10 +419,13 @@ def join_continuation(existing: str, new: str) -> str:
 
 
 def budget(repo, provider=sarvam.NAME) -> dict:
+    """This UTC calendar month's shared allowance (D-83). Calls count in the month they were reserved; open
+    reservations always count, whatever their month."""
+    from ..ai.budgets import THIS_MONTH, month_start
     row = repo._batch([(
         "SELECT coalesce(sum(CASE WHEN state='settled' THEN spent_micros ELSE 0 END),0) AS spent, "
         "coalesce(sum(CASE WHEN state='reserved' THEN reserved_micros ELSE 0 END),0) AS held, count(*) AS requests "
-        "FROM learn_spend WHERE provider=?", (provider,))])[0][0]
+        "FROM learn_spend WHERE provider=? AND " + THIS_MONTH, (provider, month_start()))])[0][0]
     committed = row["spent"] + row["held"]
     return {"cap_micros": BUDGET_CAP_MICROS, "spent_micros": row["spent"], "reserved_micros": row["held"],
             "remaining_micros": max(0, BUDGET_CAP_MICROS - committed), "requests": row["requests"],
