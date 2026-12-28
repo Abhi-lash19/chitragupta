@@ -2,15 +2,29 @@
 
 Every paid call is reserved at its worst case before it is sent, inside the caller's transaction. A reservation
 is refused (before anything leaves the machine) when it would take committed spend (settled + open holds) over:
-1. the shared allowance (₹100 and 400 requests, D-71) — ``budget_exhausted``;
-2. the owner's cap for that feature, or its request cap — ``feature_budget_exhausted``;
+1. the shared allowance (₹100 and 400 requests per UTC calendar month, D-71/D-83) — ``budget_exhausted``;
+2. the owner's monthly cap for that feature, or its monthly request cap — ``feature_budget_exhausted``;
 3. the run's cap (a research run, an Ask answer) — ``run_budget_exhausted``.
 Caps are owner-set (``ai_budgets``); a missing row or NULL means no limit beyond the shared allowance.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from ..contracts import SafeError
 from ..storage import now
+
+
+def month_start(at: datetime | None = None) -> str:
+    """Start of the current UTC calendar month, in the ledger's timestamp format (D-83: the allowance is monthly)."""
+    at = at or datetime.now(timezone.utc)
+    return at.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat(
+        timespec="microseconds").replace("+00:00", "Z")
+
+
+# A call counts in the month it was reserved; an open reservation always counts, whatever its month, so a hold
+# is never forgotten at a month boundary (it is settled exactly once later).
+THIS_MONTH = "(state='reserved' OR created_at>=?)"
 
 FEATURES = ("learn", "ask", "research", "organize", "connections")
 # Starting run caps (owner-editable). Research: O3's standard run (≤ 6 searches, ≤ 12 pages, ≤ 2 rounds) was
@@ -41,7 +55,8 @@ def check(repo, owner, *, feature: str | None, run_id: str | None, run_cap: int 
         if feature not in FEATURES:
             raise SafeError("invalid_request")
         limit = limits(repo, owner, feature)
-        spent, requests = _committed(repo, "owner_id=? AND feature=?", (owner, feature))
+        spent, requests = _committed(repo, "owner_id=? AND feature=? AND " + THIS_MONTH,
+                                     (owner, feature, month_start()))
         if limit["request_cap"] is not None and requests >= limit["request_cap"]:
             raise SafeError("feature_budget_exhausted")
         if limit["cap_micros"] is not None and spent + reserve > limit["cap_micros"]:
@@ -60,10 +75,11 @@ def summary(repo, owner) -> dict:
     """Shared allowance plus each feature's committed spend, requests and limits (for the owner's view)."""
     from ..learn import conversations
     features = []
+    start = month_start()
     for feature in FEATURES:
-        spent, requests = _committed(repo, "owner_id=? AND feature=?", (owner, feature))
+        spent, requests = _committed(repo, "owner_id=? AND feature=? AND " + THIS_MONTH, (owner, feature, start))
         features.append({"feature": feature, "committed_micros": spent, "requests": requests} | limits(repo, owner, feature))
-    untagged, untagged_requests = _committed(repo, "owner_id=? AND feature IS NULL", (owner,))
+    untagged, untagged_requests = _committed(repo, "owner_id=? AND feature IS NULL AND " + THIS_MONTH, (owner, start))
     return {"shared": conversations.budget(repo), "features": features,
             "other_micros": untagged, "other_requests": untagged_requests}
 

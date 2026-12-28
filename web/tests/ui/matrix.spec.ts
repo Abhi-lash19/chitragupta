@@ -61,6 +61,7 @@ export const CELLS: Cell[] = [
   {
     name: "unlock-rejected", path: "/unlock", state: "error", prepare: async (page) => {
       await ready(page, "ready");
+      await page.getByText("Use launch token", { exact: true }).click();   // the label: the radio itself is visually hidden
       await page.getByLabel("Launch token", { exact: true }).fill("not-the-launch-token-0000");
       await page.getByRole("button", { name: "Unlock" }).click();
     },

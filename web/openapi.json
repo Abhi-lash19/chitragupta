@@ -11373,17 +11373,35 @@
       },
       "SessionRequest": {
         "additionalProperties": false,
+        "description": "Exactly one of: the one-time launch token printed by ``serve``, or the owner passphrase (D-83).",
         "properties": {
           "launch_token": {
-            "maxLength": 128,
-            "minLength": 16,
-            "title": "Launch Token",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Launch Token"
+          },
+          "passphrase": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passphrase"
           }
         },
-        "required": [
-          "launch_token"
-        ],
         "title": "SessionRequest",
         "type": "object"
       },

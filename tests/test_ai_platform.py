@@ -54,6 +54,70 @@ class PlatformCase(LearnCase):
         return lambda: prism.PrismClient(Secret(KEY), transport=httpx.MockTransport(recorder))
 
 
+class MonthlyAllowanceTests(PlatformCase):
+    """D-83: the ₹100 / 400-request allowance and owner feature caps reset each UTC calendar month."""
+
+    def ledger(self, *rows):
+        """Insert invented ledger rows: (state, micros, created_at, feature)."""
+        def write(repo):
+            for index, (state, micros, created, feature) in enumerate(rows):
+                settled = state == "settled"
+                repo._batch([("INSERT INTO learn_spend (id, owner_id, provider, model, state, reserved_micros, "
+                              "spent_micros, usage_source, created_at, settled_at, feature) "
+                              "VALUES (?, 'alice', 'sarvam', 'sarvam-105b', ?, ?, ?, ?, ?, ?, ?)",
+                              (f"{index:032x}", state, micros, micros if settled else None,
+                               "reported" if settled else None, created, created if settled else None, feature))])
+        self.txn(write)
+
+    def last_month(self) -> str:
+        from datetime import datetime, timedelta
+        start = datetime.fromisoformat(budgets.month_start().replace("Z", "+00:00"))
+        return (start - timedelta(days=1)).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+    def test_month_start_is_the_first_instant_of_the_utc_month(self):
+        from datetime import datetime, timezone
+        self.assertEqual(budgets.month_start(datetime(2026, 12, 27, 23, 59, 59, 5, tzinfo=timezone.utc)),
+                         "2026-12-01T00:00:00.000000Z")
+        self.assertLess(self.last_month(), budgets.month_start())
+
+    def test_last_months_settled_spend_no_longer_counts_but_an_open_hold_still_does(self):
+        self.ledger(("settled", 99_000_000, self.last_month(), "ask"),       # last month: almost the whole ₹100
+                    ("reserved", 500_000, self.last_month(), "ask"))         # still open: must keep counting
+        with LibraryRepository(self.path, readonly=True) as repo:
+            state = conversations.budget(repo)
+        self.assertEqual((state["spent_micros"], state["reserved_micros"], state["requests"]), (0, 500_000, 1))
+        self.assertEqual(state["remaining_micros"], conversations.BUDGET_CAP_MICROS - 500_000)
+
+        def reserve(amount):
+            return self.txn(lambda repo: conversations.reserve_micros(repo, "alice", amount, feature="learn"))
+        reserve(99_000_000)                                                    # 0.5 + 99 ≤ 100 this month
+        with self.assertRaises(SafeError) as full:
+            reserve(600_000)                                                   # 0.5 + 99 + 0.6 > 100
+        self.assertEqual(full.exception.code, "budget_exhausted")
+
+    def test_request_cap_counts_only_this_months_calls(self):
+        self.ledger(*[("settled", 1, self.last_month(), None)] * conversations.REQUEST_CAP)
+        with LibraryRepository(self.path, readonly=True) as repo:
+            self.assertEqual(conversations.budget(repo)["requests"], 0)
+        self.txn(lambda repo: conversations.reserve_micros(repo, "alice", 1000))   # not refused: a new month
+
+    def test_owner_feature_cap_is_monthly(self):
+        with LibraryRepository(self.path) as repo:
+            budgets.set_limits(repo, "alice", "ask", cap_micros=1_000_000, request_cap=2, run_cap_micros=None,
+                               expected_version=0)
+        self.ledger(("settled", 5_000_000, self.last_month(), "ask"), ("settled", 1, self.last_month(), "ask"),
+                    ("reserved", 500_000, self.last_month(), "ask"))
+        check = lambda amount: self.txn(lambda repo: budgets.check(repo, "alice", feature="ask", run_id=None,
+                                                                   run_cap=None, reserve=amount))
+        check(400_000)                                    # 0.5 open hold + 0.4 ≤ 1; last month's 5 ignored
+        with self.assertRaises(SafeError) as over:
+            check(600_000)
+        self.assertEqual(over.exception.code, "feature_budget_exhausted")
+        with LibraryRepository(self.path, readonly=True) as repo:
+            ask = next(f for f in budgets.summary(repo, "alice")["features"] if f["feature"] == "ask")
+        self.assertEqual((ask["committed_micros"], ask["requests"]), (500_000, 1))
+
+
 class LedgerTests(PlatformCase):
     def test_prism_call_is_reserved_sent_once_and_settled_on_reported_input(self):
         recorder = Recorder(prism_reply({"c00": {"type": "noul", "noul": 0.91}, "c01": {"type": "noul", "noul": 0.2}},

@@ -700,7 +700,10 @@ def safe_failure(error):
 class LocalService:
     def __init__(self, settings, *, sessions=None):
         self.settings = settings
-        self.sessions = sessions or Sessions(settings)
+        if sessions is None:
+            from ..access import SessionStore    # D-83: passphrase sign-in, sessions that survive restarts
+            sessions = Sessions(settings, store=SessionStore(settings.database) if settings.backend == "local" else None)
+        self.sessions = sessions
         self.write_lock = threading.RLock()
         self.import_lock = threading.Lock()
         self.epoch = 0

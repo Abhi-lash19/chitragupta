@@ -88,7 +88,7 @@ def create_session(request: Request, body: s.SessionRequest, response: RawRespon
     service(request)
     from .security import COOKIE
     sessions = request.app.state.service.sessions
-    sid, session = sessions.create(body.launch_token)
+    sid, session = sessions.create(body.launch_token, passphrase=body.passphrase)
     # HTTP-only loopback exception: __Host- requires Secure + Path=/, incompatible
     # with the approved HTTP /api cookie scope. Non-loopback serving is refused.
     response.set_cookie(COOKIE, sid, httponly=True, samesite="strict", path="/api", secure=False,

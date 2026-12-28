@@ -223,7 +223,7 @@ export default function LearnPanel({ item, kind = "post", repoUrl }: { item: { i
           </form>
           {budget ? (
             <p className="text-sm text-ink-3" data-testid="learn-budget">
-              Learn allowance: {rupees(budget.spent_micros + budget.reserved_micros)} of {rupees(budget.cap_micros)} used · {budget.requests} of {budget.request_cap} requests
+              Learn allowance this month: {rupees(budget.spent_micros + budget.reserved_micros)} of {rupees(budget.cap_micros)} used · {budget.requests} of {budget.request_cap} requests
             </p>
           ) : null}
         </>

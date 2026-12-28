@@ -1,5 +1,6 @@
 """Explicit local operations; only `serve` prints an ephemeral launch token."""
 import argparse
+import getpass
 import json
 import sys
 
@@ -31,6 +32,10 @@ def parser():
     cleanup.add_argument("--commit", action="store_true")
     migrate = commands.add_parser("migrate", help="Explicitly apply local library migrations; never run by API startup.")
     migrate.add_argument("--database", required=True)
+    secret = commands.add_parser("set-passphrase", help="Set or change the owner passphrase (asked twice, never shown); "
+                                 "signs out every session.")
+    secret.add_argument("--database", required=True)
+    secret.add_argument("--owner", default="local")
     reindex = commands.add_parser("reindex", help="Rebuild/check the local derived search index.")
     reindex.add_argument("--database", required=True)
     reindex.add_argument("--check", action="store_true")
@@ -127,6 +132,21 @@ def learning(args):
         return summary | extra, 0
 
 
+def set_passphrase(args) -> dict:
+    """D-83: store the owner passphrase as a scrypt hash (never echoed or printed) and revoke all sessions."""
+    from . import access
+    context_value(args.owner)
+    if not local_path(args.database).exists():
+        raise SafeError("database_not_found")       # never create a database here
+    first = getpass.getpass(f"New passphrase ({access.MIN_CHARS}+ characters): ")
+    if getpass.getpass("Repeat it: ") != first:
+        raise SafeError("passphrase_mismatch")
+    with Repository(args.database) as repository:
+        repository.verify()                         # never migrates implicitly
+        access.set_passphrase(repository, args.owner, first)
+    return {"status": "passphrase_set", "sessions": "signed_out"}
+
+
 def execute(args):
     if args.command == "verify-dev":
         from .dev_verification import run_verification
@@ -165,6 +185,8 @@ def execute(args):
         with Repository(args.database) as repository:
             repository.migrate()
         return {"status": "completed"}, 0
+    if args.command == "set-passphrase":
+        return set_passphrase(args), 0
     if args.command == "reindex":
         with Repository(args.database, readonly=args.check) as repository:
             result = repository.reindex(check_only=args.check)

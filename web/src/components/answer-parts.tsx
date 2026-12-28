@@ -45,7 +45,7 @@ export const SETUP: Record<string, string> = {
 /** Refusals before anything was sent. */
 export const REFUSALS: Record<string, string> = {
   ...SETUP,
-  budget_exhausted: "Not sent: the shared Sarvam allowance (₹100 or 400 requests) is used up.",
+  budget_exhausted: "Not sent: this month's shared Sarvam allowance (₹100 or 400 requests) is used up. It resets on the 1st.",
   feature_budget_exhausted: "Not sent: the spending limit you set for this feature is reached. Change it on the AI spending page.",
   run_budget_exhausted: "Not sent: this would cross the limit for one answer or run. Change it on the AI spending page.",
   search_unavailable: "Not sent: the relevance check of your library could not run right now, so Chitragupta cannot tell what you saved about this. Try again later.",

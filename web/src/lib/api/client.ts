@@ -21,7 +21,7 @@ import type {
 export interface ApiClient {
   health(): Promise<Health>;
   getSession(): Promise<SessionState>;
-  /** Exchanges the one-time launch token printed by `chitragupta serve` (O1). */
+  /** Exchanges the owner passphrase, or the one-time launch token printed by `chitragupta serve` (O1, D-83). */
   createSession(body: SessionRequest): Promise<SessionState>;
   deleteSession(): Promise<void>;
   listItems(query: ListQuery): Promise<ItemPage>;

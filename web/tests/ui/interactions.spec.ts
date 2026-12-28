@@ -1,6 +1,6 @@
 // Section 11 mock-browser interaction flows (UI evidence only; never P2-05 backend security evidence).
 import { IMAGE_PREFERENCE_KEY } from "../../src/lib/images";
-import { MOCK_LAUNCH_TOKEN } from "../../src/mocks/mock-client";
+import { MOCK_LAUNCH_TOKEN, MOCK_PASSPHRASE } from "../../src/mocks/mock-client";
 import { ITEMS, expect, ready, test, openOrganize } from "./support";
 
 test.beforeEach(({}, info) => {
@@ -146,12 +146,30 @@ test("library cards show eligible images and nothing for other media", async ({ 
   }
 });
 
+test("unlock with the passphrase (the default) explains a wrong one and lands on Home", async ({ page }) => {
+  await page.goto("/unlock");
+  await ready(page, "ready");
+  const field = page.getByLabel("Passphrase", { exact: true });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("type", "password");
+  await field.fill("short");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByText("A passphrase has at least 12 characters.")).toBeVisible();
+  await field.fill("an invented wrong passphrase");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByText("That passphrase was not accepted.", { exact: false })).toBeVisible();
+  await field.fill(MOCK_PASSPHRASE);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
+});
+
 test("unlock explains a rejected token, exchanges the launch token, and end session returns to unlock", async ({ page }) => {
   await page.goto("/library?view=posts&scenario=unauthenticated");
   await ready(page, "error");
   await page.getByRole("link", { name: "Unlock" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Unlock your library" })).toBeVisible();
-  await expect(page.getByLabel("Launch token", { exact: true })).toBeFocused();
+  await expect(page.getByLabel("Passphrase", { exact: true })).toBeFocused();   // D-83: passphrase is the default
+  await page.getByText("Use launch token", { exact: true }).click();   // the label: the radio itself is visually hidden
   await page.getByLabel("Launch token", { exact: true }).fill("not-the-launch-token-0000");
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByText("That token was not accepted.")).toBeVisible();

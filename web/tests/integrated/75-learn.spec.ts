@@ -12,7 +12,7 @@ test("Learn: one click, streamed answer, follow-up with context, persistence aft
   await expect(page.getByRole("tab", { name: "Learn" })).toHaveAttribute("aria-selected", "true");
 
   const learn = page.getByRole("region", { name: "Learn", exact: true });
-  await expect(learn.getByTestId("learn-budget")).toHaveText("Learn allowance: ₹0.00 of ₹100.00 used · 0 of 400 requests");
+  await expect(learn.getByTestId("learn-budget")).toHaveText("Learn allowance this month: ₹0.00 of ₹100.00 used · 0 of 400 requests");
   await expect(learn.getByTestId("learn-setup")).toHaveCount(0);
   const box = learn.getByRole("textbox", { name: "Your question" });
   await expect(box).toBeVisible();
@@ -40,7 +40,7 @@ test("Learn: one click, streamed answer, follow-up with context, persistence aft
   // Two answers at ₹0.0132 each. Since S4 each new question first makes one Prism relevance check (the loopback
   // stand-in: 300 input tokens = ₹0.0012) once other posts are indexed; the background indexer may reach them at
   // any point, so 0, 1 or 2 checks are valid, each with its exact total.
-  await expect(learn.getByTestId("learn-budget")).toHaveText(new RegExp("^Learn allowance: (₹0\\.0264 of ₹100\\.00 used · 2 " +
+  await expect(learn.getByTestId("learn-budget")).toHaveText(new RegExp("^Learn allowance this month: (₹0\\.0264 of ₹100\\.00 used · 2 " +
     "|₹0\\.0276 of ₹100\\.00 used · 3 |₹0\\.0288 of ₹100\\.00 used · 4 )of 400 requests$"));
 
   // A provider error is shown as a failed answer with a retry, never as a successful one.

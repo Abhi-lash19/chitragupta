@@ -18,6 +18,7 @@ from chitragupta.api.settings import Settings
 from chitragupta.learn import conversations, runner as learn_runner, sarvam
 from chitragupta.learning.providers import Secret
 from chitragupta.library import LibraryRepository
+from chitragupta.storage import now
 from tests.helpers import SENTINEL, envelope, record
 from tests.test_learning_api import ORIGIN, LearningDatabaseCase
 
@@ -184,8 +185,9 @@ class LearnFlowTests(LearnCase):
         with LibraryRepository(self.path) as repo, repo.transaction():
             repo._batch([("INSERT INTO learn_spend (id, owner_id, provider, model, state, reserved_micros, spent_micros, "
                           "usage_source, created_at, settled_at) VALUES (?, 'alice', 'sarvam', 'sarvam-105b', 'settled', ?, ?, "
-                          "'reported', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
-                          ("a" * 32, conversations.BUDGET_CAP_MICROS - 1000, conversations.BUDGET_CAP_MICROS - 1000))])
+                          "'reported', ?, ?)",       # this month (D-83: the allowance is monthly)
+                          ("a" * 32, conversations.BUDGET_CAP_MICROS - 1000, conversations.BUDGET_CAP_MICROS - 1000,
+                           now(), now()))])
         script = Script()
         client = self.client(script)
         response, _ = self.ask(client, "Will this be sent?")
@@ -199,7 +201,7 @@ class LearnFlowTests(LearnCase):
         with LibraryRepository(self.path) as repo, repo.transaction():
             repo._batch([("INSERT INTO learn_spend (id, owner_id, provider, model, state, reserved_micros, spent_micros, "
                           "usage_source, created_at, settled_at) VALUES (?, 'alice', 'sarvam', 'sarvam-105b', 'settled', 0, 0, "
-                          "'not_sent', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')", (f"{n:032x}",))
+                          "'not_sent', ?, ?)", (f"{n:032x}", now(), now()))
                          for n in range(conversations.REQUEST_CAP)])
         response, _ = self.ask(self.client(Script()), "One more?")
         self.error(response, 409, "budget_exhausted")

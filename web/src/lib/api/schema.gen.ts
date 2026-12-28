@@ -6059,10 +6059,15 @@ export interface components {
             /** Sessions */
             sessions: components["schemas"]["SessionSummary"][];
         };
-        /** SessionRequest */
+        /**
+         * SessionRequest
+         * @description Exactly one of: the one-time launch token printed by ``serve``, or the owner passphrase (D-83).
+         */
         SessionRequest: {
             /** Launch Token */
-            launch_token: string;
+            launch_token?: string | null;
+            /** Passphrase */
+            passphrase?: string | null;
         };
         /** SessionState */
         SessionState: {
